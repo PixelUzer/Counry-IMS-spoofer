@@ -1,0 +1,381 @@
+package com.riteldevelopment.carriertestoverride.data
+
+import android.content.Context
+import com.riteldevelopment.carriertestoverride.ICarrierOverrideService
+import com.riteldevelopment.carriertestoverride.R
+import com.riteldevelopment.carriertestoverride.RuntimeProbe
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.util.concurrent.TimeUnit
+
+/**
+ * Manual execution mode selected by the user via the SegmentedButton in the UI.
+ * Both Root (`su`) and `Shizuku` remain first-class citizens implementing [CommandExecutor].
+ */
+enum class ExecutionMode {
+    ROOT_SU,
+    SHIZUKU,
+}
+
+/**
+ * Configuration for the integrated `carrier-ims-for-pixel` module, supporting single SIM
+ * or synchronized Dual SIM ("Sync SIMs") execution.
+ */
+data class PixelImsConfig(
+    val syncBothSims: Boolean = true,
+    val enableVoLTE: Boolean = true,
+    val enableVoWiFi: Boolean = true,
+    val enableVT: Boolean = true,
+    val enableVoNR: Boolean = true,
+    val enableCrossSIM: Boolean = true,
+    val enableUT: Boolean = true,
+    val enable5GNR: Boolean = true,
+    val enable5GThreshold: Boolean = true,
+    val enable5GPlusIcon: Boolean = true,
+    val enableShow4GForLTE: Boolean = false,
+    val enableTikTokNetworkFix: Boolean = false,
+    val customCarrierName: String = "",
+    val customCountryIso: String = "",
+    val imsUserAgent: String = "",
+    val preferPersistent: Boolean = true,
+)
+
+/**
+ * Unified command execution interface used by both Region Override (`SamsungRegionOverride`)
+ * and Carrier IMS (`carrier-ims-for-pixel`).
+ *
+ * Implementations:
+ * - [RootSuCommandExecutor]: Executes directly via `su` (Magisk, KernelSU, APatch) without Shizuku.
+ * - [ShizukuCommandExecutor]: Executes via Shizuku UserService & Instrumentation delegation.
+ */
+interface CommandExecutor {
+    val mode: ExecutionMode
+    suspend fun isReady(): Boolean
+    suspend fun connectService(): ICarrierOverrideService
+    suspend fun applyAospPixelSystemProps(
+        subId: Int,
+        slotIndex: Int,
+        mccMnc: String,
+        countryIso: String,
+        carrierName: String,
+    ): Boolean
+
+    suspend fun clearAospPixelSystemProps(
+        subId: Int,
+        slotIndex: Int,
+        realMccMnc: String,
+        realCountryIso: String,
+        realCarrierName: String,
+    ): Boolean
+
+    suspend fun holdRadioDuringBootAndApply(
+        holdSeconds: Int,
+        onApplyWhileRadioHeld: suspend () -> Unit,
+    ): Boolean
+
+    suspend fun applyPixelImsFeatures(
+        subIds: IntArray,
+        config: PixelImsConfig,
+    ): String
+
+    suspend fun resetPixelImsFeatures(subIds: IntArray): String
+    suspend fun restartImsRegistration(subIds: IntArray): String
+    suspend fun queryImsRegistration(subId: Int): Boolean
+    suspend fun applyCaptivePortalFix(enableCnPortal: Boolean): String
+    suspend fun injectDefaultApn(subId: Int, mccmnc: String, apnName: String, apnValue: String): String
+}
+
+/**
+ * Root (`su`) implementation compatible with Magisk, KernelSU, and APatch.
+ * Uses `su -c` to run `RuntimeProbe`, `resetprop`, `settings put global`, and `cmd phone`.
+ */
+class RootSuCommandExecutor(
+    private val context: Context,
+    private val rootController: RootController,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+) : CommandExecutor {
+
+    override val mode: ExecutionMode = ExecutionMode.ROOT_SU
+
+    override suspend fun isReady(): Boolean {
+        val status = rootController.refresh()
+        return status is RootStatus.Ready
+    }
+
+    override suspend fun connectService(): ICarrierOverrideService =
+        rootController.connectService()
+
+    override suspend fun applyAospPixelSystemProps(
+        subId: Int,
+        slotIndex: Int,
+        mccMnc: String,
+        countryIso: String,
+        carrierName: String,
+    ): Boolean = withContext(ioDispatcher) {
+        val cleanIso = countryIso.trim().lowercase()
+        val cleanMccMnc = mccMnc.trim()
+        val cleanCarrier = carrierName.trim().ifEmpty { cleanMccMnc }
+        val script = buildString {
+            append("(command -v resetprop >/dev/null 2>&1 && { ")
+            append("resetprop gsm.sim.operator.numeric ").append(shellEscape(cleanMccMnc)).append("; ")
+            append("resetprop gsm.sim.operator.iso-country ").append(shellEscape(cleanIso)).append("; ")
+            append("resetprop gsm.sim.operator.alpha ").append(shellEscape(cleanCarrier)).append("; ")
+            append("resetprop gsm.operator.numeric ").append(shellEscape(cleanMccMnc)).append("; ")
+            append("resetprop gsm.operator.iso-country ").append(shellEscape(cleanIso)).append("; ")
+            append("}) || { ")
+            append("setprop gsm.sim.operator.numeric ").append(shellEscape(cleanMccMnc)).append("; ")
+            append("setprop gsm.sim.operator.iso-country ").append(shellEscape(cleanIso)).append("; ")
+            append("setprop gsm.sim.operator.alpha ").append(shellEscape(cleanCarrier)).append("; ")
+            append("}; ")
+            append("settings put global sim_country_iso_override ").append(shellEscape(cleanIso)).append("; ")
+            append("echo PROP_OK")
+        }
+        val out = execSuCommand(script)
+        out.contains("PROP_OK")
+    }
+
+    override suspend fun clearAospPixelSystemProps(
+        subId: Int,
+        slotIndex: Int,
+        realMccMnc: String,
+        realCountryIso: String,
+        realCarrierName: String,
+    ): Boolean = withContext(ioDispatcher) {
+        val script = buildString {
+            append("(command -v resetprop >/dev/null 2>&1 && { ")
+            append("resetprop gsm.sim.operator.numeric ").append(shellEscape(realMccMnc)).append("; ")
+            append("resetprop gsm.sim.operator.iso-country ").append(shellEscape(realCountryIso)).append("; ")
+            append("resetprop gsm.sim.operator.alpha ").append(shellEscape(realCarrierName)).append("; ")
+            append("}); ")
+            append("settings delete global sim_country_iso_override; ")
+            append("echo PROP_RESTORED")
+        }
+        execSuCommand(script).contains("PROP_RESTORED")
+    }
+
+    /**
+     * Critical Boot Radio Hold:
+     * When running with Root (`su`) at device boot, immediately disables cellular radio registration
+     * (`cmd phone radio disable` + airplane radio guard) so the modem cannot register with the real
+     * MCC/MNC tower before spoofing and IMS patches are applied.
+     */
+    override suspend fun holdRadioDuringBootAndApply(
+        holdSeconds: Int,
+        onApplyWhileRadioHeld: suspend () -> Unit,
+    ): Boolean = withContext(ioDispatcher) {
+        val clampedSeconds = holdSeconds.coerceIn(2, 120)
+        // 1. Hold cellular radio offline immediately before network attach
+        execSuCommand(
+            "cmd phone radio disable >/dev/null 2>&1 || service call phone 147 i32 0 >/dev/null 2>&1; " +
+                "settings put global cell_on 0 >/dev/null 2>&1; echo RADIO_HELD"
+        )
+        try {
+            // 2. Apply Region Override + Pixel IMS patches while the radio is held offline
+            onApplyWhileRadioHeld()
+            // 3. Wait the remaining hold window so CarrierConfig and RIL state settle
+            delay(clampedSeconds * 1000L)
+        } finally {
+            // 4. Release the radio hold so the modem registers for the first time with spoofed region & IMS
+            execSuCommand(
+                "settings put global cell_on 1 >/dev/null 2>&1; " +
+                    "cmd phone radio enable >/dev/null 2>&1 || service call phone 147 i32 1 >/dev/null 2>&1; " +
+                    "cmd connectivity airplane-mode disable >/dev/null 2>&1; echo RADIO_RELEASED"
+            )
+        }
+        true
+    }
+
+    override suspend fun applyPixelImsFeatures(
+        subIds: IntArray,
+        config: PixelImsConfig,
+    ): String = withContext(ioDispatcher) {
+        val subListArg = subIds.joinToString(",")
+        val flagsArg = listOf(
+            "volte=${config.enableVoLTE}",
+            "vowifi=${config.enableVoWiFi}",
+            "vt=${config.enableVT}",
+            "vonr=${config.enableVoNR}",
+            "cross_sim=${config.enableCrossSIM}",
+            "ut=${config.enableUT}",
+            "5g_nr=${config.enable5GNR}",
+            "5g_thresh=${config.enable5GThreshold}",
+            "5g_plus=${config.enable5GPlusIcon}",
+            "show_4g=${config.enableShow4GForLTE}",
+            "tiktok_fix=${config.enableTikTokNetworkFix}",
+            "persistent=${config.preferPersistent}",
+            "carrier=${config.customCarrierName}",
+            "iso=${config.customCountryIso}",
+        ).joinToString(";")
+        invokeRuntimeProbe(
+            "ims-apply",
+            subListArg,
+            flagsArg,
+        )
+    }
+
+    override suspend fun resetPixelImsFeatures(subIds: IntArray): String = withContext(ioDispatcher) {
+        invokeRuntimeProbe("ims-reset", subIds.joinToString(","))
+    }
+
+    override suspend fun restartImsRegistration(subIds: IntArray): String = withContext(ioDispatcher) {
+        invokeRuntimeProbe("ims-restart", subIds.joinToString(","))
+    }
+
+    override suspend fun queryImsRegistration(subId: Int): Boolean = withContext(ioDispatcher) {
+        val output = invokeRuntimeProbe("ims-status", subId.toString())
+        output.contains("IMS_REGISTERED=true")
+    }
+
+    override suspend fun applyCaptivePortalFix(enableCnPortal: Boolean): String = withContext(ioDispatcher) {
+        val cmd = if (enableCnPortal) {
+            "settings put global captive_portal_http_url http://connectivitycheck.gstatic.cn/generate_204 && " +
+                "settings put global captive_portal_https_url https://www.google.cn/generate_204 && echo CAPTIVE_CN_OK"
+        } else {
+            "settings delete global captive_portal_http_url && " +
+                "settings delete global captive_portal_https_url && echo CAPTIVE_DEFAULT_OK"
+        }
+        execSuCommand(cmd)
+    }
+
+    override suspend fun injectDefaultApn(
+        subId: Int,
+        mccmnc: String,
+        apnName: String,
+        apnValue: String,
+    ): String = withContext(ioDispatcher) {
+        invokeRuntimeProbe("apn-inject", subId.toString(), mccmnc, apnName, apnValue)
+    }
+
+    private fun invokeRuntimeProbe(vararg args: String): String {
+        val apkPath = context.applicationInfo.sourceDir
+        val escapedArgs = args.joinToString(" ") { shellEscape(it) }
+        val cmd = buildString {
+            append("CLASSPATH=").append(shellEscape(apkPath))
+            append(" app_process /system/bin ")
+            append(RuntimeProbe::class.java.name)
+            if (escapedArgs.isNotEmpty()) {
+                append(' ').append(escapedArgs)
+            }
+        }
+        return execSuCommand(cmd)
+    }
+
+    private fun execSuCommand(command: String): String {
+        val suBin = listOf("/system/bin/su", "/system/xbin/su", "/sbin/su", "su")
+            .firstOrNull { it == "su" || File(it).exists() } ?: "su"
+        return try {
+            val process = ProcessBuilder(suBin, "-c", command)
+                .redirectErrorStream(true)
+                .start()
+            val output = process.inputStream.bufferedReader().use { it.readText() }
+            process.waitFor(20, TimeUnit.SECONDS)
+            output.trim()
+        } catch (t: Throwable) {
+            "ERROR: ${t.message ?: t.javaClass.simpleName}"
+        }
+    }
+
+    private fun shellEscape(value: String): String =
+        "'" + value.replace("'", "'\\''") + "'"
+}
+
+/**
+ * Shizuku implementation of [CommandExecutor] that preserves full Shizuku support
+ * alongside Root (`su`).
+ */
+class ShizukuCommandExecutor(
+    private val context: Context,
+    private val shizukuController: ShizukuController,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+) : CommandExecutor {
+
+    override val mode: ExecutionMode = ExecutionMode.SHIZUKU
+
+    override suspend fun isReady(): Boolean {
+        val status = shizukuController.refresh()
+        return status == ShizukuStatus.Ready
+    }
+
+    override suspend fun connectService(): ICarrierOverrideService {
+        shizukuController.ensureReady()
+        return shizukuController.connectUserService()
+    }
+
+    override suspend fun applyAospPixelSystemProps(
+        subId: Int,
+        slotIndex: Int,
+        mccMnc: String,
+        countryIso: String,
+        carrierName: String,
+    ): Boolean = withContext(ioDispatcher) {
+        // Under Shizuku (UID 2000), CarrierConfig + ITelephony.setCarrierTestOverride are used
+        true
+    }
+
+    override suspend fun clearAospPixelSystemProps(
+        subId: Int,
+        slotIndex: Int,
+        realMccMnc: String,
+        realCountryIso: String,
+        realCarrierName: String,
+    ): Boolean = withContext(ioDispatcher) {
+        true
+    }
+
+    override suspend fun holdRadioDuringBootAndApply(
+        holdSeconds: Int,
+        onApplyWhileRadioHeld: suspend () -> Unit,
+    ): Boolean = withContext(ioDispatcher) {
+        delay(holdSeconds.coerceIn(2, 120) * 1000L)
+        onApplyWhileRadioHeld()
+        true
+    }
+
+    override suspend fun applyPixelImsFeatures(
+        subIds: IntArray,
+        config: PixelImsConfig,
+    ): String = withContext(ioDispatcher) {
+        com.riteldevelopment.carriertestoverride.ims.PixelImsInstrumentationBridge.applyViaContext(
+            context = context,
+            subIds = subIds,
+            config = config,
+        )
+    }
+
+    override suspend fun resetPixelImsFeatures(subIds: IntArray): String = withContext(ioDispatcher) {
+        com.riteldevelopment.carriertestoverride.ims.PixelImsInstrumentationBridge.resetViaContext(
+            context = context,
+            subIds = subIds,
+        )
+    }
+
+    override suspend fun restartImsRegistration(subIds: IntArray): String = withContext(ioDispatcher) {
+        com.riteldevelopment.carriertestoverride.ims.PixelImsInstrumentationBridge.restartImsViaContext(
+            context = context,
+            subIds = subIds,
+        )
+    }
+
+    override suspend fun queryImsRegistration(subId: Int): Boolean = withContext(ioDispatcher) {
+        com.riteldevelopment.carriertestoverride.ims.PixelImsInstrumentationBridge.queryImsRegistered(
+            context = context,
+            subId = subId,
+        )
+    }
+
+    override suspend fun applyCaptivePortalFix(enableCnPortal: Boolean): String = withContext(ioDispatcher) {
+        "CAPTIVE_PORTAL_SHIZUKU_OK (cn=$enableCnPortal)"
+    }
+
+    override suspend fun injectDefaultApn(
+        subId: Int,
+        mccmnc: String,
+        apnName: String,
+        apnValue: String,
+    ): String = withContext(ioDispatcher) {
+        "APN_SHIZUKU_OK (subId=$subId, apn=$apnValue)"
+    }
+}

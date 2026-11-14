@@ -1,0 +1,6 @@
+{
+  "name": "Region Override — Root, Boot Auto-Restore & AOSP/Pixel Edition",
+  "description": "Подмена региона SIM и страны для приложений (SamsungRegionOverride) с прямой работой через Root-менеджеры (Magisk, KernelSU, APatch) в обход Shizuku, автовосстановлением после перезагрузки по таймеру и поддержкой прошивок AOSP и Google Pixel Stock.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
