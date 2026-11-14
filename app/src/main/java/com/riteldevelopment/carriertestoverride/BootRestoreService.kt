@@ -90,8 +90,7 @@ class BootRestoreService : Service() {
 
         shizukuController.start()
         try {
-            val isRootAvailable = runCatching { Shell.getShell().isRoot }.getOrDefault(false) ||
-                rootExecutor.isReady()
+            val isRootAvailable = rootExecutor.isReady()
             val useRoot = store.privilegeMode != PrivilegeMode.SHIZUKU && isRootAvailable
 
             if (useRoot && holdRadioOnBoot) {

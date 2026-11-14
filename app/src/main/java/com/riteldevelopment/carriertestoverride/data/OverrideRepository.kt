@@ -377,9 +377,6 @@ class OverrideRepository(
     }
 
     private suspend fun connect(onStage: (Stage) -> Unit): ICarrierOverrideService {
-        onStage(Stage.HOST)
-        host.ensureBound()
-
         val mode = store.privilegeMode()
         if (root != null && (mode == PrivilegeMode.ROOT || mode == PrivilegeMode.AUTO)) {
             onStage(Stage.PERMISSION)
@@ -393,6 +390,9 @@ class OverrideRepository(
             }
             // In AUTO mode, fall through to Shizuku if Root was unavailable or denied.
         }
+
+        onStage(Stage.HOST)
+        host.ensureBound()
 
         onStage(Stage.SHIZUKU)
         shizuku.awaitBinder()

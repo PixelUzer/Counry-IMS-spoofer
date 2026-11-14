@@ -198,9 +198,9 @@ fun OverrideScreen(
                 title = {
                     Text(
                         text = if (state.activeTab == MainScreenTab.REGION_OVERRIDE) {
-                            stringResource(R.string.screen_title)
+                            stringResource(R.string.app_name)
                         } else {
-                            "Carrier IMS for Pixel"
+                            "Country IMS settings · Pixel IMS"
                         },
                         style = MaterialTheme.typography.titleLargeEmphasized,
                     )

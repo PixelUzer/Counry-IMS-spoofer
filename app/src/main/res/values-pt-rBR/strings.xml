@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Samsung Region Override</string>
+    <string name="app_name">Country IMS settings</string>
     <string name="screen_title">Substituição de região</string>
     <string name="open_shizuku">Abrir o Shizuku</string>
     <string name="more_options">Mais opções</string>

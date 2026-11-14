@@ -1012,10 +1012,8 @@ export default function App() {
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="text-[24px] font-bold tracking-tight text-[#DEE3E5]">
               {activeTab === 'REGION_OVERRIDE'
-                ? lang === 'ru'
-                  ? 'Подмена региона'
-                  : 'Region Override'
-                : 'Carrier IMS for Pixel'}
+                ? 'Country IMS settings'
+                : 'Country IMS settings · Pixel IMS'}
             </h1>
             <span className="rounded-lg bg-[#1B2122] px-2.5 py-1 font-mono text-xs text-[#BFC8CA] inline-flex items-center gap-1.5 border border-[#2B3335]">
               <span

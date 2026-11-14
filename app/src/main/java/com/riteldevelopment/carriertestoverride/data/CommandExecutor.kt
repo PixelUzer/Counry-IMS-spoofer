@@ -114,33 +114,14 @@ class RootSuCommandExecutor(
     }
 
     override suspend fun isReady(): Boolean = withContext(ioDispatcher) {
-        RootController.ensureShellInitialized()
-        if (Shell.getCachedShell()?.isRoot == false) {
-            runCatching { Shell.getCachedShell()?.close() }
-        }
-        val shell = runCatching { Shell.getShell() }.getOrNull()
-        if (shell != null && shell.isRoot) {
-            rootController.refreshStatus()
-            true
-        } else {
-            runCatching { shell?.close() }
-            rootController.requestRootAccess()
-        }
+        rootController.requestRootAccess()
     }
 
     suspend fun requestRootDirect(): Boolean = withContext(ioDispatcher) {
-        RootController.ensureShellInitialized()
-        if (Shell.getCachedShell()?.isRoot == false) {
-            runCatching { Shell.getCachedShell()?.close() }
-        }
         rootController.requestRootAccess()
     }
 
     fun refreshRootStatus() {
-        RootController.ensureShellInitialized()
-        if (Shell.getCachedShell()?.isRoot == false) {
-            runCatching { Shell.getCachedShell()?.close() }
-        }
         rootController.refreshStatus()
     }
 
@@ -382,17 +363,11 @@ class RootSuCommandExecutor(
     }
 
     private fun execSuCommand(command: String): String {
-        RootController.ensureShellInitialized()
-        return try {
-            val result = Shell.cmd(command).exec()
-            val combined = (result.out + result.err).joinToString("\n").trim()
-            if (!result.isSuccess && combined.isEmpty()) {
-                "ERROR: Shell.cmd exited with code ${result.code}"
-            } else {
-                combined
-            }
-        } catch (t: Throwable) {
-            "ERROR: ${t.message ?: t.javaClass.simpleName}"
+        val res = RootController.execRootShell(command)
+        return if (!res.isSuccess && res.output.isEmpty()) {
+            "ERROR: Root shell exited with code ${res.exitCode}"
+        } else {
+            res.output
         }
     }
 
