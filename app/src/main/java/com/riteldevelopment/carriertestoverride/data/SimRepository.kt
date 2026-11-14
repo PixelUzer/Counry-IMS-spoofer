@@ -271,11 +271,12 @@ class SimRepository(context: Context, private val store: OverrideStore) {
 
     private fun readSlotSystemProp(key: String, slot: Int): String = runCatching {
         val sp = Class.forName("android.os.SystemProperties")
-        val get = sp.getMethod("get", String.class, String.class)
+        val get = sp.getMethod("get", String::class.java, String::class.java)
         val raw = (get.invoke(null, key, "") as? String).orEmpty().trim()
         if (raw.isEmpty()) return@runCatching ""
         val parts = raw.split(",")
-        parts.getOrNull(slot)?.trim()?.ifEmpty { parts.firstOrNull()?.trim().orEmpty() }.orEmpty()
+        val slotValue = parts.getOrNull(slot)?.trim().orEmpty()
+        if (slotValue.isNotEmpty()) slotValue else parts.firstOrNull()?.trim().orEmpty()
     }.getOrDefault("")
 
     @Suppress("DEPRECATION")

@@ -346,7 +346,8 @@ class RootSuCommandExecutor(
     }
 
     override suspend fun emergencyRepairModemAndSimState(subIds: IntArray): String = withContext(ioDispatcher) {
-        val subListArg = subIds.ifEmpty { intArrayOf(1, 2) }.joinToString(",")
+        val targetSubIds = if (subIds.isEmpty()) intArrayOf(1, 2) else subIds
+        val subListArg = targetSubIds.joinToString(",")
         runCatching { invokeRuntimeProbe("ims-reset", subListArg) }
         val repairScript = """
             settings put global cell_on 1 >/dev/null 2>&1
@@ -509,9 +510,10 @@ class ShizukuCommandExecutor(
     }
 
     override suspend fun emergencyRepairModemAndSimState(subIds: IntArray): String = withContext(ioDispatcher) {
+        val targetSubIds = if (subIds.isEmpty()) intArrayOf(1, 2) else subIds
         com.riteldevelopment.carriertestoverride.ims.PixelImsInstrumentationBridge.resetViaContext(
             context = context,
-            subIds = subIds.ifEmpty { intArrayOf(1, 2) },
+            subIds = targetSubIds,
         )
     }
 }
