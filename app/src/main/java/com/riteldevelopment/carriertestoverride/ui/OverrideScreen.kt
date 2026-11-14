@@ -1259,14 +1259,14 @@ private fun BootAndRootBlock(
         }
         Spacer(Modifier.height(10.dp))
         val rootStatusSummary = when (val root = state.root) {
-            is RootStatus.Available -> "Статус Root: isRoot=true · UID=${root.uid} (${root.provider})"
-            is RootStatus.Unavailable -> "Статус Root: isRoot=false · ${root.reason}"
-            RootStatus.NotFound -> "Статус Root: su не найден или доступ ещё не запрошен"
+            is RootStatus.Available -> "Статус Root: isRoot=${root.granted} · UID=0 (${root.manager.label} ${root.version})".trim()
+            is RootStatus.Denied -> "Статус Root: isRoot=false · доступ отклонён (${root.manager.label})"
+            RootStatus.NotAvailable -> "Статус Root: su не найден или доступ ещё не запрошен"
         }
         Text(
             text = rootStatusSummary,
             style = MaterialTheme.typography.bodySmall,
-            color = if (state.root is RootStatus.Available) {
+            color = if ((state.root as? RootStatus.Available)?.granted == true) {
                 LocalOverrideColors.current.success
             } else {
                 MaterialTheme.colorScheme.onSurfaceVariant
