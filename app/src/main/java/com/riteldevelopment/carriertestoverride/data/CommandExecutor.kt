@@ -5,7 +5,6 @@ import com.riteldevelopment.carriertestoverride.BuildConfig
 import com.riteldevelopment.carriertestoverride.ICarrierOverrideService
 import com.riteldevelopment.carriertestoverride.R
 import com.riteldevelopment.carriertestoverride.RuntimeProbe
-import com.topjohnwu.superuser.Shell
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay

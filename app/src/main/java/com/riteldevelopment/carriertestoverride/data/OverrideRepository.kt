@@ -169,11 +169,13 @@ class OverrideRepository(
 
         val realNumeric = if (replacedCard) sim.operatorNumeric else sim.realOperatorNumeric
         val realName = if (replacedCard) sim.operatorName else sim.realOperatorName
-        val realCountry = if (replacedCard) sim.countryIso else sim.realCountryIso
+        val realCountry = countryIsoForMccMnc(realNumeric).ifEmpty {
+            if (replacedCard) sim.countryIso else sim.realCountryIso
+        }
         store.captureSimSnapshot(sim.subId, realNumeric, realName)
         store.captureCountrySnapshot(
             sim.subId,
-            realCountry.ifEmpty { countryIsoForMccMnc(realNumeric) },
+            realCountry,
         )
         if (layers.simIdentity && !store.hasSimSnapshot(sim.subId)) {
             throw OverrideException(R.string.error_real_sim_identity_unavailable)

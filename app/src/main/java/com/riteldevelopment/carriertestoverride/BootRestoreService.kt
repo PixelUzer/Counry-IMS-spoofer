@@ -18,7 +18,6 @@ import com.riteldevelopment.carriertestoverride.data.PrivilegeMode
 import com.riteldevelopment.carriertestoverride.data.RootController
 import com.riteldevelopment.carriertestoverride.data.RootSuCommandExecutor
 import com.riteldevelopment.carriertestoverride.data.ShizukuController
-import com.topjohnwu.superuser.Shell
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob

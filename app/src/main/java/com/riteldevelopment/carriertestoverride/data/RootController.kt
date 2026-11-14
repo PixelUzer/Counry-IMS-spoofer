@@ -4,11 +4,9 @@ import android.content.Context
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
-import com.riteldevelopment.carriertestoverride.BuildConfig
 import com.riteldevelopment.carriertestoverride.ICarrierOverrideService
 import com.riteldevelopment.carriertestoverride.R
 import com.riteldevelopment.carriertestoverride.RuntimeProbe
-import com.topjohnwu.superuser.Shell
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -17,17 +15,15 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.util.concurrent.TimeUnit
+import java.io.IOException
 
 /**
  * Which privileged execution backend the user prefers.
  *
- * - [AUTO]: Prefers direct Root Manager (`Magisk` / `KernelSU` / `APatch`) via `su` / `libsu` when available or when Shizuku is not running.
- * - [ROOT]: Uses Root (`su` via `libsu` + direct `su -c`) exclusively, completely bypassing Shizuku.
+ * - [AUTO]: Prefers direct Root Manager (`Magisk` / `KernelSU` / `APatch`) via native `su` when available or when Shizuku is not running.
+ * - [ROOT]: Uses Root (`su` via native `ProcessBuilder`) exclusively, completely bypassing Shizuku.
  * - [SHIZUKU]: Uses Shizuku UserService exclusively.
  */
 enum class PrivilegeMode {
@@ -55,9 +51,9 @@ sealed interface RootStatus {
 }
 
 /**
- * Direct Root Manager controller powered by `com.github.topjohnwu.libsu:core:6.0.0`
- * and direct `ProcessBuilder("su", "-c", ...)` handshake so Magisk, Magisk Alpha/Kitsune,
- * KernelSU, and APatch reliably display the Superuser grant dialog on first request.
+ * Pure native Android Root controller using Kotlin Coroutines + `ProcessBuilder("su", "-c", "id")`
+ * without third-party root libraries so Magisk, KernelSU, and APatch immediately display the
+ * system superuser grant dialog for this app's UID.
  */
 class RootController(
     context: Context,
@@ -69,19 +65,12 @@ class RootController(
     private val _status = MutableStateFlow<RootStatus>(RootStatus.NotAvailable)
     val status: StateFlow<RootStatus> = _status.asStateFlow()
 
-    init {
-        ensureShellInitialized()
-    }
-
     /**
-     * Passive status check that does NOT spawn `su` or call `Shell.getShell()`.
-     * Safe to call before the Activity window has focus so Magisk never silently blocks the prompt.
+     * Passive status check that does NOT spawn `su`.
      */
     fun refreshStatusPassive() {
-        ensureShellInitialized()
-        val cachedShell = runCatching { Shell.getCachedShell() }.getOrNull()
-        if ((cachedShell != null && cachedShell.isRoot) || directSuVerified) {
-            val managerKind = detectManagerKind(cachedSuVersion)
+        val managerKind = detectManagerKind(cachedSuVersion)
+        if (nativeRootGranted) {
             _status.value = RootStatus.Available(
                 manager = managerKind,
                 version = cachedSuVersion.ifEmpty { managerKind.label },
@@ -89,35 +78,6 @@ class RootController(
             )
             return
         }
-        val managerKind = detectManagerKind("")
-        _status.value = RootStatus.Available(
-            manager = managerKind,
-            version = managerKind.label,
-            granted = false,
-        )
-    }
-
-    fun refreshStatus() {
-        ensureShellInitialized()
-        val cachedShell = runCatching { Shell.getCachedShell() }.getOrNull()
-        if (cachedShell != null && !cachedShell.isRoot) {
-            runCatching { cachedShell.close() }
-        }
-        val cachedGrant = Shell.isAppGrantedRoot() == true || directSuVerified
-        if (cachedGrant) {
-            val verResult = execRootShell("su -v")
-            val verLine = verResult.output.lineSequence().firstOrNull()?.trim().orEmpty()
-            if (verLine.isNotEmpty()) cachedSuVersion = verLine
-            val managerKind = detectManagerKind(verLine)
-            _status.value = RootStatus.Available(
-                manager = managerKind,
-                version = verLine.ifEmpty { managerKind.label },
-                granted = true,
-            )
-            return
-        }
-
-        val managerKind = detectManagerKind("")
         _status.value = RootStatus.Available(
             manager = managerKind,
             version = managerKind.label,
@@ -126,8 +86,74 @@ class RootController(
     }
 
     /**
-     * Explicitly triggers the Magisk / KernelSU / APatch root request dialog on a background thread
-     * using serialized `requestRootAccess()` and posts the result back on the main thread.
+     * Updates cached Root status from the native `requestRootAccess()` check launched in `MainActivity`.
+     */
+    fun applyNativeRootResult(granted: Boolean) {
+        nativeRootGranted = granted
+        val managerKind = detectManagerKind(cachedSuVersion)
+        _status.value = if (granted) {
+            RootStatus.Available(
+                manager = managerKind,
+                version = cachedSuVersion.ifEmpty { managerKind.label },
+                granted = true,
+            )
+        } else {
+            RootStatus.Denied(managerKind)
+        }
+    }
+
+    fun refreshStatus() {
+        refreshStatusPassive()
+    }
+
+    /**
+     * Native root request on `Dispatchers.IO` using `ProcessBuilder("su", "-c", "id").start()`,
+     * reading `inputStream`, waiting via `process.waitFor()`, and verifying `exitValue() == 0`
+     * and `output.contains("uid=0")`.
+     */
+    suspend fun requestRootAccess(): Boolean = withContext(io) {
+        val granted = try {
+            val process = ProcessBuilder("su", "-c", "id").start()
+            val output = process.inputStream.bufferedReader().use { it.readText() }
+            process.waitFor()
+            process.exitValue() == 0 && output.contains("uid=0")
+        } catch (e: IOException) {
+            false
+        } catch (e: Exception) {
+            false
+        }
+
+        nativeRootGranted = granted
+        val verOut = if (granted) {
+            try {
+                val verProcess = ProcessBuilder("su", "-c", "su -v").start()
+                val verText = verProcess.inputStream.bufferedReader().use { it.readText() }.trim()
+                verProcess.waitFor()
+                verText.lineSequence().firstOrNull()?.trim().orEmpty()
+            } catch (_: Exception) {
+                ""
+            }
+        } else {
+            ""
+        }
+        if (verOut.isNotEmpty()) {
+            cachedSuVersion = verOut
+        }
+        val managerKind = detectManagerKind(verOut)
+        _status.value = if (granted) {
+            RootStatus.Available(
+                manager = managerKind,
+                version = verOut.ifEmpty { managerKind.label },
+                granted = true,
+            )
+        } else {
+            RootStatus.Denied(managerKind)
+        }
+        granted
+    }
+
+    /**
+     * Invokes native `requestRootAccess()` from UI button click and returns the result on the main thread.
      */
     fun requestRootInteractive(onResult: (Boolean, String) -> Unit) {
         scope.launch {
@@ -141,9 +167,9 @@ class RootController(
                         "Отказ в доступе Root: разрешите запрос для Country IMS settings в Magisk / KernelSU / APatch."
                     }
                 is RootStatus.Denied ->
-                    "Отказ в доступе Root (${currentStatus.manager.label}). Откройте Magisk и проверьте раздел Суперпользователь."
+                    "Отказ в доступе Root (${currentStatus.manager.label}). Проверьте список суперпользователя в Magisk / KernelSU / APatch."
                 RootStatus.NotAvailable ->
-                    "Бинарный файл su не ответил. Убедитесь, что Magisk / KernelSU / APatch установлен."
+                    "Бинарный файл su не найден или доступ отклонён."
             }
             mainHandler.post {
                 onResult(granted, message)
@@ -151,86 +177,23 @@ class RootController(
         }
     }
 
-    /**
-     * Serialized Root request that guarantees Magisk receives the superuser request:
-     * 1. Evicts any non-root cached `libsu` shell (`Shell.getCachedShell()?.close()`).
-     * 2. Runs a clean direct `su -c id` process (`triggerMagiskSuPopup()`) which connects directly
-     *    to `magiskd` without premature stdin writes, triggering Magisk's `SuRequestActivity` dialog.
-     * 3. Initializes `libsu`'s shared root shell (`Shell.getShell()`) once Magisk grants access.
-     */
-    suspend fun requestRootAccess(): Boolean = withContext(io) {
-        rootRequestMutex.withLock {
-            ensureShellInitialized()
-            val existingCached = runCatching { Shell.getCachedShell() }.getOrNull()
-            if (existingCached != null && existingCached.isRoot) {
-                directSuVerified = true
-                val managerKind = detectManagerKind(cachedSuVersion)
-                _status.value = RootStatus.Available(
-                    manager = managerKind,
-                    version = cachedSuVersion.ifEmpty { managerKind.label },
-                    granted = true,
-                )
-                return@withLock true
-            }
-            if (existingCached != null && !existingCached.isRoot) {
-                runCatching { existingCached.close() }
-            }
-
-            // Step 1: Direct su -c "id; su -v" handshake — reliably triggers Magisk's Superuser popup
-            val directProbe = triggerMagiskSuPopup()
-
-            // Step 2: Re-initialize libsu's global shell now that Magisk has finished the prompt
-            if (runCatching { Shell.getCachedShell()?.isRoot }.getOrNull() == false) {
-                runCatching { Shell.getCachedShell()?.close() }
-            }
-            val libsuShell = runCatching { Shell.getShell() }.getOrNull()
-            val libsuGranted = libsuShell?.isRoot == true
-            if (libsuShell != null && !libsuShell.isRoot) {
-                runCatching { libsuShell.close() }
-            }
-
-            val granted = directProbe.granted || libsuGranted
-            directSuVerified = granted
-            val verOut = directProbe.versionOutput.ifEmpty {
-                if (libsuGranted) {
-                    runCatching {
-                        Shell.cmd("su -v").exec().out.firstOrNull()?.trim().orEmpty()
-                    }.getOrDefault("")
-                } else {
-                    ""
-                }
-            }
-            if (verOut.isNotEmpty()) {
-                cachedSuVersion = verOut
-            }
-            val managerKind = detectManagerKind(verOut)
-            _status.value = if (granted) {
-                RootStatus.Available(
-                    manager = managerKind,
-                    version = verOut.ifEmpty { managerKind.label },
-                    granted = true,
-                )
-            } else {
-                RootStatus.Denied(managerKind)
-            }
-            granted
-        }
-    }
-
     fun bindRootService(): ICarrierOverrideService {
-        ensureShellInitialized()
-        if (runCatching { Shell.getCachedShell()?.isRoot }.getOrNull() == false) {
-            runCatching { Shell.getCachedShell()?.close() }
-        }
-        val shell = runCatching { Shell.getShell() }.getOrNull()
-        val hasRoot = (shell != null && shell.isRoot) || directSuVerified || triggerMagiskSuPopup().granted
-        if (!hasRoot) {
-            if (shell != null && !shell.isRoot) {
-                runCatching { shell.close() }
+        if (!nativeRootGranted) {
+            val grantedNow = try {
+                val process = ProcessBuilder("su", "-c", "id").start()
+                val output = process.inputStream.bufferedReader().use { it.readText() }
+                process.waitFor()
+                process.exitValue() == 0 && output.contains("uid=0")
+            } catch (e: IOException) {
+                false
+            } catch (e: Exception) {
+                false
             }
-            throw OverrideException(R.string.error_root_not_granted)
+            nativeRootGranted = grantedNow
+            if (!grantedNow) {
+                throw OverrideException(R.string.error_root_not_granted)
+            }
         }
-        directSuVerified = true
         return RootCarrierOverrideService(appContext)
     }
 
@@ -272,35 +235,18 @@ class RootController(
     }
 
     companion object {
-        private val rootRequestMutex = Mutex()
+        @Volatile
+        internal var nativeRootGranted: Boolean = false
 
         @Volatile
-        private var shellConfigured = false
-
-        @Volatile
-        private var directSuVerified = false
-
-        @Volatile
-        private var cachedSuVersion = ""
+        private var cachedSuVersion: String = ""
 
         @JvmStatic
-        @Synchronized
         fun ensureShellInitialized() {
-            if (shellConfigured) return
-            shellConfigured = true
-            runCatching {
-                Shell.enableVerboseLogging = BuildConfig.DEBUG
-                // Clean Shell.Builder.create() without FLAG_MOUNT_MASTER so Magisk never silently
-                // rejects the request before showing the superuser grant popup.
-                Shell.setDefaultBuilder(
-                    Shell.Builder.create()
-                        .setTimeout(35)
-                )
-            }
+            // Native ProcessBuilder("su", "-c", ...) is used directly without third-party shell wrappers.
         }
 
-        private val SU_CANDIDATES = listOf(
-            "su",
+        private val SU_PATHS = listOf(
             "/system/bin/su",
             "/system/xbin/su",
             "/debug_ramdisk/su",
@@ -309,147 +255,43 @@ class RootController(
             "/data/adb/ap/bin/su",
         )
 
-        fun findSuBinary(): String? = SU_CANDIDATES.drop(1).firstOrNull { path ->
+        fun findSuBinary(): String? = SU_PATHS.firstOrNull { path ->
             runCatching { File(path).exists() }.getOrDefault(false)
         }
 
-        internal data class DirectSuProbeResult(
-            val granted: Boolean,
-            val versionOutput: String,
-        )
-
         /**
-         * Directly executes `su -c "id; su -v"` without writing prematurely to stdin,
-         * waiting up to 35 seconds for the user to approve the Magisk Superuser dialog.
-         * Falls back to interactive `su` stdin if `-c` is not accepted by a custom su binary.
-         */
-        internal fun triggerMagiskSuPopup(): DirectSuProbeResult {
-            for (suBin in SU_CANDIDATES) {
-                try {
-                    val process = ProcessBuilder(suBin, "-c", "id; su -v")
-                        .redirectErrorStream(true)
-                        .start()
-                    val finished = process.waitFor(35, TimeUnit.SECONDS)
-                    if (!finished) {
-                        runCatching { process.destroyForcibly() }
-                        continue
-                    }
-                    val output = runCatching {
-                        process.inputStream.bufferedReader().readText().trim()
-                    }.getOrDefault("")
-                    if (output.contains("uid=0")) {
-                        val verLine = output.lineSequence()
-                            .map { it.trim() }
-                            .firstOrNull { it.isNotEmpty() && !it.startsWith("uid=") }
-                            .orEmpty()
-                        return DirectSuProbeResult(granted = true, versionOutput = verLine)
-                    }
-                    // If su existed and ran but returned non-zero (user denied or Magisk rejected),
-                    // also try interactive stdin once on the primary "su" binary.
-                    if (suBin == "su") {
-                        val interactive = tryInteractiveSuHandshake(suBin)
-                        if (interactive.granted) return interactive
-                    }
-                } catch (_: Throwable) {
-                    // Try next candidate path
-                }
-            }
-            return DirectSuProbeResult(granted = false, versionOutput = "")
-        }
-
-        private fun tryInteractiveSuHandshake(suBin: String): DirectSuProbeResult {
-            return try {
-                val process = ProcessBuilder(suBin)
-                    .redirectErrorStream(true)
-                    .start()
-                process.outputStream.bufferedWriter().use { writer ->
-                    writer.write("id\n")
-                    writer.write("su -v\n")
-                    writer.write("exit\n")
-                    writer.flush()
-                }
-                val finished = process.waitFor(35, TimeUnit.SECONDS)
-                if (!finished) {
-                    runCatching { process.destroyForcibly() }
-                    return DirectSuProbeResult(granted = false, versionOutput = "")
-                }
-                val output = runCatching {
-                    process.inputStream.bufferedReader().readText().trim()
-                }.getOrDefault("")
-                if (output.contains("uid=0")) {
-                    val verLine = output.lineSequence()
-                        .map { it.trim() }
-                        .firstOrNull { it.isNotEmpty() && !it.startsWith("uid=") }
-                        .orEmpty()
-                    DirectSuProbeResult(granted = true, versionOutput = verLine)
-                } else {
-                    DirectSuProbeResult(granted = false, versionOutput = "")
-                }
-            } catch (_: Throwable) {
-                DirectSuProbeResult(granted = false, versionOutput = "")
-            }
-        }
-
-        /**
-         * Executes commands through `libsu`'s `Shell.cmd(...).exec()`, with automatic fallback
-         * to direct `su -c` execution if `libsu`'s cached shell is not root.
+         * Executes commands natively via `ProcessBuilder("su", "-c", joinedCommand)`.
          */
         internal fun execRootShell(vararg commands: String): CommandResult {
-            ensureShellInitialized()
-            if (runCatching { Shell.getCachedShell()?.isRoot }.getOrNull() == false) {
-                runCatching { Shell.getCachedShell()?.close() }
-            }
-            try {
-                val shell = runCatching { Shell.getShell() }.getOrNull()
-                if (shell != null && shell.isRoot) {
-                    val result = Shell.cmd(*commands).exec()
-                    val combined = (result.out + result.err).joinToString("\n").trim()
-                    return CommandResult(
-                        exitCode = result.code,
-                        output = combined,
-                        isSuccess = result.isSuccess,
-                    )
-                } else if (shell != null) {
-                    runCatching { shell.close() }
-                }
-            } catch (_: Throwable) {
-                // Fall through to direct su -c execution
-            }
-
-            // Direct su -c fallback so commands always run as root even if libsu's MainShell failed
             val joinedCommand = commands.joinToString("\n")
-            for (suBin in SU_CANDIDATES) {
-                try {
-                    val process = ProcessBuilder(suBin, "-c", joinedCommand)
-                        .redirectErrorStream(true)
-                        .start()
-                    val finished = process.waitFor(40, TimeUnit.SECONDS)
-                    if (!finished) {
-                        runCatching { process.destroyForcibly() }
-                        return CommandResult(
-                            exitCode = -1,
-                            output = "ERROR: su command timed out",
-                            isSuccess = false,
-                        )
-                    }
-                    val output = runCatching {
-                        process.inputStream.bufferedReader().readText().trim()
-                    }.getOrDefault("")
-                    val code = process.exitValue()
-                    return CommandResult(
-                        exitCode = code,
-                        output = output,
-                        isSuccess = code == 0,
-                    )
-                } catch (_: Throwable) {
-                    // Try next candidate
+            return try {
+                val process = ProcessBuilder("su", "-c", joinedCommand)
+                    .redirectErrorStream(true)
+                    .start()
+                val output = process.inputStream.bufferedReader().use { it.readText() }.trim()
+                process.waitFor()
+                val code = process.exitValue()
+                if (code == 0) {
+                    nativeRootGranted = true
                 }
+                CommandResult(
+                    exitCode = code,
+                    output = output,
+                    isSuccess = code == 0,
+                )
+            } catch (e: IOException) {
+                CommandResult(
+                    exitCode = -1,
+                    output = "IOException: ${e.message.orEmpty()}",
+                    isSuccess = false,
+                )
+            } catch (e: Exception) {
+                CommandResult(
+                    exitCode = -1,
+                    output = "${e.javaClass.simpleName}: ${e.message.orEmpty()}",
+                    isSuccess = false,
+                )
             }
-            return CommandResult(
-                exitCode = -1,
-                output = "ERROR: Unable to execute su",
-                isSuccess = false,
-            )
         }
     }
 
@@ -462,16 +304,14 @@ class RootController(
 
 /**
  * Implementation of [ICarrierOverrideService] that runs every operation directly under Root (`su`)
- * via [RootController.execRootShell] invoking [RuntimeProbe], `am instrument`, `cmd phone`, and `service call`.
+ * via native [RootController.execRootShell] invoking [RuntimeProbe], `am instrument`, `cmd phone`, and `service call`.
  */
 private class RootCarrierOverrideService(context: Context) : ICarrierOverrideService {
     private val appContext = context.applicationContext
 
     override fun asBinder(): IBinder? = null
 
-    override fun destroy() {
-        // Managed by RootController.
-    }
+    override fun destroy() = Unit
 
     override fun inspectRuntime(): String =
         execProbe("sim-probe")
@@ -548,7 +388,7 @@ private class RootCarrierOverrideService(context: Context) : ICarrierOverrideSer
             "${RuntimeProbe::class.java.name} $escapedArgs"
         val res = RootController.execRootShell(cmd)
         if (!res.isSuccess && res.output.isEmpty()) {
-            return "ERROR: Root Shell.cmd failed with code ${res.exitCode}"
+            return "ERROR: Root su failed with code ${res.exitCode}"
         }
         return res.output.trim()
     }

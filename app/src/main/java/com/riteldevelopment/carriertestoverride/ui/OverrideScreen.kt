@@ -75,13 +75,11 @@ import androidx.compose.material3.TooltipAnchorPosition
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
-import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -185,12 +183,6 @@ fun OverrideScreen(
         androidx.window.core.layout.WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND
     )
     val listState = rememberLazyListState()
-    LaunchedEffect(Unit) {
-        delay(400)
-        if (state.privilegeMode == PrivilegeMode.ROOT || state.privilegeMode == PrivilegeMode.AUTO) {
-            actions.onRequestInitialRoot()
-        }
-    }
     Scaffold(
         modifier = modifier,
         topBar = {

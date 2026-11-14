@@ -420,19 +420,20 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
     }
 
     /**
-     * Triggered once from `LaunchedEffect(Unit)` after `OverrideScreen` is drawn and in focus.
-     * Requests Root if `privilegeMode` is `ROOT` or `AUTO` so Magisk shows its grant dialog reliably.
+     * Receives the result of the native `requestRootAccess()` launched in `MainActivity.onCreate`
+     * via `lifecycleScope.launch`.
      */
-    fun requestInitialRootOnScreenFocus() {
-        val mode = _state.value.privilegeMode
-        if (mode == PrivilegeMode.ROOT || mode == PrivilegeMode.AUTO) {
-            root.requestRootInteractive { isRoot, _ ->
-                if (isRoot) {
-                    store.setPrivilegeMode(PrivilegeMode.ROOT)
-                    refreshSims()
-                }
-            }
+    fun onNativeRootAccessResult(granted: Boolean) {
+        root.applyNativeRootResult(granted)
+        if (granted) {
+            store.setPrivilegeMode(PrivilegeMode.ROOT)
+            _state.update { it.copy(privilegeMode = PrivilegeMode.ROOT) }
+            refreshSims()
         }
+    }
+
+    fun requestInitialRootOnScreenFocus() {
+        // Handled natively in MainActivity.onCreate via lifecycleScope.launch { requestRootAccess() }
     }
 
     /**

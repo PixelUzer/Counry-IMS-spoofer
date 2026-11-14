@@ -12,11 +12,15 @@ import androidx.activity.viewModels
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.riteldevelopment.carriertestoverride.data.RootController
+import androidx.lifecycle.lifecycleScope
 import com.riteldevelopment.carriertestoverride.ui.OverrideActions
 import com.riteldevelopment.carriertestoverride.ui.OverrideScreen
 import com.riteldevelopment.carriertestoverride.ui.OverrideViewModel
 import com.riteldevelopment.carriertestoverride.ui.theme.CarrierOverrideTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.IOException
 
 class MainActivity : ComponentActivity() {
 
@@ -30,12 +34,35 @@ class MainActivity : ComponentActivity() {
     private val notificationPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
+    /**
+     * Native root request without third-party libraries so Magisk / KernelSU / APatch
+     * immediately displays the system confirmation dialog for this app's UID on first launch.
+     */
+    suspend fun requestRootAccess(): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val process = ProcessBuilder("su", "-c", "id").start()
+            val output = process.inputStream.bufferedReader().use { it.readText() }
+            process.waitFor()
+            process.exitValue() == 0 && output.contains("uid=0")
+        } catch (e: IOException) {
+            false
+        } catch (e: Exception) {
+            false
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
-        // Initialize libsu Shell with FLAG_MOUNT_MASTER before any UI or ViewModel root calls.
-        RootController.ensureShellInitialized()
         // Called before super.onCreate so the decor is laid out edge to edge from the first frame.
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+
+        // Native root request launched immediately in lifecycleScope upon MainActivity creation
+        // before running the main operations of the application.
+        lifecycleScope.launch {
+            val granted = requestRootAccess()
+            viewModel.onNativeRootAccessResult(granted)
+        }
+
         handleIntent(intent)
         setContent {
             CarrierOverrideTheme {

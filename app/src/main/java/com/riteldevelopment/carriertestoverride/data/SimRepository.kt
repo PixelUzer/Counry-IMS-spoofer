@@ -53,14 +53,10 @@ data class SimInfo(
      */
     val realCountryIso: String
         get() {
+            // Always determine the SIM card's country before spoofing from its real MCC first
+            countryIsoForMccMnc(realOperatorNumeric).takeIf { it.isNotBlank() }?.let { return it }
             original.countryIso?.takeIf { it.isNotBlank() }?.let { return it }
-            // A Network-first session can make getSimCountryIso report the fake MCC's country before
-            // the Country layer is ever selected. In that state the saved real MCC is the trustworthy
-            // source; using the currently reported ISO would snapshot the disguise as the original.
-            if (simLayerLive) {
-                countryIsoForMccMnc(realOperatorNumeric).takeIf { it.isNotBlank() }?.let { return it }
-            }
-            return countryIso.ifEmpty { countryIsoForMccMnc(realOperatorNumeric) }
+            return countryIso.ifEmpty { countryIsoForMccMnc(operatorNumeric) }
         }
 
     /**
@@ -239,11 +235,26 @@ class SimRepository(context: Context, private val store: OverrideStore) {
             tmNumeric.isNotBlank() -> tmNumeric
             else -> propNumeric
         }
+        val rawHardwareNumeric = store.snapshot(subId).mccMnc?.takeIf { it.isNotBlank() }
+            ?: tmNumeric.ifBlank { propNumeric }
+        val mccDerivedCountryIso = countryIsoForMccMnc(rawHardwareNumeric)
+            .ifEmpty { countryIsoForMccMnc(effectiveNumeric) }
+
+        if (!effectiveFlags.any && rawHardwareNumeric.length >= 5) {
+            store.captureSimSnapshot(subId, rawHardwareNumeric, tmName.ifBlank { propAlpha })
+            if (mccDerivedCountryIso.isNotBlank()) {
+                store.captureCountrySnapshot(subId, mccDerivedCountryIso)
+            }
+        }
+
         val effectiveIso = when {
             propOrTmMatchesCountry && savedDisguise != null && savedDisguise.countryIso.isNotBlank() ->
                 savedDisguise.countryIso
+            !effectiveFlags.any && mccDerivedCountryIso.isNotBlank() ->
+                mccDerivedCountryIso
             tmIso.isNotBlank() -> tmIso
-            else -> propIso
+            propIso.isNotBlank() -> propIso
+            else -> mccDerivedCountryIso
         }
         val effectiveName = when {
             savedDisguise != null &&
