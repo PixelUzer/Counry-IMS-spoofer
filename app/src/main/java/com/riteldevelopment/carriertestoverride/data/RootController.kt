@@ -1,29 +1,27 @@
 package com.riteldevelopment.carriertestoverride.data
 
 import android.content.Context
-import android.os.Handler
 import android.os.IBinder
-import android.os.Looper
+import com.riteldevelopment.carriertestoverride.App
 import com.riteldevelopment.carriertestoverride.ICarrierOverrideService
 import com.riteldevelopment.carriertestoverride.R
 import com.riteldevelopment.carriertestoverride.RuntimeProbe
+import com.riteldevelopment.carriertestoverride.withNewRootShell
+import com.topjohnwu.superuser.Shell
+import com.topjohnwu.superuser.ShellUtils
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.io.IOException
 
 /**
  * Which privileged execution backend the user prefers.
  *
- * - [AUTO]: Prefers direct Root Manager (`Magisk` / `KernelSU` / `APatch`) via native `su` when available or when Shizuku is not running.
- * - [ROOT]: Uses Root (`su` via native `ProcessBuilder`) exclusively, completely bypassing Shizuku.
+ * - [AUTO]: Prefers direct Root Manager (`Magisk` / `KernelSU` / `APatch`) when available or when Shizuku is not running.
+ * - [ROOT]: Uses Root (`su`) exclusively, completely bypassing Shizuku.
  * - [SHIZUKU]: Uses Shizuku UserService exclusively.
  */
 enum class PrivilegeMode {
@@ -51,17 +49,16 @@ sealed interface RootStatus {
 }
 
 /**
- * Pure native Android Root controller using Kotlin Coroutines + `ProcessBuilder("su", "-c", "id")`
- * without third-party root libraries so Magisk, KernelSU, and APatch immediately display the
- * system superuser grant dialog for this app's UID.
+ * Root controller copied from `KsuWebUIStandalone`:
+ * - Checks root via `Shell.Builder.create().setFlags(Shell.FLAG_MOUNT_MASTER).build().use { it.isRoot }`
+ *   submitted on `App.executor`
+ * - Executes root commands via `withNewRootShell(true) { newJob().add(...).to(ArrayList(), ArrayList()).exec() }`
  */
 class RootController(
     context: Context,
     private val io: CoroutineDispatcher = Dispatchers.IO,
 ) {
     private val appContext = context.applicationContext
-    private val scope = CoroutineScope(SupervisorJob() + io)
-    private val mainHandler = Handler(Looper.getMainLooper())
     private val _status = MutableStateFlow<RootStatus>(RootStatus.NotAvailable)
     val status: StateFlow<RootStatus> = _status.asStateFlow()
 
@@ -85,9 +82,6 @@ class RootController(
         )
     }
 
-    /**
-     * Updates cached Root status from the native `requestRootAccess()` check launched in `MainActivity`.
-     */
     fun applyNativeRootResult(granted: Boolean) {
         nativeRootGranted = granted
         val managerKind = detectManagerKind(cachedSuVersion)
@@ -107,32 +101,23 @@ class RootController(
     }
 
     /**
-     * Native root request on `Dispatchers.IO` using `ProcessBuilder("su", "-c", "id").start()`,
-     * reading `inputStream`, waiting via `process.waitFor()`, and verifying `exitValue() == 0`
-     * and `output.contains("uid=0")`.
+     * Exact `checkRoot()` implementation from `KsuWebUIStandalone`:
+     * `Shell.Builder.create().setFlags(Shell.FLAG_MOUNT_MASTER).build().use { it.isRoot }`
      */
     suspend fun requestRootAccess(): Boolean = withContext(io) {
-        val granted = try {
-            val process = ProcessBuilder("su", "-c", "id").start()
-            val output = process.inputStream.bufferedReader().use { it.readText() }
-            process.waitFor()
-            process.exitValue() == 0 && output.contains("uid=0")
-        } catch (e: IOException) {
-            false
-        } catch (e: Exception) {
-            false
-        }
-
-        nativeRootGranted = granted
-        val verOut = if (granted) {
-            try {
-                val verProcess = ProcessBuilder("su", "-c", "su -v").start()
-                val verText = verProcess.inputStream.bufferedReader().use { it.readText() }.trim()
-                verProcess.waitFor()
-                verText.lineSequence().firstOrNull()?.trim().orEmpty()
-            } catch (_: Exception) {
-                ""
+        val isRoot = runCatching {
+            Shell.Builder.create().setFlags(Shell.FLAG_MOUNT_MASTER).build().use {
+                it.isRoot
             }
+        }.getOrDefault(false)
+
+        nativeRootGranted = isRoot
+        val verOut = if (isRoot) {
+            runCatching {
+                withNewRootShell(true) {
+                    ShellUtils.fastCmd(this, "su -v")
+                }.trim()
+            }.getOrDefault("")
         } else {
             ""
         }
@@ -140,7 +125,7 @@ class RootController(
             cachedSuVersion = verOut
         }
         val managerKind = detectManagerKind(verOut)
-        _status.value = if (granted) {
+        _status.value = if (isRoot) {
             RootStatus.Available(
                 manager = managerKind,
                 version = verOut.ifEmpty { managerKind.label },
@@ -149,50 +134,62 @@ class RootController(
         } else {
             RootStatus.Denied(managerKind)
         }
-        granted
+        isRoot
     }
 
     /**
-     * Invokes native `requestRootAccess()` from UI button click and returns the result on the main thread.
+     * Exact `KsuWebUIStandalone` `App.executor.submit` root check with `App.handler.post` callback.
      */
     fun requestRootInteractive(onResult: (Boolean, String) -> Unit) {
-        scope.launch {
-            val granted = requestRootAccess()
-            val currentStatus = _status.value
-            val message = when (currentStatus) {
-                is RootStatus.Available ->
-                    if (currentStatus.granted) {
-                        "Root (su) активен: uid=0 · ${currentStatus.manager.label} (${currentStatus.version})"
-                    } else {
-                        "Отказ в доступе Root: разрешите запрос для Country IMS settings в Magisk / KernelSU / APatch."
-                    }
-                is RootStatus.Denied ->
-                    "Отказ в доступе Root (${currentStatus.manager.label}). Проверьте список суперпользователя в Magisk / KernelSU / APatch."
-                RootStatus.NotAvailable ->
-                    "Бинарный файл su не найден или доступ отклонён."
+        App.executor.submit {
+            val isRoot = runCatching {
+                Shell.Builder.create().setFlags(Shell.FLAG_MOUNT_MASTER).build().use {
+                    it.isRoot
+                }
+            }.getOrDefault(false)
+            nativeRootGranted = isRoot
+            val verOut = if (isRoot) {
+                runCatching {
+                    withNewRootShell(true) {
+                        ShellUtils.fastCmd(this, "su -v")
+                    }.trim()
+                }.getOrDefault("")
+            } else {
+                ""
             }
-            mainHandler.post {
-                onResult(granted, message)
+            if (verOut.isNotEmpty()) {
+                cachedSuVersion = verOut
+            }
+            val managerKind = detectManagerKind(verOut)
+            _status.value = if (isRoot) {
+                RootStatus.Available(
+                    manager = managerKind,
+                    version = verOut.ifEmpty { managerKind.label },
+                    granted = true,
+                )
+            } else {
+                RootStatus.Denied(managerKind)
+            }
+            val message = if (isRoot) {
+                "Root (su) активен: isRoot=true · ${managerKind.label} (${verOut.ifEmpty { "uid=0" }})"
+            } else {
+                "Отказ в доступе Root (isRoot=false). Разрешите доступ для Country IMS settings в Magisk / KernelSU / APatch."
+            }
+            App.handler.post {
+                onResult(isRoot, message)
             }
         }
     }
 
     fun bindRootService(): ICarrierOverrideService {
-        if (!nativeRootGranted) {
-            val grantedNow = try {
-                val process = ProcessBuilder("su", "-c", "id").start()
-                val output = process.inputStream.bufferedReader().use { it.readText() }
-                process.waitFor()
-                process.exitValue() == 0 && output.contains("uid=0")
-            } catch (e: IOException) {
-                false
-            } catch (e: Exception) {
-                false
+        val isRoot = runCatching {
+            Shell.Builder.create().setFlags(Shell.FLAG_MOUNT_MASTER).build().use {
+                it.isRoot
             }
-            nativeRootGranted = grantedNow
-            if (!grantedNow) {
-                throw OverrideException(R.string.error_root_not_granted)
-            }
+        }.getOrDefault(false)
+        nativeRootGranted = isRoot
+        if (!isRoot) {
+            throw OverrideException(R.string.error_root_not_granted)
         }
         return RootCarrierOverrideService(appContext)
     }
@@ -243,7 +240,7 @@ class RootController(
 
         @JvmStatic
         fun ensureShellInitialized() {
-            // Native ProcessBuilder("su", "-c", ...) is used directly without third-party shell wrappers.
+            // Configured in App.onCreate() via Shell.setDefaultBuilder(Shell.Builder.create().setFlags(Shell.FLAG_MOUNT_MASTER))
         }
 
         private val SU_PATHS = listOf(
@@ -260,35 +257,36 @@ class RootController(
         }
 
         /**
-         * Executes commands natively via `ProcessBuilder("su", "-c", joinedCommand)`.
+         * Exact `withNewRootShell(true)` execution pattern from `KsuWebUIStandalone`:
+         * verifies `this.isRoot` first so commands never silently execute in a non-root shell.
          */
         internal fun execRootShell(vararg commands: String): CommandResult {
             val joinedCommand = commands.joinToString("\n")
             return try {
-                val process = ProcessBuilder("su", "-c", joinedCommand)
-                    .redirectErrorStream(true)
-                    .start()
-                val output = process.inputStream.bufferedReader().use { it.readText() }.trim()
-                process.waitFor()
-                val code = process.exitValue()
-                if (code == 0) {
+                withNewRootShell(true) {
+                    if (!isRoot) {
+                        nativeRootGranted = false
+                        return@withNewRootShell CommandResult(
+                            exitCode = -1,
+                            output = "ERROR: Root access not granted (isRoot=false)",
+                            isSuccess = false,
+                        )
+                    }
                     nativeRootGranted = true
+                    val result = newJob().add(joinedCommand).to(ArrayList(), ArrayList()).exec()
+                    val stdout = result.out.joinToString("\n")
+                    val stderr = result.err.joinToString("\n")
+                    val combined = listOf(stdout, stderr).filter { it.isNotBlank() }.joinToString("\n").trim()
+                    CommandResult(
+                        exitCode = result.code,
+                        output = combined,
+                        isSuccess = result.isSuccess,
+                    )
                 }
-                CommandResult(
-                    exitCode = code,
-                    output = output,
-                    isSuccess = code == 0,
-                )
-            } catch (e: IOException) {
+            } catch (e: Throwable) {
                 CommandResult(
                     exitCode = -1,
-                    output = "IOException: ${e.message.orEmpty()}",
-                    isSuccess = false,
-                )
-            } catch (e: Exception) {
-                CommandResult(
-                    exitCode = -1,
-                    output = "${e.javaClass.simpleName}: ${e.message.orEmpty()}",
+                    output = "ERROR: ${e.javaClass.simpleName}: ${e.message.orEmpty()}",
                     isSuccess = false,
                 )
             }
@@ -304,7 +302,7 @@ class RootController(
 
 /**
  * Implementation of [ICarrierOverrideService] that runs every operation directly under Root (`su`)
- * via native [RootController.execRootShell] invoking [RuntimeProbe], `am instrument`, `cmd phone`, and `service call`.
+ * via [RootController.execRootShell] (`withNewRootShell(true)`).
  */
 private class RootCarrierOverrideService(context: Context) : ICarrierOverrideService {
     private val appContext = context.applicationContext

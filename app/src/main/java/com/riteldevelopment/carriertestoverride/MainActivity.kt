@@ -12,15 +12,11 @@ import androidx.activity.viewModels
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.lifecycleScope
 import com.riteldevelopment.carriertestoverride.ui.OverrideActions
 import com.riteldevelopment.carriertestoverride.ui.OverrideScreen
 import com.riteldevelopment.carriertestoverride.ui.OverrideViewModel
 import com.riteldevelopment.carriertestoverride.ui.theme.CarrierOverrideTheme
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.io.IOException
+import com.topjohnwu.superuser.Shell
 
 class MainActivity : ComponentActivity() {
 
@@ -35,19 +31,20 @@ class MainActivity : ComponentActivity() {
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
     /**
-     * Native root request without third-party libraries so Magisk / KernelSU / APatch
-     * immediately displays the system confirmation dialog for this app's UID on first launch.
+     * Exact `checkRoot()` pattern from `KsuWebUIStandalone`:
+     * runs `Shell.Builder.create().setFlags(Shell.FLAG_MOUNT_MASTER).build().use { it.isRoot }`
+     * on `App.executor` and posts the result back via `App.handler`.
      */
-    suspend fun requestRootAccess(): Boolean = withContext(Dispatchers.IO) {
-        try {
-            val process = ProcessBuilder("su", "-c", "id").start()
-            val output = process.inputStream.bufferedReader().use { it.readText() }
-            process.waitFor()
-            process.exitValue() == 0 && output.contains("uid=0")
-        } catch (e: IOException) {
-            false
-        } catch (e: Exception) {
-            false
+    private fun checkRoot() {
+        App.executor.submit {
+            val isRoot = runCatching {
+                Shell.Builder.create().setFlags(Shell.FLAG_MOUNT_MASTER).build().use {
+                    it.isRoot
+                }
+            }.getOrDefault(false)
+            App.handler.post {
+                viewModel.onNativeRootAccessResult(isRoot)
+            }
         }
     }
 
@@ -55,14 +52,6 @@ class MainActivity : ComponentActivity() {
         // Called before super.onCreate so the decor is laid out edge to edge from the first frame.
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-
-        // Native root request launched immediately in lifecycleScope upon MainActivity creation
-        // before running the main operations of the application.
-        lifecycleScope.launch {
-            val granted = requestRootAccess()
-            viewModel.onNativeRootAccessResult(granted)
-        }
-
         handleIntent(intent)
         setContent {
             CarrierOverrideTheme {
@@ -127,6 +116,8 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+        // Trigger KsuWebUIStandalone checkRoot() after setContent in onCreate
+        checkRoot()
     }
 
     /** The activity is `singleTop`, so a second tap on the notification lands here, not in onCreate. */

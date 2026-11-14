@@ -198,7 +198,7 @@ class OverrideRepository(
                         countryAttempted = layers.appCountry,
                         countrySucceeded = countrySucceeded,
                     )
-                    if (simSucceeded || countrySucceeded) {
+                    if (!outcome.isError && (simSucceeded || countrySucceeded)) {
                         store.saveDisguiseConfig(
                             OverrideStore.SavedDisguiseConfig(
                                 subId = sim.subId,

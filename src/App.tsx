@@ -533,8 +533,8 @@ export default function App() {
       status: probe.isRoot ? 'success' : 'error',
       headlineRu: probe.statusMessageRu,
       headlineEn: probe.statusMessageEn,
-      sublineRu: 'libsu 6.0.0 · Shell.getShell { shell -> ... } (FLAG_MOUNT_MASTER)',
-      sublineEn: 'libsu 6.0.0 · Shell.getShell { shell -> ... } (FLAG_MOUNT_MASTER)',
+      sublineRu: 'KsuWebUIStandalone · Shell.Builder.create().setFlags(Shell.FLAG_MOUNT_MASTER).build()',
+      sublineEn: 'KsuWebUIStandalone · Shell.Builder.create().setFlags(Shell.FLAG_MOUNT_MASTER).build()',
       diagnosticLog: probe.diagnosticLog,
     });
   };
@@ -693,6 +693,10 @@ export default function App() {
   };
 
   const handleRestartImsRegistration = () => {
+    if (!resolvedPrivilege.canProceed) {
+      setPrivilegeDialogOpen(true);
+      return;
+    }
     setSims((prev) =>
       prev.map((sim, idx) =>
         pixelImsConfig.syncBothSims || idx === selectedSimIndex

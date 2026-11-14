@@ -153,8 +153,11 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
             is SimScan.Success -> {
                 notifier.sync(scan.sims)
                 val anyDisguised = scan.sims.any { it.disguised }
-                val overrideActive = store.isOverrideActive() || anyDisguised
-                val imsActive = store.isImsActive()
+                if (!anyDisguised && store.isOverrideActive()) {
+                    store.setOverrideActive(false)
+                }
+                val overrideActive = anyDisguised
+                val imsActive = store.isImsActive() && anyDisguised
                 val activeProfiles = store.loadAllActiveDisguises()
                 val promptDue = anyDisguised &&
                     !notifier.canPost() &&
@@ -163,14 +166,8 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
                 val defaultDataSubId = sims.defaultDataSubId()
                 _state.update { current ->
                     val syncedResult = if (overrideActive && current.result.tone == ResultTone.IDLE) {
-                        val summary = if (activeProfiles.isNotEmpty()) {
-                            activeProfiles.joinToString(" | ") { p ->
-                                "SIM ${p.slotIndex + 1}: ${p.countryIso.uppercase()} · ${p.mccMnc} · ${p.carrierName}"
-                            }
-                        } else {
-                            scan.sims.filter { it.disguised }.joinToString(" | ") { s ->
-                                "SIM ${s.slotIndex + 1}: ${s.countryIso.uppercase()} · ${s.operatorNumeric} · ${s.operatorName}"
-                            }
+                        val summary = scan.sims.filter { it.disguised }.joinToString(" | ") { s ->
+                            "SIM ${s.slotIndex + 1}: ${s.disguiseCountryIso.uppercase()} · ${s.operatorNumeric} · ${s.operatorName}"
                         }
                         ResultState(
                             headline = LocalizedText.resource(R.string.result_disguise_active),
@@ -500,20 +497,32 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
     fun applyPixelIms() {
         viewModelScope.launch {
             val current = _state.value
+            val executor = resolveExecutor()
+            if (!executor.isReady()) {
+                fail(
+                    if (current.privilegeMode == PrivilegeMode.SHIZUKU) R.string.error_shizuku_not_granted
+                    else R.string.error_root_not_granted
+                )
+                return@launch
+            }
             val targetSubIds = if (current.pixelImsConfig.syncBothSims) {
                 current.sims.map { it.subId }.ifEmpty { listOf(1, 2) }.toIntArray()
             } else {
                 intArrayOf(current.selectedSim?.subId ?: 1)
             }
-            val detail = resolveExecutor().applyPixelImsFeatures(targetSubIds, current.pixelImsConfig)
-            store.setImsActive(true)
+            val detail = executor.applyPixelImsFeatures(targetSubIds, current.pixelImsConfig)
+            val isError = detail.startsWith("ERROR:")
+            store.setImsActive(!isError)
             _state.update {
                 it.copy(
-                    imsRegistered = true,
+                    imsRegistered = !isError,
                     result = ResultState(
-                        headline = LocalizedText.Literal("Конфигурация Pixel IMS и 5G применена"),
+                        headline = LocalizedText.Literal(
+                            if (!isError) "Конфигурация Pixel IMS и 5G применена"
+                            else "Ошибка применения Pixel IMS"
+                        ),
                         detail = detail,
-                        tone = ResultTone.SUCCESS,
+                        tone = if (!isError) ResultTone.SUCCESS else ResultTone.ERROR,
                     )
                 )
             }
@@ -523,12 +532,20 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
     fun resetPixelIms() {
         viewModelScope.launch {
             val current = _state.value
+            val executor = resolveExecutor()
+            if (!executor.isReady()) {
+                fail(
+                    if (current.privilegeMode == PrivilegeMode.SHIZUKU) R.string.error_shizuku_not_granted
+                    else R.string.error_root_not_granted
+                )
+                return@launch
+            }
             val targetSubIds = if (current.pixelImsConfig.syncBothSims) {
                 current.sims.map { it.subId }.ifEmpty { listOf(1, 2) }.toIntArray()
             } else {
                 intArrayOf(current.selectedSim?.subId ?: 1)
             }
-            val detail = resolveExecutor().resetPixelImsFeatures(targetSubIds)
+            val detail = executor.resetPixelImsFeatures(targetSubIds)
             store.setImsActive(false)
             _state.update {
                 it.copy(
@@ -546,20 +563,32 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
     fun restartImsRegistration() {
         viewModelScope.launch {
             val current = _state.value
+            val executor = resolveExecutor()
+            if (!executor.isReady()) {
+                fail(
+                    if (current.privilegeMode == PrivilegeMode.SHIZUKU) R.string.error_shizuku_not_granted
+                    else R.string.error_root_not_granted
+                )
+                return@launch
+            }
             val targetSubIds = if (current.pixelImsConfig.syncBothSims) {
                 current.sims.map { it.subId }.ifEmpty { listOf(1, 2) }.toIntArray()
             } else {
                 intArrayOf(current.selectedSim?.subId ?: 1)
             }
-            val detail = resolveExecutor().restartImsRegistration(targetSubIds)
-            store.setImsActive(true)
+            val detail = executor.restartImsRegistration(targetSubIds)
+            val isError = detail.startsWith("ERROR:")
+            store.setImsActive(!isError)
             _state.update {
                 it.copy(
-                    imsRegistered = true,
+                    imsRegistered = !isError,
                     result = ResultState(
-                        headline = LocalizedText.Literal("Регистрация IMS перезапущена"),
+                        headline = LocalizedText.Literal(
+                            if (!isError) "Регистрация IMS перезапущена"
+                            else "Ошибка перезапуска IMS"
+                        ),
                         detail = detail,
-                        tone = ResultTone.SUCCESS,
+                        tone = if (!isError) ResultTone.SUCCESS else ResultTone.ERROR,
                     )
                 )
             }
@@ -568,10 +597,19 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
 
     fun injectDefaultApn() {
         viewModelScope.launch {
-            val sim = _state.value.selectedSim
+            val current = _state.value
+            val executor = resolveExecutor()
+            if (!executor.isReady()) {
+                fail(
+                    if (current.privilegeMode == PrivilegeMode.SHIZUKU) R.string.error_shizuku_not_granted
+                    else R.string.error_root_not_granted
+                )
+                return@launch
+            }
+            val sim = current.selectedSim
             val subId = sim?.subId ?: 1
-            val mccmnc = sim?.operatorNumeric ?: _state.value.mccMnc
-            val detail = resolveExecutor().injectDefaultApn(subId, mccmnc, "Internet", "internet")
+            val mccmnc = sim?.operatorNumeric ?: current.mccMnc
+            val detail = executor.injectDefaultApn(subId, mccmnc, "Internet", "internet")
             _state.update {
                 it.copy(
                     result = ResultState(
@@ -586,7 +624,16 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
 
     fun applyCaptivePortalFix(enableCn: Boolean) {
         viewModelScope.launch {
-            val detail = resolveExecutor().applyCaptivePortalFix(enableCn)
+            val current = _state.value
+            val executor = resolveExecutor()
+            if (!executor.isReady()) {
+                fail(
+                    if (current.privilegeMode == PrivilegeMode.SHIZUKU) R.string.error_shizuku_not_granted
+                    else R.string.error_root_not_granted
+                )
+                return@launch
+            }
+            val detail = executor.applyCaptivePortalFix(enableCn)
             _state.update {
                 it.copy(
                     result = ResultState(
@@ -649,23 +696,28 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
                 targetCountry = target.countryIso,
             )
         ) {
-            if (_state.value.usingRoot) {
-                resolveExecutor().applyAospPixelSystemProps(
-                    subId = sim.subId,
-                    slotIndex = sim.slotIndex,
-                    mccMnc = target.mccMnc,
-                    countryIso = target.countryIso,
-                    carrierName = target.carrierName,
-                )
-            }
             repository.apply(sim, target, layers, ::reportStage, presetId)
-                .also { outcome -> if (!outcome.isError) rememberApplied(presetId) }
+                .also { outcome ->
+                    if (!outcome.isError) {
+                        if (_state.value.usingRoot) {
+                            resolveExecutor().applyAospPixelSystemProps(
+                                subId = sim.subId,
+                                slotIndex = sim.slotIndex,
+                                mccMnc = target.mccMnc,
+                                countryIso = target.countryIso,
+                                carrierName = target.carrierName,
+                            )
+                        }
+                        rememberApplied(presetId)
+                    }
+                }
         }
     }
 
     /**
      * Applies the current editor settings (custom operator name, MCC/MNC, ISO, preset, layers)
-     * simultaneously to both SIM 1 and SIM 2 and saves both profiles in [OverrideStore].
+     * simultaneously to both SIM 1 and SIM 2 and saves both profiles in [OverrideStore] ONLY
+     * after Root or Shizuku privilege is verified and the operation succeeds.
      */
     fun requestApplyBothSims() {
         val current = _state.value
@@ -702,22 +754,6 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
         val target = RegionTarget(mccMnc, iso, name)
         persistEditorState(current)
 
-        store.saveDisguiseConfigsForBothSims(
-            targetSims.map { sim ->
-                OverrideStore.SavedDisguiseConfig(
-                    subId = sim.subId,
-                    slotIndex = sim.slotIndex,
-                    mccMnc = target.mccMnc,
-                    countryIso = target.countryIso,
-                    carrierName = target.carrierName,
-                    presetId = presetId,
-                    simIdentity = layers.simIdentity,
-                    appCountry = layers.appCountry,
-                    carrierNameOverride = layers.carrierNameOverride,
-                )
-            }
-        )
-
         runOperation(
             DiagnosticContext(
                 operation = OperationKind.APPLY,
@@ -726,15 +762,34 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
                 targetCountry = target.countryIso,
             )
         ) {
-            if (_state.value.usingRoot) {
-                resolveExecutor().applyAospPixelSystemPropsDualSim(
-                    mccMnc = target.mccMnc,
-                    countryIso = target.countryIso,
-                    carrierName = target.carrierName,
-                )
-            }
             repository.applyBothSims(targetSims, target, layers, presetId, ::reportStage)
-                .also { outcome -> if (!outcome.isError) rememberApplied(presetId) }
+                .also { outcome ->
+                    if (!outcome.isError) {
+                        if (_state.value.usingRoot) {
+                            resolveExecutor().applyAospPixelSystemPropsDualSim(
+                                mccMnc = target.mccMnc,
+                                countryIso = target.countryIso,
+                                carrierName = target.carrierName,
+                            )
+                        }
+                        store.saveDisguiseConfigsForBothSims(
+                            targetSims.map { sim ->
+                                OverrideStore.SavedDisguiseConfig(
+                                    subId = sim.subId,
+                                    slotIndex = sim.slotIndex,
+                                    mccMnc = target.mccMnc,
+                                    countryIso = target.countryIso,
+                                    carrierName = target.carrierName,
+                                    presetId = presetId,
+                                    simIdentity = layers.simIdentity,
+                                    appCountry = layers.appCountry,
+                                    carrierNameOverride = layers.carrierNameOverride,
+                                )
+                            }
+                        )
+                        rememberApplied(presetId)
+                    }
+                }
         }
     }
 

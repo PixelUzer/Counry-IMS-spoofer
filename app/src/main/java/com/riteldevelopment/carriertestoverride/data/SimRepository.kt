@@ -208,18 +208,17 @@ class SimRepository(context: Context, private val store: OverrideStore) {
         val propAlpha = readSlotSystemProp("gsm.sim.operator.alpha", slot)
 
         val savedDisguise = store.savedDisguiseForSlotOrSub(slot, subId)
-        val overrideActiveFlag = store.isOverrideActive() && savedDisguise != null
 
-        val propOrTmMatchesSim = savedDisguise != null && savedDisguise.simIdentity && (
-            tmNumeric.equals(savedDisguise.mccMnc, ignoreCase = true) ||
-                propNumeric.equals(savedDisguise.mccMnc, ignoreCase = true) ||
-                overrideActiveFlag
-            )
-        val propOrTmMatchesCountry = savedDisguise != null && savedDisguise.appCountry && (
-            tmIso.equals(savedDisguise.countryIso, ignoreCase = true) ||
-                propIso.equals(savedDisguise.countryIso, ignoreCase = true) ||
-                overrideActiveFlag
-            )
+        val propOrTmMatchesSim = savedDisguise != null && savedDisguise.simIdentity &&
+            savedDisguise.mccMnc.isNotBlank() && (
+                tmNumeric.equals(savedDisguise.mccMnc, ignoreCase = true) ||
+                    propNumeric.equals(savedDisguise.mccMnc, ignoreCase = true)
+                )
+        val propOrTmMatchesCountry = savedDisguise != null && savedDisguise.appCountry &&
+            savedDisguise.countryIso.isNotBlank() && (
+                tmIso.equals(savedDisguise.countryIso, ignoreCase = true) ||
+                    propIso.equals(savedDisguise.countryIso, ignoreCase = true)
+                )
 
         val storedFlags = store.flags(subId)
         val effectiveFlags = OverrideStore.Flags(
