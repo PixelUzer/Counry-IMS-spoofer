@@ -40,7 +40,7 @@ data class PixelImsConfig(
     val customCarrierName: String = "",
     val customCountryIso: String = "",
     val imsUserAgent: String = "",
-    val preferPersistent: Boolean = true,
+    val preferPersistent: Boolean = false,
 )
 
 /**
@@ -92,6 +92,7 @@ interface CommandExecutor {
     suspend fun queryImsRegistration(subId: Int): Boolean
     suspend fun applyCaptivePortalFix(enableCnPortal: Boolean): String
     suspend fun injectDefaultApn(subId: Int, mccmnc: String, apnName: String, apnValue: String): String
+    suspend fun emergencyRepairModemAndSimState(subIds: IntArray): String
 }
 
 /**
@@ -114,13 +115,33 @@ class RootSuCommandExecutor(
 
     override suspend fun isReady(): Boolean = withContext(ioDispatcher) {
         RootController.ensureShellInitialized()
+        if (Shell.getCachedShell()?.isRoot == false) {
+            runCatching { Shell.getCachedShell()?.close() }
+        }
         val shell = runCatching { Shell.getShell() }.getOrNull()
         if (shell != null && shell.isRoot) {
             rootController.refreshStatus()
             true
         } else {
+            runCatching { shell?.close() }
             rootController.requestRootAccess()
         }
+    }
+
+    suspend fun requestRootDirect(): Boolean = withContext(ioDispatcher) {
+        RootController.ensureShellInitialized()
+        if (Shell.getCachedShell()?.isRoot == false) {
+            runCatching { Shell.getCachedShell()?.close() }
+        }
+        rootController.requestRootAccess()
+    }
+
+    fun refreshRootStatus() {
+        RootController.ensureShellInitialized()
+        if (Shell.getCachedShell()?.isRoot == false) {
+            runCatching { Shell.getCachedShell()?.close() }
+        }
+        rootController.refreshStatus()
     }
 
     override suspend fun connectService(): ICarrierOverrideService {
@@ -141,6 +162,10 @@ class RootSuCommandExecutor(
         val cleanMccMnc = mccMnc.trim()
         val cleanCarrier = carrierName.trim().ifEmpty { cleanMccMnc }
         val script = buildString {
+            // Ensure cell_on is never left at 0 and remove any persistent sim_country_iso_override
+            // so uninstalling the app never leaves the SIM stuck on a foreign region.
+            append("settings put global cell_on 1 >/dev/null 2>&1; ")
+            append("settings delete global sim_country_iso_override >/dev/null 2>&1; ")
             append("(command -v resetprop >/dev/null 2>&1 && { ")
             append("resetprop gsm.sim.operator.numeric ").append(shellEscape(cleanMccMnc)).append("; ")
             append("resetprop gsm.sim.operator.iso-country ").append(shellEscape(cleanIso)).append("; ")
@@ -156,7 +181,6 @@ class RootSuCommandExecutor(
             append("setprop gsm.operator.iso-country ").append(shellEscape(cleanIso)).append("; ")
             append("setprop gsm.operator.alpha ").append(shellEscape(cleanCarrier)).append("; ")
             append("}; ")
-            append("settings put global sim_country_iso_override ").append(shellEscape(cleanIso)).append("; ")
             append("echo PROP_OK")
         }
         val out = execSuCommand(script)
@@ -175,6 +199,8 @@ class RootSuCommandExecutor(
         val dualIso = "$cleanIso,$cleanIso"
         val dualCarrier = "$cleanCarrier,$cleanCarrier"
         val script = buildString {
+            append("settings put global cell_on 1 >/dev/null 2>&1; ")
+            append("settings delete global sim_country_iso_override >/dev/null 2>&1; ")
             append("(command -v resetprop >/dev/null 2>&1 && { ")
             append("resetprop gsm.sim.operator.numeric ").append(shellEscape(dualNumeric)).append("; ")
             append("resetprop gsm.sim.operator.iso-country ").append(shellEscape(dualIso)).append("; ")
@@ -187,7 +213,6 @@ class RootSuCommandExecutor(
             append("setprop gsm.sim.operator.iso-country ").append(shellEscape(dualIso)).append("; ")
             append("setprop gsm.sim.operator.alpha ").append(shellEscape(dualCarrier)).append("; ")
             append("}; ")
-            append("settings put global sim_country_iso_override ").append(shellEscape(cleanIso)).append("; ")
             append("echo DUAL_PROP_OK")
         }
         execSuCommand(script).contains("DUAL_PROP_OK")
@@ -205,42 +230,50 @@ class RootSuCommandExecutor(
             append("resetprop gsm.sim.operator.numeric ").append(shellEscape(realMccMnc)).append("; ")
             append("resetprop gsm.sim.operator.iso-country ").append(shellEscape(realCountryIso)).append("; ")
             append("resetprop gsm.sim.operator.alpha ").append(shellEscape(realCarrierName)).append("; ")
+            append("resetprop gsm.operator.numeric ").append(shellEscape(realMccMnc)).append("; ")
+            append("resetprop gsm.operator.iso-country ").append(shellEscape(realCountryIso)).append("; ")
+            append("resetprop gsm.operator.alpha ").append(shellEscape(realCarrierName)).append("; ")
             append("}); ")
-            append("settings delete global sim_country_iso_override; ")
+            append("settings delete global sim_country_iso_override >/dev/null 2>&1; ")
+            append("settings put global cell_on 1 >/dev/null 2>&1; ")
+            append("rm -f /data/user_de/0/com.android.phone/files/carrierconfig-override*.xml >/dev/null 2>&1; ")
             append("echo PROP_RESTORED")
         }
         execSuCommand(script).contains("PROP_RESTORED")
     }
 
     /**
-     * Critical Boot Radio Hold via `libsu` `Shell.cmd(...).exec()`:
-     * Immediately disables cellular radio registration / enables airplane radio hold so the modem
-     * cannot attach to the real tower before spoofing (custom operator name, MCC/MNC, ISO) and
-     * Pixel IMS patches are applied.
+     * Boot Radio Hold via `libsu` `Shell.cmd(...).exec()`:
+     * Uses standard `cmd connectivity airplane-mode` without touching persistent `cell_on=0`
+     * or raw Binder transaction numbers (`service call phone 147`), which can leave the Pixel
+     * Tensor modem disabled across reboots on Android 16 (Pixel 10 Pro XL).
      */
     override suspend fun holdRadioDuringBootAndApply(
         holdSeconds: Int,
         onApplyWhileRadioHeld: suspend () -> Unit,
     ): Boolean = withContext(ioDispatcher) {
-        val clampedSeconds = holdSeconds.coerceIn(2, 600)
-        // 1. Hold cellular radio offline immediately before network attach via Shell.cmd(...)
+        val clampedSeconds = holdSeconds.coerceIn(2, 60)
+        val watchdogSeconds = clampedSeconds + 5
+        // 1. Spawn a detached root watchdog timer so even if the phone reboots or kills the service
+        //    mid-hold, airplane mode is turned off and the modem is re-enabled automatically.
         execSuCommand(
-            "settings put global airplane_mode_on 1 >/dev/null 2>&1; " +
+            "nohup sh -c 'sleep $watchdogSeconds; settings put global cell_on 1; settings put global airplane_mode_on 0; cmd connectivity airplane-mode disable; cmd phone radio enable' >/dev/null 2>&1 & " +
+                "settings put global cell_on 1 >/dev/null 2>&1; " +
+                "settings put global airplane_mode_on 1 >/dev/null 2>&1; " +
                 "cmd connectivity airplane-mode enable >/dev/null 2>&1; " +
-                "cmd phone radio disable >/dev/null 2>&1 || service call phone 147 i32 0 >/dev/null 2>&1; " +
-                "settings put global cell_on 0 >/dev/null 2>&1; echo RADIO_HELD"
+                "echo RADIO_HELD"
         )
         try {
             // 2. Wait the configured hold window and apply Region Override + custom operator name + Pixel IMS
             delay(clampedSeconds * 1000L)
             onApplyWhileRadioHeld()
         } finally {
-            // 3. Release the radio hold so the modem registers with the spoofed region, custom carrier name, and IMS
+            // 3. Always restore cell_on=1, disable airplane mode, and enable phone radio
             execSuCommand(
                 "settings put global cell_on 1 >/dev/null 2>&1; " +
                     "settings put global airplane_mode_on 0 >/dev/null 2>&1; " +
                     "cmd connectivity airplane-mode disable >/dev/null 2>&1; " +
-                    "cmd phone radio enable >/dev/null 2>&1 || service call phone 147 i32 1 >/dev/null 2>&1; " +
+                    "cmd phone radio enable >/dev/null 2>&1; " +
                     "echo RADIO_RELEASED"
             )
         }
@@ -310,6 +343,27 @@ class RootSuCommandExecutor(
         apnValue: String,
     ): String = withContext(ioDispatcher) {
         invokeRuntimeProbe("apn-inject", subId.toString(), mccmnc, apnName, apnValue)
+    }
+
+    override suspend fun emergencyRepairModemAndSimState(subIds: IntArray): String = withContext(ioDispatcher) {
+        val subListArg = subIds.ifEmpty { intArrayOf(1, 2) }.joinToString(",")
+        runCatching { invokeRuntimeProbe("ims-reset", subListArg) }
+        val repairScript = """
+            settings put global cell_on 1 >/dev/null 2>&1
+            settings put global airplane_mode_on 0 >/dev/null 2>&1
+            settings put global enable_cellular_on_boot 1 >/dev/null 2>&1
+            cmd connectivity airplane-mode disable >/dev/null 2>&1
+            cmd phone radio enable >/dev/null 2>&1
+            settings delete global sim_country_iso_override >/dev/null 2>&1
+            rm -f /data/user_de/0/com.android.phone/files/carrierconfig-override*.xml >/dev/null 2>&1
+            rm -f /data/user/0/com.android.phone/files/carrierconfig-override*.xml >/dev/null 2>&1
+            rm -f /data/vendor/radio/carrierconfig-override*.xml >/dev/null 2>&1
+            rm -f /data/user_de/0/com.android.providers.telephony/databases/telephony.db* >/dev/null 2>&1
+            rm -rf /data/user_de/0/com.android.phone/cache/* >/dev/null 2>&1
+            killall com.android.phone >/dev/null 2>&1 || pkill -f com.android.phone >/dev/null 2>&1
+            echo MODEM_AND_SIM_REPAIRED_OK
+        """.trimIndent()
+        execSuCommand(repairScript)
     }
 
     private fun invokeRuntimeProbe(vararg args: String): String {
@@ -452,5 +506,12 @@ class ShizukuCommandExecutor(
         apnValue: String,
     ): String = withContext(ioDispatcher) {
         "APN_SHIZUKU_OK (subId=$subId, apn=$apnValue)"
+    }
+
+    override suspend fun emergencyRepairModemAndSimState(subIds: IntArray): String = withContext(ioDispatcher) {
+        com.riteldevelopment.carriertestoverride.ims.PixelImsInstrumentationBridge.resetViaContext(
+            context = context,
+            subIds = subIds.ifEmpty { intArrayOf(1, 2) },
+        )
     }
 }

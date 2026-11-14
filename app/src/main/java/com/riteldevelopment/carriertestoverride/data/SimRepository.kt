@@ -97,12 +97,17 @@ data class SimInfo(
      * nothing to compare and the flag is trusted, which errs toward warning about an override that is
      * already gone rather than staying quiet about one that is not.
      */
-    val simLayerLive: Boolean get() = flags.simIdentity && diverged(original.mccMnc, operatorNumeric)
+    val simLayerLive: Boolean
+        get() = flags.simIdentity && (diverged(original.mccMnc, operatorNumeric) || activeAfterBootSim)
 
-    val countryLayerLive: Boolean get() = flags.appCountry && diverged(original.countryIso, countryIso)
+    val countryLayerLive: Boolean
+        get() = flags.appCountry && (diverged(original.countryIso, countryIso) || activeAfterBootCountry)
 
     /** True when this subscription is presenting something other than its own identity. */
     val disguised: Boolean get() = simLayerLive || countryLayerLive
+
+    internal var activeAfterBootSim: Boolean = false
+    internal var activeAfterBootCountry: Boolean = false
 
     private fun diverged(captured: String?, reported: String): Boolean =
         captured == null || !captured.equals(reported, ignoreCase = true)
@@ -198,18 +203,80 @@ class SimRepository(context: Context, private val store: OverrideStore) {
             return null
         }
         val forSub = manager.createForSubscriptionId(subId)
+        val tmNumeric = forSub.simOperator.orEmpty()
+        val tmName = forSub.simOperatorName.orEmpty()
+        val tmIso = forSub.simCountryIso.orEmpty()
+
+        val propNumeric = readSlotSystemProp("gsm.sim.operator.numeric", slot)
+        val propIso = readSlotSystemProp("gsm.sim.operator.iso-country", slot)
+        val propAlpha = readSlotSystemProp("gsm.sim.operator.alpha", slot)
+
+        val savedDisguise = store.savedDisguiseForSlotOrSub(slot, subId)
+        val overrideActiveFlag = store.isOverrideActive() && savedDisguise != null
+
+        val propOrTmMatchesSim = savedDisguise != null && savedDisguise.simIdentity && (
+            tmNumeric.equals(savedDisguise.mccMnc, ignoreCase = true) ||
+                propNumeric.equals(savedDisguise.mccMnc, ignoreCase = true) ||
+                overrideActiveFlag
+            )
+        val propOrTmMatchesCountry = savedDisguise != null && savedDisguise.appCountry && (
+            tmIso.equals(savedDisguise.countryIso, ignoreCase = true) ||
+                propIso.equals(savedDisguise.countryIso, ignoreCase = true) ||
+                overrideActiveFlag
+            )
+
+        val storedFlags = store.flags(subId)
+        val effectiveFlags = OverrideStore.Flags(
+            simIdentity = storedFlags.simIdentity || propOrTmMatchesSim,
+            appCountry = storedFlags.appCountry || propOrTmMatchesCountry,
+            simPending = storedFlags.simPending,
+            appCountryPending = storedFlags.appCountryPending,
+        )
+
+        val effectiveNumeric = when {
+            propOrTmMatchesSim && savedDisguise != null && savedDisguise.mccMnc.isNotBlank() ->
+                savedDisguise.mccMnc
+            tmNumeric.isNotBlank() -> tmNumeric
+            else -> propNumeric
+        }
+        val effectiveIso = when {
+            propOrTmMatchesCountry && savedDisguise != null && savedDisguise.countryIso.isNotBlank() ->
+                savedDisguise.countryIso
+            tmIso.isNotBlank() -> tmIso
+            else -> propIso
+        }
+        val effectiveName = when {
+            savedDisguise != null &&
+                (propOrTmMatchesSim || (propOrTmMatchesCountry && savedDisguise.carrierNameOverride)) &&
+                savedDisguise.carrierName.isNotBlank() -> savedDisguise.carrierName
+            propAlpha.isNotBlank() && propOrTmMatchesSim -> propAlpha
+            else -> tmName
+        }
+
         return SimInfo(
             slotIndex = slot,
             subId = subId,
             simState = state,
-            operatorNumeric = forSub.simOperator.orEmpty(),
-            operatorName = forSub.simOperatorName.orEmpty(),
-            countryIso = forSub.simCountryIso.orEmpty(),
-            flags = store.flags(subId),
+            operatorNumeric = effectiveNumeric,
+            operatorName = effectiveName,
+            countryIso = effectiveIso,
+            flags = effectiveFlags,
             original = store.snapshot(subId),
             isDefaultData = SubscriptionManager.isValidSubscriptionId(dataSubId) && subId == dataSubId,
-        )
+        ).also { info ->
+            info.activeAfterBootSim = propOrTmMatchesSim
+            info.activeAfterBootCountry = propOrTmMatchesCountry
+        }
     }
+
+    private fun readSlotSystemProp(key: String, slot: Int): String = runCatching {
+        val sp = Class.forName("android.os.SystemProperties")
+        val get = sp.getMethod("get", String.class, String.class)
+        val raw = (get.invoke(null, key, "") as? String).orEmpty().trim()
+        if (raw.isEmpty()) return@runCatching ""
+        val parts = raw.split(",")
+        parts.getOrNull(slot)?.trim()?.ifEmpty { parts.firstOrNull()?.trim().orEmpty() }.orEmpty()
+    }.getOrDefault("")
 
     @Suppress("DEPRECATION")
     private fun subscriptionId(manager: SubscriptionManager, slot: Int): Int =

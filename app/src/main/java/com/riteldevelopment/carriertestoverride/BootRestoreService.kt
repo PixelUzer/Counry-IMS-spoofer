@@ -101,6 +101,7 @@ class BootRestoreService : Service() {
                 )
                 rootExecutor.holdRadioDuringBootAndApply(delaySec) {
                     applyAllSavedProfiles(
+                        store = store,
                         savedDisguises = savedDisguises,
                         savedIms = savedIms,
                         useRoot = true,
@@ -111,6 +112,7 @@ class BootRestoreService : Service() {
             } else {
                 delay(delaySec * 1000L)
                 applyAllSavedProfiles(
+                    store = store,
                     savedDisguises = savedDisguises,
                     savedIms = savedIms,
                     useRoot = useRoot,
@@ -130,12 +132,14 @@ class BootRestoreService : Service() {
     }
 
     private suspend fun applyAllSavedProfiles(
+        store: OverrideStore,
         savedDisguises: List<OverrideStore.SavedDisguiseConfig>,
         savedIms: com.riteldevelopment.carriertestoverride.data.PixelImsConfig?,
         useRoot: Boolean,
         rootExecutor: RootSuCommandExecutor,
         repository: OverrideRepository,
     ) {
+        val now = System.currentTimeMillis()
         if (savedDisguises.isNotEmpty()) {
             if (useRoot && savedDisguises.size >= 2) {
                 val first = savedDisguises.first()
@@ -160,7 +164,13 @@ class BootRestoreService : Service() {
                 }.onFailure { t ->
                     Log.e(TAG, "Failed restoring disguise for subId=${disguise.subId}", t)
                 }
+                store.setFlags(
+                    subId = disguise.subId,
+                    simIdentity = disguise.simIdentity,
+                    appCountry = disguise.appCountry,
+                )
             }
+            store.setOverrideActive(active = true, timestampMillis = now)
         }
 
         if (savedIms != null && useRoot) {
@@ -180,6 +190,7 @@ class BootRestoreService : Service() {
                 savedIms
             }
             rootExecutor.applyPixelImsFeatures(targetSubIds, effectiveIms)
+            store.setImsActive(active = true, timestampMillis = now)
         }
     }
 

@@ -57,6 +57,7 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
     private val repository = OverrideRepository(shizuku, host, store, root)
     private val initialRecentPresetIds = store.recentPresetIds()
     private val initialPreset = RegionPresets.lastUsedOrDefault(initialRecentPresetIds)
+    private val initialActiveDisguise = store.loadActiveDisguise()
 
     private val _state = MutableStateFlow(
         OverrideUiState(
@@ -74,11 +75,21 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
             autoRestartIntervalMinutes = store.autoRestartIntervalMinutes(),
             pixelImsConfig = store.loadPixelImsConfig()
                 ?: com.riteldevelopment.carriertestoverride.data.PixelImsConfig(),
-            presetId = store.editorPresetId(initialPreset.id),
-            mccMnc = store.editorMccMnc(initialPreset.mccMnc),
-            countryIso = store.editorCountryIso(initialPreset.countryIso),
-            carrierName = store.editorCarrierName(initialPreset.carrier),
-            layers = store.editorLayers(),
+            imsRegistered = store.isImsActive(),
+            presetId = initialActiveDisguise?.presetId ?: store.editorPresetId(initialPreset.id),
+            mccMnc = initialActiveDisguise?.mccMnc?.takeIf { it.isNotBlank() }
+                ?: store.editorMccMnc(initialPreset.mccMnc),
+            countryIso = initialActiveDisguise?.countryIso?.takeIf { it.isNotBlank() }
+                ?: store.editorCountryIso(initialPreset.countryIso),
+            carrierName = initialActiveDisguise?.carrierName?.takeIf { it.isNotBlank() }
+                ?: store.editorCarrierName(initialPreset.carrier),
+            layers = initialActiveDisguise?.let {
+                LayerSelection(
+                    simIdentity = it.simIdentity,
+                    appCountry = it.appCountry,
+                    carrierNameOverride = it.carrierNameOverride,
+                )
+            } ?: store.editorLayers(),
             recentPresetIds = initialRecentPresetIds,
         )
     )
@@ -98,7 +109,9 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
 
     init {
         shizuku.start()
-        root.refreshStatus()
+        // Do NOT call su / Shell.getShell() in init while the Activity is not yet drawn/focused,
+        // otherwise Magisk silently blocks the superuser dialog.
+        root.refreshStatusPassive()
         viewModelScope.launch {
             shizuku.status.collect { status -> _state.update { it.copy(shizuku = status) } }
         }
@@ -131,23 +144,47 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
     /** Shizuku or Root Manager can be started, stopped or re-authorised while this screen is backgrounded. */
     fun refreshShizuku() {
         shizuku.refreshStatus()
-        root.refreshStatus()
+        root.refreshStatusPassive()
     }
 
     /** Re-reads what every SIM currently reports. Called on resume and repeatedly after an operation. */
     fun refreshSims() {
         when (val scan = sims.scan()) {
             is SimScan.Success -> {
-                // The ongoing notice tracks the scan rather than the operations, so it stays right
-                // whatever put the phone in this state: an apply here, a restore from the notification
-                // itself, or a reboot that quietly dropped every override while the app was closed.
                 notifier.sync(scan.sims)
-                val promptDue = scan.sims.any { it.disguised } &&
+                val anyDisguised = scan.sims.any { it.disguised }
+                val overrideActive = store.isOverrideActive() || anyDisguised
+                val imsActive = store.isImsActive()
+                val activeProfiles = store.loadAllActiveDisguises()
+                val promptDue = anyDisguised &&
                     !notifier.canPost() &&
                     !store.notificationPromptShown()
                 val scannedSubIds = scan.sims.map(SimInfo::subId)
                 val defaultDataSubId = sims.defaultDataSubId()
                 _state.update { current ->
+                    val syncedResult = if (overrideActive && current.result.tone == ResultTone.IDLE) {
+                        val summary = if (activeProfiles.isNotEmpty()) {
+                            activeProfiles.joinToString(" | ") { p ->
+                                "SIM ${p.slotIndex + 1}: ${p.countryIso.uppercase()} · ${p.mccMnc} · ${p.carrierName}"
+                            }
+                        } else {
+                            scan.sims.filter { it.disguised }.joinToString(" | ") { s ->
+                                "SIM ${s.slotIndex + 1}: ${s.countryIso.uppercase()} · ${s.operatorNumeric} · ${s.operatorName}"
+                            }
+                        }
+                        ResultState(
+                            headline = LocalizedText.resource(R.string.result_disguise_active),
+                            detail = buildString {
+                                append("Активно (синхронизировано) · ")
+                                append(summary)
+                                if (imsActive) append(" · Pixel IMS: Активно")
+                            },
+                            tone = ResultTone.SUCCESS,
+                        )
+                    } else {
+                        current.result
+                    }
+                    val primarySaved = activeProfiles.firstOrNull()
                     current.copy(
                         sims = scan.sims,
                         slotCount = scan.slotCount,
@@ -157,8 +194,15 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
                             defaultDataSubId = defaultDataSubId,
                             selectionIsExplicit = explicitSelectedSubId != null,
                         ),
+                        imsRegistered = imsActive || current.imsRegistered,
+                        carrierName = if (current.carrierName.isBlank() && primarySaved != null) {
+                            primarySaved.carrierName
+                        } else {
+                            current.carrierName
+                        },
                         simScanError = null,
                         notificationPromptDue = promptDue,
+                        result = syncedResult,
                     )
                 }
             }
@@ -347,7 +391,7 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun refreshRoot() {
-        root.refreshStatus()
+        root.refreshStatusPassive()
     }
 
     /**
@@ -371,6 +415,51 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
             }
             if (isRoot) {
                 store.setPrivilegeMode(PrivilegeMode.ROOT)
+            }
+        }
+    }
+
+    /**
+     * Triggered once from `LaunchedEffect(Unit)` after `OverrideScreen` is drawn and in focus.
+     * Requests Root if `privilegeMode` is `ROOT` or `AUTO` so Magisk shows its grant dialog reliably.
+     */
+    fun requestInitialRootOnScreenFocus() {
+        val mode = _state.value.privilegeMode
+        if (mode == PrivilegeMode.ROOT || mode == PrivilegeMode.AUTO) {
+            root.requestRootInteractive { isRoot, _ ->
+                if (isRoot) {
+                    store.setPrivilegeMode(PrivilegeMode.ROOT)
+                    refreshSims()
+                }
+            }
+        }
+    }
+
+    /**
+     * Emergency one-tap recovery for cellular modem, radio power (`cell_on=1`), persistent
+     * `carrierconfig-override*.xml` files, `sim_country_iso_override`, and `telephony.db` cache.
+     */
+    fun emergencyRepairModemAndSim() {
+        viewModelScope.launch {
+            val currentSims = _state.value.sims
+            val subIds = currentSims.map { it.subId }.ifEmpty { listOf(1, 2) }.toIntArray()
+            val detail = resolveExecutor().emergencyRepairModemAndSimState(subIds)
+            store.clearSavedDisguiseConfig()
+            store.setOverrideActive(false)
+            store.setImsActive(false)
+            for (sim in currentSims) {
+                store.setFlags(sim.subId, simIdentity = false, appCountry = false)
+            }
+            refreshSimsUntilSettled()
+            _state.update {
+                it.copy(
+                    imsRegistered = false,
+                    result = ResultState(
+                        headline = LocalizedText.Literal("Экстренное восстановление сети и модема выполнено"),
+                        detail = "Радиомодуль включён (cell_on=1), удалены carrierconfig-override*.xml и sim_country_iso_override, перезапущен com.android.phone.\n$detail",
+                        tone = ResultTone.SUCCESS,
+                    ),
+                )
             }
         }
     }
@@ -416,6 +505,7 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
                 intArrayOf(current.selectedSim?.subId ?: 1)
             }
             val detail = resolveExecutor().applyPixelImsFeatures(targetSubIds, current.pixelImsConfig)
+            store.setImsActive(true)
             _state.update {
                 it.copy(
                     imsRegistered = true,
@@ -438,8 +528,10 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
                 intArrayOf(current.selectedSim?.subId ?: 1)
             }
             val detail = resolveExecutor().resetPixelImsFeatures(targetSubIds)
+            store.setImsActive(false)
             _state.update {
                 it.copy(
+                    imsRegistered = false,
                     result = ResultState(
                         headline = LocalizedText.Literal("Настройки Pixel IMS сброшены"),
                         detail = detail,
@@ -459,6 +551,7 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
                 intArrayOf(current.selectedSim?.subId ?: 1)
             }
             val detail = resolveExecutor().restartImsRegistration(targetSubIds)
+            store.setImsActive(true)
             _state.update {
                 it.copy(
                     imsRegistered = true,

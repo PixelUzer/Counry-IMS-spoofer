@@ -75,11 +75,13 @@ import androidx.compose.material3.TooltipAnchorPosition
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -159,6 +161,8 @@ data class OverrideActions(
     val onAutoRestartIntervalChange: (Int) -> Unit = {},
     val onOpenRootManager: () -> Unit = {},
     val onRequestRootInteractive: () -> Unit = {},
+    val onRequestInitialRoot: () -> Unit = {},
+    val onEmergencyRepairModem: () -> Unit = {},
     val onApplyBothSims: () -> Unit = {},
     val onSelectTab: (MainScreenTab) -> Unit = {},
     val onPixelImsConfigChange: (com.riteldevelopment.carriertestoverride.data.PixelImsConfig) -> Unit = {},
@@ -181,6 +185,12 @@ fun OverrideScreen(
         androidx.window.core.layout.WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND
     )
     val listState = rememberLazyListState()
+    LaunchedEffect(Unit) {
+        delay(400)
+        if (state.privilegeMode == PrivilegeMode.ROOT || state.privilegeMode == PrivilegeMode.AUTO) {
+            actions.onRequestInitialRoot()
+        }
+    }
     Scaffold(
         modifier = modifier,
         topBar = {
@@ -682,6 +692,29 @@ private fun OverflowMenu(state: OverrideUiState, actions: OverrideActions) {
         HorizontalDivider(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             color = scheme.outlineVariant.copy(alpha = 0.45f),
+        )
+        DropdownMenuItem(
+            onClick = {
+                expanded = false
+                actions.onEmergencyRepairModem()
+            },
+            text = {
+                Text(
+                    text = "Экстренный сброс залипания модема и SIM (Root)",
+                    color = MaterialTheme.colorScheme.error,
+                )
+            },
+            shape = itemShape,
+            modifier = itemModifier,
+            leadingIcon = {
+                Icon(
+                    Icons.Filled.Warning,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error,
+                )
+            },
+            enabled = !state.isBusy,
+            colors = MenuDefaults.itemColors(),
         )
         DropdownMenuItem(
             onClick = {
@@ -1360,6 +1393,29 @@ private fun BootAndRootBlock(
                 enabled = !state.isBusy,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 modifier = Modifier.weight(1f),
+            )
+        }
+        Spacer(Modifier.height(10.dp))
+        OutlinedButton(
+            onClick = actions.onEmergencyRepairModem,
+            enabled = !state.isBusy,
+            shapes = ButtonDefaults.shapes(),
+            colors = ButtonDefaults.outlinedButtonColors(
+                contentColor = MaterialTheme.colorScheme.error,
+            ),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.6f)),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Warning,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = "Экстренное восстановление сети и модема (Сброс залипаний)",
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }

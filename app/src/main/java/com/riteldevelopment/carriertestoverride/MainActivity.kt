@@ -86,6 +86,8 @@ class MainActivity : ComponentActivity() {
                         onAutoRestartIntervalChange = viewModel::setAutoRestartIntervalMinutes,
                         onOpenRootManager = viewModel::openRootManager,
                         onRequestRootInteractive = viewModel::requestRootPermissionInteractive,
+                        onRequestInitialRoot = viewModel::requestInitialRootOnScreenFocus,
+                        onEmergencyRepairModem = viewModel::emergencyRepairModemAndSim,
                         onApplyBothSims = viewModel::requestApplyBothSims,
                         onSelectTab = viewModel::setActiveTab,
                         onPixelImsConfigChange = viewModel::setPixelImsConfig,

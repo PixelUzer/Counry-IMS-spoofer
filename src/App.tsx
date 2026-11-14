@@ -188,7 +188,7 @@ export default function App() {
     enable5GPlusIcon: true,
     enableShow4GForLTE: false,
     enableTikTokNetworkFix: false,
-    preferPersistent: true,
+    preferPersistent: false,
     customCarrierName: '',
     customCountryIso: '',
   });
@@ -577,6 +577,64 @@ export default function App() {
         diagnosticLog: outcome.diagnosticLog,
       });
     }, 260);
+  };
+
+  // Emergency Network & Modem Repair (clears persistent carrierconfig-override*.xml, cell_on=1, radio enable)
+  const handleEmergencyRepairModem = () => {
+    setBusyStage({
+      step: 1,
+      total: 1,
+      label:
+        lang === 'ru'
+          ? 'Экстренный сброс залипания модема, carrierconfig-override*.xml и перезапуск RIL...'
+          : 'Emergency reset of stuck modem, carrierconfig-override*.xml, and RIL restart...',
+    });
+
+    setTimeout(() => {
+      setSims((prev) =>
+        prev.map((s) => ({
+          ...s,
+          visibleMccMnc: s.realMccMnc,
+          visibleCountryIso: s.realCountryIso,
+          visibleCarrierName: s.realCarrierName,
+          simLayerLive: false,
+          countryLayerLive: false,
+          carrierNameLayerLive: false,
+          hasSavedBackup: false,
+        }))
+      );
+      setBusyStage(null);
+      setPeriodicRestartRemainingSec(null);
+
+      const repairScript = [
+        'settings put global cell_on 1',
+        'settings put global airplane_mode_on 0',
+        'settings put global enable_cellular_on_boot 1',
+        'cmd connectivity airplane-mode disable',
+        'cmd phone radio enable',
+        'svc data enable',
+        'settings delete global sim_country_iso_override',
+        'cmd phone clear-carrier-service-package-override -s 1',
+        'cmd phone clear-carrier-service-package-override -s 2',
+        'rm -f /data/user_de/0/com.android.phone/files/carrierconfig-override*.xml',
+        'rm -f /data/user/0/com.android.phone/files/carrierconfig-override*.xml',
+        'rm -f /data/vendor/radio/carrierconfig-override*.xml',
+        'rm -f /data/user_de/0/com.android.providers.telephony/databases/telephony.db*',
+        'rm -rf /data/user_de/0/com.android.phone/cache/*',
+        'killall com.android.phone',
+      ].join('\n');
+
+      setLastResult({
+        status: 'restored',
+        headlineRu: 'Экстренное восстановление сети и модема выполнено',
+        headlineEn: 'Emergency network & modem recovery completed',
+        sublineRu:
+          'Удалены файлы carrierconfig-override*.xml, включён радиомодуль (cell_on=1) и перезапущен com.android.phone',
+        sublineEn:
+          'Removed carrierconfig-override*.xml files, enabled cellular radio (cell_on=1), and restarted com.android.phone',
+        diagnosticLog: `SRO-EMERGENCY-MODEM-REPAIR/1\nexecutor=RootCommandExecutor (su)\ncommands_executed:\n${repairScript}`,
+      });
+    }, 320);
   };
 
   // Integrated carrier-ims-for-pixel actions
@@ -1706,7 +1764,7 @@ export default function App() {
                             : 'Shell.getShell(): isRoot=false · нажмите для запроса Magisk'}
                         </div>
                         <div className="text-[11px] text-[#899295]">
-                          com.github.topjohnwu.libsu:core:6.0.0 · FLAG_MOUNT_MASTER
+                          com.github.topjohnwu.libsu:core:6.0.0 · Shell.Builder.create() · LaunchedEffect(Unit)
                         </div>
                       </div>
                       <button
@@ -1833,6 +1891,20 @@ export default function App() {
                       </div>
                     </div>
                   </div>
+
+                  {/* Emergency Network & Modem Repair Button */}
+                  <button
+                    type="button"
+                    onClick={handleEmergencyRepairModem}
+                    className="flex w-full items-center justify-center gap-2 rounded-2xl border border-[#FFB4AB]/50 bg-[#93000A]/25 px-4 py-2.5 text-xs font-bold text-[#FFB4AB] transition hover:bg-[#93000A]/40"
+                  >
+                    <ShieldAlert className="h-4 w-4 shrink-0" />
+                    <span>
+                      {lang === 'ru'
+                        ? 'Экстренное восстановление сети и модема (Сброс залипаний)'
+                        : 'Emergency Network & Modem Recovery (Clear Persistent Lockups)'}
+                    </span>
+                  </button>
                 </div>
               </div>
 

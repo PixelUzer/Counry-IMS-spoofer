@@ -65,8 +65,45 @@ class RootController(
         ensureShellInitialized()
     }
 
+    /**
+     * Passive status check that does NOT spawn `su` or call `Shell.getShell()`.
+     * Safe to call before the Activity window has focus so Magisk never silently blocks the prompt.
+     */
+    fun refreshStatusPassive() {
+        ensureShellInitialized()
+        val cachedShell = runCatching { Shell.getCachedShell() }.getOrNull()
+        if (cachedShell != null && cachedShell.isRoot) {
+            val managerKind = detectManagerKind("")
+            _status.value = RootStatus.Available(
+                manager = managerKind,
+                version = managerKind.label,
+                granted = true,
+            )
+            return
+        }
+        val hasBinaryOrManager = findSuBinary() != null ||
+            isManagerInstalled(RootManagerKind.MAGISK) ||
+            isManagerInstalled(RootManagerKind.KERNEL_SU) ||
+            isManagerInstalled(RootManagerKind.APATCH)
+
+        if (!hasBinaryOrManager) {
+            _status.value = RootStatus.NotAvailable
+            return
+        }
+        val managerKind = detectManagerKind("")
+        _status.value = RootStatus.Available(
+            manager = managerKind,
+            version = managerKind.label,
+            granted = false,
+        )
+    }
+
     fun refreshStatus() {
         ensureShellInitialized()
+        val cachedShell = runCatching { Shell.getCachedShell() }.getOrNull()
+        if (cachedShell != null && !cachedShell.isRoot) {
+            runCatching { cachedShell.close() }
+        }
         val cachedGrant = Shell.isAppGrantedRoot()
         val hasBinaryOrManager = findSuBinary() != null ||
             isManagerInstalled(RootManagerKind.MAGISK) ||
@@ -99,12 +136,16 @@ class RootController(
     }
 
     /**
-     * Explicitly triggers the Magisk / KernelSU / APatch root request dialog via `Shell.getShell { shell -> ... }`
-     * and invokes [onResult] with `(shell.isRoot, statusMessage)`.
+     * Explicitly triggers the Magisk / KernelSU / APatch root request dialog via `Shell.getShell { shell -> ... }`.
+     * Before calling `Shell.getShell`, checks `Shell.getCachedShell()` and closes it if `isRoot == false`
+     * so `libsu` spawns a fresh `su` process and triggers the Magisk popup window.
      */
     fun requestRootInteractive(onResult: (Boolean, String) -> Unit) {
         ensureShellInitialized()
         try {
+            if (Shell.getCachedShell()?.isRoot == false) {
+                runCatching { Shell.getCachedShell()?.close() }
+            }
             Shell.getShell { shell ->
                 val isRoot = shell.isRoot
                 val verOut = if (isRoot) {
@@ -124,6 +165,7 @@ class RootController(
                         "Root (su) активен: shell.isRoot = true · ${managerKind.label} ($verOut)"
                     )
                 } else {
+                    runCatching { shell.close() }
                     _status.value = RootStatus.Denied(managerKind)
                     onResult(
                         false,
@@ -143,11 +185,18 @@ class RootController(
 
     suspend fun requestRootAccess(): Boolean = withContext(io) {
         ensureShellInitialized()
+        if (Shell.getCachedShell()?.isRoot == false) {
+            runCatching { Shell.getCachedShell()?.close() }
+        }
         val granted = suspendCancellableCoroutine<Boolean> { continuation ->
             try {
                 Shell.getShell { shell ->
+                    val isRoot = shell.isRoot
+                    if (!isRoot) {
+                        runCatching { shell.close() }
+                    }
                     if (continuation.isActive) {
-                        continuation.resume(shell.isRoot)
+                        continuation.resume(isRoot)
                     }
                 }
             } catch (_: Throwable) {
@@ -176,8 +225,12 @@ class RootController(
 
     fun bindRootService(): ICarrierOverrideService {
         ensureShellInitialized()
+        if (Shell.getCachedShell()?.isRoot == false) {
+            runCatching { Shell.getCachedShell()?.close() }
+        }
         val shell = Shell.getShell()
         if (!shell.isRoot) {
+            runCatching { shell.close() }
             throw OverrideException(R.string.error_root_not_granted)
         }
         return RootCarrierOverrideService(appContext)
@@ -214,9 +267,10 @@ class RootController(
             shellConfigured = true
             runCatching {
                 Shell.enableVerboseLogging = BuildConfig.DEBUG
+                // Clean Shell.Builder.create() without FLAG_MOUNT_MASTER so Magisk never silently
+                // rejects the request before showing the superuser grant popup.
                 Shell.setDefaultBuilder(
                     Shell.Builder.create()
-                        .setFlags(Shell.FLAG_MOUNT_MASTER)
                         .setTimeout(35)
                 )
             }
@@ -240,6 +294,9 @@ class RootController(
          */
         internal fun execRootShell(vararg commands: String): CommandResult {
             ensureShellInitialized()
+            if (Shell.getCachedShell()?.isRoot == false) {
+                runCatching { Shell.getCachedShell()?.close() }
+            }
             return try {
                 val result = Shell.cmd(*commands).exec()
                 val combined = (result.out + result.err).joinToString("\n").trim()

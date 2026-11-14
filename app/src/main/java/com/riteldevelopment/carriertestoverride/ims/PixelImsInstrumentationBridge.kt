@@ -153,7 +153,7 @@ object PixelImsInstrumentationBridge {
             enable5GPlusIcon = kv["5g_plus"] != "false",
             enableShow4GForLTE = kv["show_4g"] == "true",
             enableTikTokNetworkFix = kv["tiktok_fix"] == "true",
-            preferPersistent = kv["persistent"] != "false",
+            preferPersistent = kv["persistent"] == "true",
             customCarrierName = kv["carrier"].orEmpty(),
             customCountryIso = kv["iso"].orEmpty(),
         )

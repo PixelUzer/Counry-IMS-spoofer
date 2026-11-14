@@ -415,6 +415,31 @@ class OverrideStore(context: Context) {
         prefs.edit(commit = true) { putInt(AUTO_RESTART_INTERVAL_MINUTES, minutes.coerceIn(0, 1440)) }
     }
 
+    fun isOverrideActive(): Boolean =
+        prefs.getBoolean(IS_OVERRIDE_ACTIVE, false) || loadAllActiveDisguises().isNotEmpty()
+
+    fun setOverrideActive(active: Boolean, timestampMillis: Long = System.currentTimeMillis()) {
+        prefs.edit(commit = true) {
+            putBoolean(IS_OVERRIDE_ACTIVE, active)
+            if (active && timestampMillis > 0L) {
+                putLong(LAST_APPLIED_TIMESTAMP_MS, timestampMillis)
+            }
+        }
+    }
+
+    fun isImsActive(): Boolean = prefs.getBoolean(IS_IMS_ACTIVE, false)
+
+    fun setImsActive(active: Boolean, timestampMillis: Long = System.currentTimeMillis()) {
+        prefs.edit(commit = true) {
+            putBoolean(IS_IMS_ACTIVE, active)
+            if (active && timestampMillis > 0L) {
+                putLong(LAST_APPLIED_TIMESTAMP_MS, timestampMillis)
+            }
+        }
+    }
+
+    fun lastAppliedTimestampMillis(): Long = prefs.getLong(LAST_APPLIED_TIMESTAMP_MS, 0L)
+
     /**
      * Saves a disguise profile for one SIM slot (0 or 1) and also updates the primary saved keys.
      * Preserves custom operatorName (`carrierName`), `mccMnc`, `countryIso`, `presetId`, and layer flags.
@@ -422,6 +447,8 @@ class OverrideStore(context: Context) {
     fun saveDisguiseConfig(config: SavedDisguiseConfig) {
         val slot = config.slotIndex.coerceIn(0, 1)
         prefs.edit(commit = true) {
+            putBoolean(IS_OVERRIDE_ACTIVE, true)
+            putLong(LAST_APPLIED_TIMESTAMP_MS, System.currentTimeMillis())
             putInt(SAVED_DISGUISE_SUB_ID, config.subId)
             putInt(SAVED_DISGUISE_SLOT_INDEX, slot)
             putString(SAVED_DISGUISE_MCC_MNC, config.mccMnc)
@@ -454,6 +481,12 @@ class OverrideStore(context: Context) {
         configs.forEach { saveDisguiseConfig(it) }
     }
 
+    fun savedDisguiseForSlotOrSub(slotIndex: Int, subId: Int): SavedDisguiseConfig? {
+        val all = loadAllActiveDisguises()
+        return all.firstOrNull { it.subId == subId }
+            ?: all.firstOrNull { it.slotIndex == slotIndex }
+    }
+
     fun clearSavedDisguiseForSubId(subId: Int) {
         prefs.edit(commit = true) {
             for (slot in 0..1) {
@@ -473,11 +506,16 @@ class OverrideStore(context: Context) {
                 remove(SAVED_DISGUISE_COUNTRY_LAYER)
                 remove(SAVED_DISGUISE_RENAME)
             }
+            val anySlotStillActive = (0..1).any { prefs.getBoolean(slotActiveKey(it), false) }
+            if (!anySlotStillActive) {
+                putBoolean(IS_OVERRIDE_ACTIVE, false)
+            }
         }
     }
 
     fun clearSavedDisguiseConfig() {
         prefs.edit(commit = true) {
+            putBoolean(IS_OVERRIDE_ACTIVE, false)
             for (slot in 0..1) {
                 putBoolean(slotActiveKey(slot), false)
                 remove(slotSubIdKey(slot))
@@ -592,7 +630,7 @@ class OverrideStore(context: Context) {
             enableTikTokNetworkFix = prefs.getBoolean(IMS_TIKTOK_FIX, false),
             customCarrierName = prefs.getString(IMS_CUSTOM_CARRIER, "").orEmpty(),
             customCountryIso = prefs.getString(IMS_CUSTOM_ISO, "").orEmpty(),
-            preferPersistent = prefs.getBoolean(IMS_PERSISTENT, true),
+            preferPersistent = prefs.getBoolean(IMS_PERSISTENT, false),
         )
     }
 
@@ -612,6 +650,10 @@ class OverrideStore(context: Context) {
         private const val BOOT_RADIO_HOLD_ENABLED = "boot_radio_hold_enabled"
         private const val BOOT_RESTORE_DELAY_SECONDS = "boot_restore_delay_seconds"
         private const val AUTO_RESTART_INTERVAL_MINUTES = "auto_restart_interval_minutes"
+
+        private const val IS_OVERRIDE_ACTIVE = "is_override_active"
+        private const val IS_IMS_ACTIVE = "is_ims_active"
+        private const val LAST_APPLIED_TIMESTAMP_MS = "last_applied_timestamp_ms"
 
         private const val EDITOR_SAVED = "editor_saved"
         private const val EDITOR_PRESET_ID = "editor_preset_id"
