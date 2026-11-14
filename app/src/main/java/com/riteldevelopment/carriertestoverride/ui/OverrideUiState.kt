@@ -209,7 +209,7 @@ data class OverrideUiState(
 
     val usingRoot: Boolean
         get() = privilegeMode == PrivilegeMode.ROOT ||
-            (privilegeMode == PrivilegeMode.AUTO && root is RootStatus.Ready)
+            (privilegeMode == PrivilegeMode.AUTO && root is RootStatus.Available && root.granted)
 
     val preset: RegionPreset? get() = RegionPresets.byId(presetId)
 

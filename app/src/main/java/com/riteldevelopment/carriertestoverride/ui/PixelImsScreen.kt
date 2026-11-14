@@ -45,7 +45,10 @@ import com.riteldevelopment.carriertestoverride.ui.components.SimSelector
 fun PixelImsScreen(
     contentPadding: PaddingValues,
     sims: List<SimInfo>,
+    slotCount: Int = 2,
+    selectedSubId: Int = -1,
     selectedSimIndex: Int,
+    scanError: String? = null,
     imsConfig: PixelImsConfig,
     imsRegistered: Boolean,
     isBusy: Boolean,
@@ -68,10 +71,11 @@ fun PixelImsScreen(
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 SimSelector(
                     sims = sims,
-                    selectedIndex = selectedSimIndex,
+                    slotCount = slotCount,
+                    selectedSubId = selectedSubId,
+                    scanError = scanError,
                     enabled = !isBusy,
                     onSelect = onSelectSim,
-                    onRescan = {},
                 )
 
                 Surface(

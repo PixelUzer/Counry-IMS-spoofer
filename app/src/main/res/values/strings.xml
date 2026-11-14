@@ -179,8 +179,10 @@
 
     <string name="boot_restore_title">Auto-restore after reboot</string>
     <string name="boot_restore_subtitle">Re-applies spoofing automatically on boot and timer</string>
+    <string name="boot_restore_delay_title">Delay after boot (seconds)</string>
     <string name="boot_restore_delay_label">Delay after boot (seconds)</string>
     <string name="boot_restore_delay_hint">Wait for SIM &amp; IMS to register before spoofing (0–600s)</string>
+    <string name="auto_restart_interval_title">Auto-restart spoofing timer (minutes)</string>
     <string name="auto_restart_timer_label">Auto-restart spoofing timer (minutes)</string>
     <string name="auto_restart_timer_hint">0 = disabled, or minutes until automatic spoofing restart</string>
     <string name="rom_support_badge">ROM: %1$s</string>

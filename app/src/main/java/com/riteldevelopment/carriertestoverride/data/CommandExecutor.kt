@@ -101,12 +101,18 @@ class RootSuCommandExecutor(
     override val mode: ExecutionMode = ExecutionMode.ROOT_SU
 
     override suspend fun isReady(): Boolean {
-        val status = rootController.refresh()
-        return status is RootStatus.Ready
+        rootController.refreshStatus()
+        val current = rootController.status.value
+        return (current is RootStatus.Available && current.granted) ||
+            rootController.requestRootAccess()
     }
 
-    override suspend fun connectService(): ICarrierOverrideService =
-        rootController.connectService()
+    override suspend fun connectService(): ICarrierOverrideService {
+        if (!isReady()) {
+            throw OverrideException(R.string.error_root_not_granted)
+        }
+        return rootController.bindRootService()
+    }
 
     override suspend fun applyAospPixelSystemProps(
         subId: Int,
@@ -295,13 +301,18 @@ class ShizukuCommandExecutor(
     override val mode: ExecutionMode = ExecutionMode.SHIZUKU
 
     override suspend fun isReady(): Boolean {
-        val status = shizukuController.refresh()
-        return status == ShizukuStatus.Ready
+        shizukuController.refreshStatus()
+        val current = shizukuController.status.value
+        return current is ShizukuStatus.Connected && current.granted && current.privileged
     }
 
     override suspend fun connectService(): ICarrierOverrideService {
-        shizukuController.ensureReady()
-        return shizukuController.connectUserService()
+        shizukuController.awaitBinder()
+        shizukuController.requireModernApi()
+        if (!shizukuController.requestPermission()) {
+            throw OverrideException(R.string.error_shizuku_not_granted)
+        }
+        return shizukuController.bindService()
     }
 
     override suspend fun applyAospPixelSystemProps(

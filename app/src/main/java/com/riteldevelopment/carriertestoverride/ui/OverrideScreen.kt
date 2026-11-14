@@ -60,6 +60,8 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -204,16 +206,16 @@ fun OverrideScreen(
                 if (state.activeTab == MainScreenTab.REGION_OVERRIDE) {
                     ActionBar(state = state, actions = actions)
                 }
-                androidx.compose.material3.NavigationBar(
+                NavigationBar(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                 ) {
-                    androidx.compose.material3.NavigationBarItem(
+                    NavigationBarItem(
                         selected = state.activeTab == MainScreenTab.REGION_OVERRIDE,
                         onClick = { actions.onSelectTab(MainScreenTab.REGION_OVERRIDE) },
                         icon = { Icon(Icons.Filled.Settings, contentDescription = null) },
                         label = { Text("Подмена региона") },
                     )
-                    androidx.compose.material3.NavigationBarItem(
+                    NavigationBarItem(
                         selected = state.activeTab == MainScreenTab.PIXEL_IMS,
                         onClick = { actions.onSelectTab(MainScreenTab.PIXEL_IMS) },
                         icon = { Icon(Icons.Filled.CheckCircle, contentDescription = null) },
@@ -267,11 +269,14 @@ private fun OverrideBody(
         PixelImsScreen(
             contentPadding = contentPadding,
             sims = state.sims,
+            slotCount = state.slotCount,
+            selectedSubId = state.selectedSubId,
             selectedSimIndex = state.selectedSimIndex,
+            scanError = state.simScanError,
             imsConfig = state.pixelImsConfig,
             imsRegistered = state.imsRegistered,
             isBusy = state.isBusy,
-            onSelectSim = { idx -> state.sims.getOrNull(idx)?.let { actions.onSelectSim(it.subId) } },
+            onSelectSim = actions.onSelectSim,
             onConfigChange = actions.onPixelImsConfigChange,
             onApplyIms = actions.onApplyPixelIms,
             onResetIms = actions.onResetPixelIms,

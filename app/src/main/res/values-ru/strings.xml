@@ -181,8 +181,10 @@
 
     <string name="boot_restore_title">Автовосстановление после рестарта</string>
     <string name="boot_restore_subtitle">Автоматический возврат спуфинга при включении и по таймеру</string>
+    <string name="boot_restore_delay_title">Задержка после загрузки (сек)</string>
     <string name="boot_restore_delay_label">Время до авторестарта спуфинга (сек)</string>
     <string name="boot_restore_delay_hint">Задержка после загрузки для регистрации SIM и IMS (0–600 сек)</string>
+    <string name="auto_restart_interval_title">Периодический авторестарт (мин)</string>
     <string name="auto_restart_timer_label">Периодический авторестарт спуфинга (мин)</string>
     <string name="auto_restart_timer_hint">0 = выкл, либо интервал автоматического перезапуска в минутах</string>
     <string name="rom_support_badge">Прошивка: %1$s</string>

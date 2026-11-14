@@ -69,8 +69,11 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
             ),
             privilegeMode = store.privilegeMode(),
             autoRestoreOnBoot = store.autoRestoreOnBoot(),
+            bootRadioHoldEnabled = store.bootRadioHoldEnabled(),
             bootRestoreDelaySeconds = store.bootRestoreDelaySeconds(),
             autoRestartIntervalMinutes = store.autoRestartIntervalMinutes(),
+            pixelImsConfig = store.loadPixelImsConfig()
+                ?: com.riteldevelopment.carriertestoverride.data.PixelImsConfig(),
             presetId = initialPreset.id,
             mccMnc = initialPreset.mccMnc,
             countryIso = initialPreset.countryIso,
@@ -349,7 +352,7 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             val current = _state.value
             val targetSubIds = if (current.pixelImsConfig.syncBothSims) {
-                current.sims.map { it.subId }.toIntArray().ifEmpty { intArrayOf(1, 2) }
+                current.sims.map { it.subId }.ifEmpty { listOf(1, 2) }.toIntArray()
             } else {
                 intArrayOf(current.selectedSim?.subId ?: 1)
             }
@@ -371,7 +374,7 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             val current = _state.value
             val targetSubIds = if (current.pixelImsConfig.syncBothSims) {
-                current.sims.map { it.subId }.toIntArray().ifEmpty { intArrayOf(1, 2) }
+                current.sims.map { it.subId }.ifEmpty { listOf(1, 2) }.toIntArray()
             } else {
                 intArrayOf(current.selectedSim?.subId ?: 1)
             }
@@ -392,7 +395,7 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             val current = _state.value
             val targetSubIds = if (current.pixelImsConfig.syncBothSims) {
-                current.sims.map { it.subId }.toIntArray().ifEmpty { intArrayOf(1, 2) }
+                current.sims.map { it.subId }.ifEmpty { listOf(1, 2) }.toIntArray()
             } else {
                 intArrayOf(current.selectedSim?.subId ?: 1)
             }

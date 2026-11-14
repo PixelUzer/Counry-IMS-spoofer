@@ -39,6 +39,9 @@ data class FirmwareProfile(
     val supportsDirectCarrierConfigBinder: Boolean
         get() = isAospBased
 
+    fun summaryLabel(): String =
+        if (romVersionLabel.isNotBlank()) "$displayName · $romVersionLabel" else displayName
+
     companion object {
         fun detect(
             manufacturer: String = Build.MANUFACTURER.orEmpty(),

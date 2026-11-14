@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.IBinder
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import com.riteldevelopment.carriertestoverride.data.InstrumentationHost
 import com.riteldevelopment.carriertestoverride.data.OverrideRepository
 import com.riteldevelopment.carriertestoverride.data.OverrideStore
 import com.riteldevelopment.carriertestoverride.data.PrivilegeMode
@@ -75,26 +76,43 @@ class BootRestoreService : Service() {
         val delaySec = store.bootRestoreDelaySeconds.coerceIn(3, 600)
         val holdRadioOnBoot = store.bootRadioHoldEnabled
         val rootController = RootController(applicationContext)
-        val shizukuController = ShizukuController(applicationContext)
+        val shizukuController = ShizukuController()
+        val host = InstrumentationHost(applicationContext)
         val rootExecutor = RootSuCommandExecutor(applicationContext, rootController)
-        val repository = OverrideRepository(applicationContext, store, shizukuController, rootController)
+        val repository = OverrideRepository(shizukuController, host, store, rootController)
 
-        val useRoot = store.privilegeMode != PrivilegeMode.SHIZUKU && rootExecutor.isReady()
+        shizukuController.start()
+        try {
+            val useRoot = store.privilegeMode != PrivilegeMode.SHIZUKU && rootExecutor.isReady()
 
-        if (useRoot && holdRadioOnBoot) {
-            Log.i(TAG, "Holding cellular radio during boot for ${delaySec}s before network registration...")
-            rootExecutor.holdRadioDuringBootAndApply(delaySec) {
+            if (useRoot && holdRadioOnBoot) {
+                Log.i(TAG, "Holding cellular radio during boot for ${delaySec}s before network registration...")
+                rootExecutor.holdRadioDuringBootAndApply(delaySec) {
+                    if (savedDisguise != null) {
+                        rootExecutor.applyAospPixelSystemProps(
+                            subId = savedDisguise.subId,
+                            slotIndex = savedDisguise.slotIndex,
+                            mccMnc = savedDisguise.mccMnc,
+                            countryIso = savedDisguise.countryIso,
+                            carrierName = savedDisguise.carrierName,
+                        )
+                        repository.restoreSavedDisguiseAfterBoot(savedDisguise)
+                    }
+                    if (savedIms != null) {
+                        val targetSubIds = if (savedIms.syncBothSims) {
+                            intArrayOf(1, 2)
+                        } else {
+                            intArrayOf(savedDisguise?.subId ?: 1)
+                        }
+                        rootExecutor.applyPixelImsFeatures(targetSubIds, savedIms)
+                    }
+                }
+            } else {
+                delay(delaySec * 1000L)
                 if (savedDisguise != null) {
-                    rootExecutor.applyAospPixelSystemProps(
-                        subId = savedDisguise.subId,
-                        slotIndex = savedDisguise.slotIndex,
-                        mccMnc = savedDisguise.mccMnc,
-                        countryIso = savedDisguise.countryIso,
-                        carrierName = savedDisguise.carrierName,
-                    )
                     repository.restoreSavedDisguiseAfterBoot(savedDisguise)
                 }
-                if (savedIms != null) {
+                if (savedIms != null && useRoot) {
                     val targetSubIds = if (savedIms.syncBothSims) {
                         intArrayOf(1, 2)
                     } else {
@@ -103,19 +121,9 @@ class BootRestoreService : Service() {
                     rootExecutor.applyPixelImsFeatures(targetSubIds, savedIms)
                 }
             }
-        } else {
-            delay(delaySec * 1000L)
-            if (savedDisguise != null) {
-                repository.restoreSavedDisguiseAfterBoot(savedDisguise)
-            }
-            if (savedIms != null && useRoot) {
-                val targetSubIds = if (savedIms.syncBothSims) {
-                    intArrayOf(1, 2)
-                } else {
-                    intArrayOf(savedDisguise?.subId ?: 1)
-                }
-                rootExecutor.applyPixelImsFeatures(targetSubIds, savedIms)
-            }
+        } finally {
+            shizukuController.stop()
+            host.release()
         }
 
         val intervalMin = store.autoRestartIntervalMinutes
@@ -135,7 +143,7 @@ class BootRestoreService : Service() {
             manager?.createNotificationChannel(channel)
         }
         val notification: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_qs_tile)
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(getString(R.string.app_name))
             .setContentText("Восстановление подмены региона и IMS после старта...")
             .setOngoing(true)

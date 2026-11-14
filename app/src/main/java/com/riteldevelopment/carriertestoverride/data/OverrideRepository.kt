@@ -271,6 +271,52 @@ class OverrideRepository(
         }
     }
 
+    /**
+     * Re-applies the saved disguise configuration after device boot or periodic timer restart.
+     */
+    suspend fun restoreSavedDisguiseAfterBoot(
+        saved: OverrideStore.SavedDisguiseConfig,
+        onStage: (Stage) -> Unit = {},
+    ): OperationOutcome {
+        val service = connect(onStage)
+        val target = RegionTarget(
+            mccMnc = saved.mccMnc,
+            countryIso = saved.countryIso,
+            carrierName = saved.carrierName,
+        )
+        store.markApplyPending(saved.subId, saved.simIdentity, saved.appCountry)
+        onStage(Stage.RUNNING)
+        return runOperation(
+            kind = OperationKind.APPLY,
+            subId = saved.subId,
+            service = service,
+            reconcile = { outcome ->
+                if (outcome.reportedLayers) {
+                    val simSucceeded = saved.simIdentity && !outcome.simLayerFailed
+                    val countrySucceeded = saved.appCountry && !outcome.countryLayerFailed
+                    store.finishApply(
+                        subId = saved.subId,
+                        simAttempted = saved.simIdentity,
+                        simSucceeded = simSucceeded,
+                        countryAttempted = saved.appCountry,
+                        countrySucceeded = countrySucceeded,
+                    )
+                }
+            },
+        ) {
+            it.applyRegionOverride(
+                saved.subId,
+                target.mccMnc,
+                target.testImsi,
+                target.carrierName,
+                target.countryIso.lowercase(Locale.ROOT),
+                saved.simIdentity,
+                saved.appCountry,
+                saved.carrierNameOverride,
+            )
+        }
+    }
+
     private suspend fun captureDisplayName(service: ICarrierOverrideService, subId: Int) {
         if (store.hasDisplayNameSnapshot(subId)) return
         val captured = withContext(io) {
