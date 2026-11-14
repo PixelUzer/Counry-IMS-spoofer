@@ -18,6 +18,7 @@ import com.riteldevelopment.carriertestoverride.data.PrivilegeMode
 import com.riteldevelopment.carriertestoverride.data.RootController
 import com.riteldevelopment.carriertestoverride.data.RootSuCommandExecutor
 import com.riteldevelopment.carriertestoverride.data.ShizukuController
+import com.topjohnwu.superuser.Shell
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -26,17 +27,16 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * Android 14 / 15+ Foreground Service (`specialUse`) launched by [BootRestoreReceiver]
- * upon `ACTION_LOCKED_BOOT_COMPLETED` and `ACTION_BOOT_COMPLETED`.
+ * Direct-Boot-aware Android 14 / 15 / 16 Foreground Service (`foregroundServiceType="specialUse"`,
+ * `directBootAware="true"`) launched by [BootRestoreReceiver] upon `LOCKED_BOOT_COMPLETED` and `BOOT_COMPLETED`.
  *
- * Implements the critical Root Boot Radio Hold:
- * 1. Immediately suspends cellular modem network registration (`cmd phone radio disable`)
- *    before the SIM attaches with its real MCC/MNC.
- * 2. Applies the saved Region Disguise (`resetprop` + `CarrierConfig` + `setCarrierTestOverride`)
- *    AND the saved `carrier-ims-for-pixel` patches (VoLTE, VoWiFi, VoNR, 5G NR).
- * 3. Holds for `bootRestoreDelaySeconds` while RIL and CarrierConfig settle.
- * 4. Releases the radio (`cmd phone radio enable`) so the device registers in the network
- *    for the very first time already under the spoofed region and active IMS.
+ * Uses `com.github.topjohnwu.libsu:core:6.0.0` (`Shell.getShell().isRoot` and `Shell.cmd(...).exec()`):
+ * 1. Reads all saved Dual SIM disguise profiles (SIM 1 + SIM 2, including custom carrier name `operatorName`)
+ *    and Pixel IMS settings from [Context.createDeviceProtectedStorageContext].
+ * 2. When auto-restore is enabled and Root (`Shell.getShell().isRoot`) is available, holds cellular
+ *    network registration (`cmd phone radio disable` / airplane mode hold) for the configured delay timer.
+ * 3. Applies all saved SIM 1 and SIM 2 region overrides, custom operator names, and Pixel IMS patches.
+ * 4. Re-enables the radio module / network registration so the device attaches with all overrides active.
  */
 class BootRestoreService : Service() {
 
@@ -45,6 +45,7 @@ class BootRestoreService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        RootController.ensureShellInitialized()
         val triggerAction = intent?.getStringExtra(EXTRA_TRIGGER_ACTION).orEmpty()
         startForegroundCompat()
 
@@ -62,14 +63,20 @@ class BootRestoreService : Service() {
     }
 
     private suspend fun runBootRestoreSequence(triggerAction: String) {
-        val store = OverrideStore(applicationContext)
+        val dpContext = runCatching {
+            if (applicationContext.isDeviceProtectedStorage) applicationContext
+            else applicationContext.createDeviceProtectedStorageContext() ?: applicationContext
+        }.getOrDefault(applicationContext)
+
+        val store = OverrideStore(dpContext)
         if (!store.autoRestoreOnBoot && triggerAction != BootRestoreReceiver.ACTION_AUTO_RESTART_SPOOF) {
             return
         }
 
-        val savedDisguise = store.loadActiveDisguise()
+        val savedDisguises = store.loadAllActiveDisguises()
         val savedIms = store.loadPixelImsConfig()
-        if (savedDisguise == null && savedIms == null) {
+        if (savedDisguises.isEmpty() && savedIms == null) {
+            Log.i(TAG, "No saved SIM disguise or Pixel IMS config to restore on $triggerAction")
             return
         }
 
@@ -83,43 +90,33 @@ class BootRestoreService : Service() {
 
         shizukuController.start()
         try {
-            val useRoot = store.privilegeMode != PrivilegeMode.SHIZUKU && rootExecutor.isReady()
+            val isRootAvailable = runCatching { Shell.getShell().isRoot }.getOrDefault(false) ||
+                rootExecutor.isReady()
+            val useRoot = store.privilegeMode != PrivilegeMode.SHIZUKU && isRootAvailable
 
             if (useRoot && holdRadioOnBoot) {
-                Log.i(TAG, "Holding cellular radio during boot for ${delaySec}s before network registration...")
+                Log.i(
+                    TAG,
+                    "Root active (Shell.getShell().isRoot=true): holding radio for ${delaySec}s and restoring ${savedDisguises.size} SIM profile(s)..."
+                )
                 rootExecutor.holdRadioDuringBootAndApply(delaySec) {
-                    if (savedDisguise != null) {
-                        rootExecutor.applyAospPixelSystemProps(
-                            subId = savedDisguise.subId,
-                            slotIndex = savedDisguise.slotIndex,
-                            mccMnc = savedDisguise.mccMnc,
-                            countryIso = savedDisguise.countryIso,
-                            carrierName = savedDisguise.carrierName,
-                        )
-                        repository.restoreSavedDisguiseAfterBoot(savedDisguise)
-                    }
-                    if (savedIms != null) {
-                        val targetSubIds = if (savedIms.syncBothSims) {
-                            intArrayOf(1, 2)
-                        } else {
-                            intArrayOf(savedDisguise?.subId ?: 1)
-                        }
-                        rootExecutor.applyPixelImsFeatures(targetSubIds, savedIms)
-                    }
+                    applyAllSavedProfiles(
+                        savedDisguises = savedDisguises,
+                        savedIms = savedIms,
+                        useRoot = true,
+                        rootExecutor = rootExecutor,
+                        repository = repository,
+                    )
                 }
             } else {
                 delay(delaySec * 1000L)
-                if (savedDisguise != null) {
-                    repository.restoreSavedDisguiseAfterBoot(savedDisguise)
-                }
-                if (savedIms != null && useRoot) {
-                    val targetSubIds = if (savedIms.syncBothSims) {
-                        intArrayOf(1, 2)
-                    } else {
-                        intArrayOf(savedDisguise?.subId ?: 1)
-                    }
-                    rootExecutor.applyPixelImsFeatures(targetSubIds, savedIms)
-                }
+                applyAllSavedProfiles(
+                    savedDisguises = savedDisguises,
+                    savedIms = savedIms,
+                    useRoot = useRoot,
+                    rootExecutor = rootExecutor,
+                    repository = repository,
+                )
             }
         } finally {
             shizukuController.stop()
@@ -129,6 +126,60 @@ class BootRestoreService : Service() {
         val intervalMin = store.autoRestartIntervalMinutes
         if (intervalMin > 0) {
             BootRestoreReceiver.schedulePeriodicRestart(applicationContext, intervalMin)
+        }
+    }
+
+    private suspend fun applyAllSavedProfiles(
+        savedDisguises: List<OverrideStore.SavedDisguiseConfig>,
+        savedIms: com.riteldevelopment.carriertestoverride.data.PixelImsConfig?,
+        useRoot: Boolean,
+        rootExecutor: RootSuCommandExecutor,
+        repository: OverrideRepository,
+    ) {
+        if (savedDisguises.isNotEmpty()) {
+            if (useRoot && savedDisguises.size >= 2) {
+                val first = savedDisguises.first()
+                rootExecutor.applyAospPixelSystemPropsDualSim(
+                    mccMnc = first.mccMnc,
+                    countryIso = first.countryIso,
+                    carrierName = first.carrierName,
+                )
+            }
+            for (disguise in savedDisguises) {
+                if (useRoot) {
+                    rootExecutor.applyAospPixelSystemProps(
+                        subId = disguise.subId,
+                        slotIndex = disguise.slotIndex,
+                        mccMnc = disguise.mccMnc,
+                        countryIso = disguise.countryIso,
+                        carrierName = disguise.carrierName,
+                    )
+                }
+                runCatching {
+                    repository.restoreSavedDisguiseAfterBoot(disguise)
+                }.onFailure { t ->
+                    Log.e(TAG, "Failed restoring disguise for subId=${disguise.subId}", t)
+                }
+            }
+        }
+
+        if (savedIms != null && useRoot) {
+            val targetSubIds = if (savedIms.syncBothSims) {
+                val fromSaved = savedDisguises.map { it.subId }.distinct()
+                if (fromSaved.size >= 2) fromSaved.toIntArray() else intArrayOf(1, 2)
+            } else {
+                intArrayOf(savedDisguises.firstOrNull()?.subId ?: 1)
+            }
+            val effectiveIms = if (savedIms.customCarrierName.isBlank() && savedDisguises.isNotEmpty()) {
+                val primary = savedDisguises.first()
+                savedIms.copy(
+                    customCarrierName = if (primary.carrierNameOverride) primary.carrierName else "",
+                    customCountryIso = if (primary.appCountry) primary.countryIso else "",
+                )
+            } else {
+                savedIms
+            }
+            rootExecutor.applyPixelImsFeatures(targetSubIds, effectiveIms)
         }
     }
 
@@ -145,7 +196,7 @@ class BootRestoreService : Service() {
         val notification: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(getString(R.string.app_name))
-            .setContentText("Восстановление подмены региона и IMS после старта...")
+            .setContentText("Восстановление подмены региона, имени оператора и IMS после старта...")
             .setOngoing(true)
             .build()
 

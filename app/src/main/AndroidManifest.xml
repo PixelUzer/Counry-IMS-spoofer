@@ -58,6 +58,7 @@
 
         <service
             android:name=".InstrumentationHostService"
+            android:directBootAware="true"
             android:exported="false" />
 
         <service

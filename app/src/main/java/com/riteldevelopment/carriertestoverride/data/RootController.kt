@@ -2,23 +2,26 @@ package com.riteldevelopment.carriertestoverride.data
 
 import android.content.Context
 import android.os.IBinder
+import com.riteldevelopment.carriertestoverride.BuildConfig
 import com.riteldevelopment.carriertestoverride.ICarrierOverrideService
 import com.riteldevelopment.carriertestoverride.R
 import com.riteldevelopment.carriertestoverride.RuntimeProbe
+import com.topjohnwu.superuser.Shell
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
 
 /**
  * Which privileged execution backend the user prefers.
  *
- * - [AUTO]: Prefers direct Root Manager (`Magisk` / `KernelSU` / `APatch`) when available, falling back to `Shizuku`.
- * - [ROOT]: Uses Root (`su`) exclusively, completely bypassing Shizuku.
+ * - [AUTO]: Prefers direct Root Manager (`Magisk` / `KernelSU` / `APatch`) via `libsu` when available or when Shizuku is not running.
+ * - [ROOT]: Uses Root (`su` via `libsu`) exclusively, completely bypassing Shizuku.
  * - [SHIZUKU]: Uses Shizuku UserService exclusively.
  */
 enum class PrivilegeMode {
@@ -46,8 +49,9 @@ sealed interface RootStatus {
 }
 
 /**
- * Direct Root Manager controller (Magisk, KernelSU, APatch) that executes privileged telephony and
- * CarrierConfig operations as `uid=0` via `su` + `app_process`, completely bypassing Shizuku.
+ * Direct Root Manager controller powered by official `com.github.topjohnwu.libsu:core:6.0.0`
+ * (Magisk, KernelSU, APatch) that executes privileged telephony, CarrierConfig, `am instrument`,
+ * `cmd phone`, and `service call` operations as `uid=0` via `Shell.cmd(...).exec()`.
  */
 class RootController(
     context: Context,
@@ -57,37 +61,111 @@ class RootController(
     private val _status = MutableStateFlow<RootStatus>(RootStatus.NotAvailable)
     val status: StateFlow<RootStatus> = _status.asStateFlow()
 
+    init {
+        ensureShellInitialized()
+    }
+
     fun refreshStatus() {
-        val suBinary = findSuBinary()
-        if (suBinary == null && !isManagerInstalled(RootManagerKind.MAGISK) &&
-            !isManagerInstalled(RootManagerKind.KERNEL_SU) &&
-            !isManagerInstalled(RootManagerKind.APATCH)
-        ) {
+        ensureShellInitialized()
+        val cachedGrant = Shell.isAppGrantedRoot()
+        val hasBinaryOrManager = findSuBinary() != null ||
+            isManagerInstalled(RootManagerKind.MAGISK) ||
+            isManagerInstalled(RootManagerKind.KERNEL_SU) ||
+            isManagerInstalled(RootManagerKind.APATCH)
+
+        if (cachedGrant == true) {
+            val verResult = Shell.cmd("su -v").exec()
+            val verLine = verResult.out.firstOrNull()?.trim().orEmpty()
+            val managerKind = detectManagerKind(verLine)
+            _status.value = RootStatus.Available(
+                manager = managerKind,
+                version = verLine.ifEmpty { managerKind.label },
+                granted = true,
+            )
+            return
+        }
+
+        if (!hasBinaryOrManager && cachedGrant == false) {
             _status.value = RootStatus.NotAvailable
             return
         }
 
-        val versionOut = runCommand(3, suBinary ?: "su", "-v")
-        val managerKind = detectManagerKind(versionOut.output)
-        val idCheck = runCommand(5, suBinary ?: "su", "-c", "id")
-        val granted = idCheck.exitCode == 0 && idCheck.output.contains("uid=0")
+        val managerKind = detectManagerKind("")
         _status.value = RootStatus.Available(
             manager = managerKind,
-            version = versionOut.output.lineSequence().firstOrNull()?.trim().orEmpty().ifEmpty { managerKind.label },
-            granted = granted,
+            version = managerKind.label,
+            granted = cachedGrant == true,
         )
     }
 
+    /**
+     * Explicitly triggers the Magisk / KernelSU / APatch root request dialog via `Shell.getShell { shell -> ... }`
+     * and invokes [onResult] with `(shell.isRoot, statusMessage)`.
+     */
+    fun requestRootInteractive(onResult: (Boolean, String) -> Unit) {
+        ensureShellInitialized()
+        try {
+            Shell.getShell { shell ->
+                val isRoot = shell.isRoot
+                val verOut = if (isRoot) {
+                    Shell.cmd("id", "su -v").exec().out.joinToString(" | ").trim()
+                } else {
+                    ""
+                }
+                val managerKind = detectManagerKind(verOut)
+                if (isRoot) {
+                    _status.value = RootStatus.Available(
+                        manager = managerKind,
+                        version = verOut.ifEmpty { managerKind.label },
+                        granted = true,
+                    )
+                    onResult(
+                        true,
+                        "Root (su) активен: shell.isRoot = true · ${managerKind.label} ($verOut)"
+                    )
+                } else {
+                    _status.value = RootStatus.Denied(managerKind)
+                    onResult(
+                        false,
+                        "Отказ в доступе Root: shell.isRoot = false (status=${shell.status}). Разрешите доступ в Magisk / KernelSU / APatch."
+                    )
+                }
+            }
+        } catch (t: Throwable) {
+            val managerKind = detectManagerKind("")
+            _status.value = RootStatus.Denied(managerKind)
+            onResult(
+                false,
+                "Ошибка вызова Shell.getShell: ${t.javaClass.simpleName}: ${t.message.orEmpty()}"
+            )
+        }
+    }
+
     suspend fun requestRootAccess(): Boolean = withContext(io) {
-        val suBinary = findSuBinary() ?: "su"
-        val versionOut = runCommand(4, suBinary, "-v")
-        val managerKind = detectManagerKind(versionOut.output)
-        val result = runCommand(15, suBinary, "-c", "id")
-        val granted = result.exitCode == 0 && result.output.contains("uid=0")
+        ensureShellInitialized()
+        val granted = suspendCancellableCoroutine<Boolean> { continuation ->
+            try {
+                Shell.getShell { shell ->
+                    if (continuation.isActive) {
+                        continuation.resume(shell.isRoot)
+                    }
+                }
+            } catch (_: Throwable) {
+                if (continuation.isActive) {
+                    continuation.resume(false)
+                }
+            }
+        }
+        val verOut = if (granted) {
+            Shell.cmd("su -v").exec().out.firstOrNull()?.trim().orEmpty()
+        } else {
+            ""
+        }
+        val managerKind = detectManagerKind(verOut)
         _status.value = if (granted) {
             RootStatus.Available(
                 manager = managerKind,
-                version = versionOut.output.lineSequence().firstOrNull()?.trim().orEmpty().ifEmpty { managerKind.label },
+                version = verOut.ifEmpty { managerKind.label },
                 granted = true,
             )
         } else {
@@ -97,8 +175,9 @@ class RootController(
     }
 
     fun bindRootService(): ICarrierOverrideService {
-        val current = _status.value
-        if (current !is RootStatus.Available || !current.granted) {
+        ensureShellInitialized()
+        val shell = Shell.getShell()
+        if (!shell.isRoot) {
             throw OverrideException(R.string.error_root_not_granted)
         }
         return RootCarrierOverrideService(appContext)
@@ -125,6 +204,24 @@ class RootController(
     }
 
     companion object {
+        @Volatile
+        private var shellConfigured = false
+
+        @JvmStatic
+        @Synchronized
+        fun ensureShellInitialized() {
+            if (shellConfigured) return
+            shellConfigured = true
+            runCatching {
+                Shell.enableVerboseLogging = BuildConfig.DEBUG
+                Shell.setDefaultBuilder(
+                    Shell.Builder.create()
+                        .setFlags(Shell.FLAG_MOUNT_MASTER)
+                        .setTimeout(35)
+                )
+            }
+        }
+
         private val SU_PATHS = listOf(
             "/system/bin/su",
             "/system/xbin/su",
@@ -138,37 +235,25 @@ class RootController(
             runCatching { File(path).exists() }.getOrDefault(false)
         }
 
-        internal fun runCommand(timeoutSeconds: Long, vararg command: String): CommandResult {
-            var process: Process? = null
+        /**
+         * Executes commands through `libsu`'s `Shell.cmd(...).exec()`.
+         */
+        internal fun execRootShell(vararg commands: String): CommandResult {
+            ensureShellInitialized()
             return try {
-                process = ProcessBuilder(*command).redirectErrorStream(true).start()
-                val output = StringBuilder()
-                val reader = Thread {
-                    runCatching {
-                        process.inputStream.bufferedReader().useLines { lines ->
-                            lines.forEach { line ->
-                                if (output.length < 16_384) {
-                                    if (output.isNotEmpty()) output.append('\n')
-                                    output.append(line)
-                                }
-                            }
-                        }
-                    }
-                }.apply {
-                    isDaemon = true
-                    start()
-                }
-                val finished = process.waitFor(timeoutSeconds, TimeUnit.SECONDS)
-                if (!finished) {
-                    process.destroyForcibly()
-                    return CommandResult(-1, output.toString(), timedOut = true)
-                }
-                reader.join(1000)
-                CommandResult(process.exitValue(), output.toString(), timedOut = false)
+                val result = Shell.cmd(*commands).exec()
+                val combined = (result.out + result.err).joinToString("\n").trim()
+                CommandResult(
+                    exitCode = result.code,
+                    output = combined,
+                    isSuccess = result.isSuccess,
+                )
             } catch (t: Throwable) {
-                CommandResult(-1, "${t.javaClass.simpleName}: ${t.message.orEmpty()}", timedOut = false)
-            } finally {
-                process?.destroy()
+                CommandResult(
+                    exitCode = -1,
+                    output = "${t.javaClass.simpleName}: ${t.message.orEmpty()}",
+                    isSuccess = false,
+                )
             }
         }
     }
@@ -176,13 +261,13 @@ class RootController(
     internal data class CommandResult(
         val exitCode: Int,
         val output: String,
-        val timedOut: Boolean,
+        val isSuccess: Boolean,
     )
 }
 
 /**
  * Implementation of [ICarrierOverrideService] that runs every operation directly under Root (`su`)
- * via `app_process` invoking [RuntimeProbe], bypassing Shizuku completely.
+ * via `libsu` (`Shell.cmd(...).exec()`) invoking [RuntimeProbe], `am instrument`, `cmd phone`, and `service call`.
  */
 private class RootCarrierOverrideService(context: Context) : ICarrierOverrideService {
     private val appContext = context.applicationContext
@@ -190,7 +275,7 @@ private class RootCarrierOverrideService(context: Context) : ICarrierOverrideSer
     override fun asBinder(): IBinder? = null
 
     override fun destroy() {
-        // Stateless per-command root invocation; nothing to tear down.
+        // Managed by libsu shared root session.
     }
 
     override fun inspectRuntime(): String =
@@ -263,13 +348,12 @@ private class RootCarrierOverrideService(context: Context) : ICarrierOverrideSer
 
     private fun execProbe(vararg probeArgs: String): String {
         val apkPath = appContext.applicationInfo.sourceDir
-        val su = RootController.findSuBinary() ?: "su"
         val escapedArgs = probeArgs.joinToString(" ") { shellEscape(it) }
-        val cmd = "CLASSPATH=${shellEscape(apkPath)} /system/bin/app_process / " +
+        val cmd = "CLASSPATH=${shellEscape(apkPath)} /system/bin/app_process /system/bin " +
             "${RuntimeProbe::class.java.name} $escapedArgs"
-        val res = RootController.runCommand(35, su, "-c", cmd)
-        if (res.timedOut) {
-            return "ERROR: Root execution timed out after 35s"
+        val res = RootController.execRootShell(cmd)
+        if (!res.isSuccess && res.output.isEmpty()) {
+            return "ERROR: Root Shell.cmd failed with code ${res.exitCode}"
         }
         return res.output.trim()
     }

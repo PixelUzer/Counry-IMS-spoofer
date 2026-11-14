@@ -97,6 +97,7 @@ import androidx.compose.ui.unit.dp
 import com.riteldevelopment.carriertestoverride.R
 import com.riteldevelopment.carriertestoverride.data.OverrideRepository
 import com.riteldevelopment.carriertestoverride.data.PrivilegeMode
+import com.riteldevelopment.carriertestoverride.data.RootStatus
 import com.riteldevelopment.carriertestoverride.data.SimInfo
 import com.riteldevelopment.carriertestoverride.data.ShizukuStatus
 import com.riteldevelopment.carriertestoverride.data.TargetApp
@@ -157,6 +158,8 @@ data class OverrideActions(
     val onBootRestoreDelayChange: (Int) -> Unit = {},
     val onAutoRestartIntervalChange: (Int) -> Unit = {},
     val onOpenRootManager: () -> Unit = {},
+    val onRequestRootInteractive: () -> Unit = {},
+    val onApplyBothSims: () -> Unit = {},
     val onSelectTab: (MainScreenTab) -> Unit = {},
     val onPixelImsConfigChange: (com.riteldevelopment.carriertestoverride.data.PixelImsConfig) -> Unit = {},
     val onApplyPixelIms: () -> Unit = {},
@@ -461,21 +464,36 @@ private fun WideContainer(modifier: Modifier = Modifier, content: @Composable ()
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SimBlock(
     state: OverrideUiState,
     actions: OverrideActions,
     modifier: Modifier = Modifier,
 ) {
-    SimSelector(
-        sims = state.sims,
-        slotCount = state.slotCount,
-        selectedSubId = state.selectedSubId,
-        scanError = state.simScanError,
-        enabled = !state.isBusy,
-        onSelect = actions.onSelectSim,
-        modifier = modifier,
-    )
+    Column(modifier = modifier) {
+        SimSelector(
+            sims = state.sims,
+            slotCount = state.slotCount,
+            selectedSubId = state.selectedSubId,
+            scanError = state.simScanError,
+            enabled = !state.isBusy,
+            onSelect = actions.onSelectSim,
+        )
+        Spacer(Modifier.height(8.dp))
+        Button(
+            onClick = actions.onApplyBothSims,
+            enabled = state.canApplyBothSims,
+            shapes = ButtonDefaults.shapes(),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(
+                text = "Применить на обе SIM (SIM 1 + SIM 2)",
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
 }
 
 @Composable
@@ -1237,6 +1255,51 @@ private fun BootAndRootBlock(
                         Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        val rootStatusSummary = when (val root = state.root) {
+            is RootStatus.Available -> "Статус Root: isRoot=true · UID=${root.uid} (${root.provider})"
+            is RootStatus.Unavailable -> "Статус Root: isRoot=false · ${root.reason}"
+            RootStatus.NotFound -> "Статус Root: su не найден или доступ ещё не запрошен"
+        }
+        Text(
+            text = rootStatusSummary,
+            style = MaterialTheme.typography.bodySmall,
+            color = if (state.root is RootStatus.Available) {
+                LocalOverrideColors.current.success
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+        )
+        Spacer(Modifier.height(6.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Button(
+                onClick = actions.onRequestRootInteractive,
+                enabled = !state.isBusy,
+                shapes = ButtonDefaults.shapes(),
+                modifier = Modifier.weight(1f),
+            ) {
+                Text(
+                    text = "Запросить Root (su)",
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            OutlinedButton(
+                onClick = actions.onOpenRootManager,
+                enabled = !state.isBusy,
+                shapes = ButtonDefaults.shapes(),
+                modifier = Modifier.weight(1f),
+            ) {
+                Text(
+                    text = "Открыть Magisk / KSU",
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
         Spacer(Modifier.height(10.dp))

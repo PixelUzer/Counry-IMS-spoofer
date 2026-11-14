@@ -230,6 +230,11 @@ data class OverrideUiState(
             selectedSim?.flags?.uncertain != true &&
             (!layers.simIdentity || selectedSim?.isReady == true)
 
+    val canApplyBothSims: Boolean
+        get() = !isBusy && sims.size >= 2 &&
+            sims.none { it.flags.uncertain } &&
+            (!layers.simIdentity || sims.all { it.isReady })
+
     val canRestore: Boolean get() = !isBusy && selectedSim != null
 
     val canClearAll: Boolean get() = !isBusy && selectedSim != null

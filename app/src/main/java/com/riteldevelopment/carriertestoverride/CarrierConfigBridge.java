@@ -135,6 +135,11 @@ public final class CarrierConfigBridge {
             }
             values.putBoolean("carrier_name_override_bool", true);
             values.putString("carrier_name_string", name);
+            values.putString("carrier_config_version_string", ":3");
+            try {
+                TelephonyBridge.restoreDisplayName(subId, name, 2);
+            } catch (Throwable ignored) {
+            }
         } else {
             values.putBoolean("carrier_name_override_bool", false);
         }

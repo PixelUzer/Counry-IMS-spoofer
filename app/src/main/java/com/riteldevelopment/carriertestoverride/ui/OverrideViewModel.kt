@@ -74,10 +74,11 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
             autoRestartIntervalMinutes = store.autoRestartIntervalMinutes(),
             pixelImsConfig = store.loadPixelImsConfig()
                 ?: com.riteldevelopment.carriertestoverride.data.PixelImsConfig(),
-            presetId = initialPreset.id,
-            mccMnc = initialPreset.mccMnc,
-            countryIso = initialPreset.countryIso,
-            carrierName = initialPreset.carrier,
+            presetId = store.editorPresetId(initialPreset.id),
+            mccMnc = store.editorMccMnc(initialPreset.mccMnc),
+            countryIso = store.editorCountryIso(initialPreset.countryIso),
+            carrierName = store.editorCarrierName(initialPreset.carrier),
+            layers = store.editorLayers(),
             recentPresetIds = initialRecentPresetIds,
         )
     )
@@ -239,40 +240,71 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
         _state.update { it.copy(selectedSubId = subId) }
     }
 
-    fun selectPreset(preset: RegionPreset) = _state.update {
-        it.copy(
-            presetId = preset.id,
-            mccMnc = preset.mccMnc,
-            countryIso = preset.countryIso,
-            carrierName = preset.carrier,
+    private fun persistEditorState(state: OverrideUiState) {
+        store.saveEditorState(
+            presetId = state.presetId,
+            mccMnc = state.mccMnc,
+            countryIso = state.countryIso,
+            carrierName = state.carrierName,
+            layers = state.layers,
         )
     }
 
-    fun setMccMnc(value: String) = _state.update {
-        it.copy(mccMnc = normalizeMccMncInput(value), presetId = null)
+    fun selectPreset(preset: RegionPreset) {
+        _state.update {
+            it.copy(
+                presetId = preset.id,
+                mccMnc = preset.mccMnc,
+                countryIso = preset.countryIso,
+                carrierName = preset.carrier,
+            )
+        }
+        persistEditorState(_state.value)
     }
 
-    fun setCountryIso(value: String) = _state.update {
-        it.copy(
-            countryIso = value.filter(Char::isLetter).take(MAX_ISO).lowercase(Locale.ROOT),
-            presetId = null,
-        )
+    fun setMccMnc(value: String) {
+        _state.update {
+            it.copy(mccMnc = normalizeMccMncInput(value), presetId = null)
+        }
+        persistEditorState(_state.value)
     }
 
-    fun setCarrierName(value: String) = _state.update {
-        it.copy(carrierName = value.take(MAX_NAME), presetId = null)
+    fun setCountryIso(value: String) {
+        _state.update {
+            it.copy(
+                countryIso = value.filter(Char::isLetter).take(MAX_ISO).lowercase(Locale.ROOT),
+                presetId = null,
+            )
+        }
+        persistEditorState(_state.value)
     }
 
-    fun setSimIdentityLayer(enabled: Boolean) = _state.update {
-        it.copy(layers = it.layers.copy(simIdentity = enabled))
+    fun setCarrierName(value: String) {
+        _state.update {
+            it.copy(carrierName = value.take(MAX_NAME), presetId = null)
+        }
+        persistEditorState(_state.value)
     }
 
-    fun setAppCountryLayer(enabled: Boolean) = _state.update {
-        it.copy(layers = it.layers.copy(appCountry = enabled))
+    fun setSimIdentityLayer(enabled: Boolean) {
+        _state.update {
+            it.copy(layers = it.layers.copy(simIdentity = enabled))
+        }
+        persistEditorState(_state.value)
     }
 
-    fun setCarrierNameOverride(enabled: Boolean) = _state.update {
-        it.copy(layers = it.layers.copy(carrierNameOverride = enabled))
+    fun setAppCountryLayer(enabled: Boolean) {
+        _state.update {
+            it.copy(layers = it.layers.copy(appCountry = enabled))
+        }
+        persistEditorState(_state.value)
+    }
+
+    fun setCarrierNameOverride(enabled: Boolean) {
+        _state.update {
+            it.copy(layers = it.layers.copy(carrierNameOverride = enabled))
+        }
+        persistEditorState(_state.value)
     }
 
     fun setWipeMode(mode: WipeMode) = _state.update { it.copy(wipeMode = mode) }
@@ -318,6 +350,31 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
         root.refreshStatus()
     }
 
+    /**
+     * Explicitly invokes `Shell.getShell { shell -> ... }` via `libsu` to trigger the Magisk / KernelSU / APatch
+     * superuser grant dialog and displays `shell.isRoot` status in the result panel.
+     */
+    fun requestRootPermissionInteractive() {
+        root.requestRootInteractive { isRoot, message ->
+            _state.update {
+                it.copy(
+                    privilegeMode = if (isRoot) PrivilegeMode.ROOT else it.privilegeMode,
+                    result = ResultState(
+                        headline = LocalizedText.Literal(
+                            if (isRoot) "Root (su) предоставлен (shell.isRoot = true)"
+                            else "Root (su) не получен (shell.isRoot = false)"
+                        ),
+                        detail = message,
+                        tone = if (isRoot) ResultTone.SUCCESS else ResultTone.ERROR,
+                    )
+                )
+            }
+            if (isRoot) {
+                store.setPrivilegeMode(PrivilegeMode.ROOT)
+            }
+        }
+    }
+
     fun openRootManager() {
         val context = getApplication<Application>()
         val packages = listOf(
@@ -331,6 +388,8 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
         }?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         if (launchIntent != null) {
             runCatching { context.startActivity(launchIntent) }
+        } else {
+            requestRootPermissionInteractive()
         }
     }
 
@@ -487,6 +546,7 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
 
         val presetId = current.presetId
         val target = RegionTarget(mccMnc, iso, name)
+        persistEditorState(current)
         runOperation(
             DiagnosticContext(
                 operation = OperationKind.APPLY,
@@ -495,7 +555,91 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
                 targetCountry = target.countryIso,
             )
         ) {
-            repository.apply(sim, target, layers, ::reportStage)
+            if (_state.value.usingRoot) {
+                resolveExecutor().applyAospPixelSystemProps(
+                    subId = sim.subId,
+                    slotIndex = sim.slotIndex,
+                    mccMnc = target.mccMnc,
+                    countryIso = target.countryIso,
+                    carrierName = target.carrierName,
+                )
+            }
+            repository.apply(sim, target, layers, ::reportStage, presetId)
+                .also { outcome -> if (!outcome.isError) rememberApplied(presetId) }
+        }
+    }
+
+    /**
+     * Applies the current editor settings (custom operator name, MCC/MNC, ISO, preset, layers)
+     * simultaneously to both SIM 1 and SIM 2 and saves both profiles in [OverrideStore].
+     */
+    fun requestApplyBothSims() {
+        val current = _state.value
+        val targetSims = current.sims.take(2)
+        if (targetSims.size < 2) return fail(R.string.error_no_sim_selected)
+
+        val layers = current.layers
+        if (layers.none) return fail(R.string.error_enable_layer)
+
+        for (sim in targetSims) {
+            if (layers.simIdentity && !sim.isReady) {
+                return fail(
+                    R.string.error_network_needs_ready,
+                    LocalizedText.resource(R.string.sim_number, sim.slotIndex + 1),
+                    LocalizedText.resource(SimInfo.simStateNameRes(sim.simState)),
+                )
+            }
+        }
+
+        val mccMnc = current.mccMnc.trim()
+        if (layers.simIdentity && !isValidMccMnc(mccMnc)) {
+            return fail(R.string.error_invalid_mcc_mnc)
+        }
+        val iso = current.countryIso.trim().lowercase(Locale.ROOT)
+        if (layers.appCountry && !iso.matches(ISO_PATTERN)) {
+            return fail(R.string.error_invalid_iso)
+        }
+        val name = current.carrierName.trim()
+        if ((layers.simIdentity || (layers.appCountry && layers.carrierNameOverride)) && name.isEmpty()) {
+            return fail(R.string.error_carrier_name_required)
+        }
+
+        val presetId = current.presetId
+        val target = RegionTarget(mccMnc, iso, name)
+        persistEditorState(current)
+
+        store.saveDisguiseConfigsForBothSims(
+            targetSims.map { sim ->
+                OverrideStore.SavedDisguiseConfig(
+                    subId = sim.subId,
+                    slotIndex = sim.slotIndex,
+                    mccMnc = target.mccMnc,
+                    countryIso = target.countryIso,
+                    carrierName = target.carrierName,
+                    presetId = presetId,
+                    simIdentity = layers.simIdentity,
+                    appCountry = layers.appCountry,
+                    carrierNameOverride = layers.carrierNameOverride,
+                )
+            }
+        )
+
+        runOperation(
+            DiagnosticContext(
+                operation = OperationKind.APPLY,
+                slotIndex = 0,
+                layers = layers,
+                targetCountry = target.countryIso,
+            )
+        ) {
+            if (_state.value.usingRoot) {
+                resolveExecutor().applyAospPixelSystemPropsDualSim(
+                    mccMnc = target.mccMnc,
+                    countryIso = target.countryIso,
+                    carrierName = target.carrierName,
+                )
+            }
+            repository.applyBothSims(targetSims, target, layers, presetId, ::reportStage)
                 .also { outcome -> if (!outcome.isError) rememberApplied(presetId) }
         }
     }

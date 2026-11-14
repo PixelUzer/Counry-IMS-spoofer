@@ -9,6 +9,8 @@ import {
   clampAutoRestartMinutes,
   formatCountdownTimer,
   applyDisguiseToSim,
+  applyDisguiseToBothSims,
+  requestRootViaLibsu,
   restoreSimOriginal,
   applyPixelImsToSims,
   resetPixelImsOnSims,
@@ -70,7 +72,7 @@ describe('Merged SamsungRegionOverride + carrier-ims-for-pixel unit tests', () =
     assert.equal(lineageProfile.supportsAospCarrierConfigOverride, true);
   });
 
-  it('supports manual selection between Root (su) and Shizuku via unified CommandExecutor', () => {
+  it('supports manual selection between Root (su) and Shizuku via unified CommandExecutor and interactive libsu Shell.getShell()', () => {
     const rootReady = {
       manager: 'MAGISK' as const,
       managerVersion: '28.1 (28100)',
@@ -90,10 +92,59 @@ describe('Merged SamsungRegionOverride + carrier-ims-for-pixel unit tests', () =
     assert.equal(rootExec.bypassesShizuku, true);
     assert.equal(rootExec.executorInterfaceName, 'RootSuCommandExecutor (CommandExecutor)');
 
+    const libsuProbe = requestRootViaLibsu(rootReady);
+    assert.equal(libsuProbe.isRoot, true);
+    assert.ok(libsuProbe.statusMessageRu.includes('isRoot=true'));
+
     const shizukuExec = resolvePrivilegeBackend('SHIZUKU', rootReady, shizukuReady);
     assert.equal(shizukuExec.activeBackend, 'SHIZUKU');
     assert.equal(shizukuExec.bypassesShizuku, false);
     assert.equal(shizukuExec.executorInterfaceName, 'ShizukuCommandExecutor (CommandExecutor)');
+  });
+
+  it('applies identical parameters (including custom operator name) to both SIMs simultaneously and saves both profiles for Direct Boot restore', () => {
+    const sims = [createMockSim(0, 2), createMockSim(1, 1)];
+    const pixelDevice = DEVICE_PROFILES[0];
+    const firmware = detectFirmwareProfile(pixelDevice);
+    const privilege = resolvePrivilegeBackend(
+      'ROOT',
+      {
+        manager: 'MAGISK',
+        managerVersion: '28.1',
+        packageName: 'com.topjohnwu.magisk',
+        suAvailable: true,
+        rootGranted: true,
+      },
+      { installed: false, running: false, granted: false, version: '' }
+    );
+
+    const dualOutcome = applyDisguiseToBothSims({
+      sims,
+      mccMnc: '45005',
+      countryIso: 'kr',
+      carrierName: 'MyCustomSKT 5G',
+      layers: { appCountry: true, renameSimCard: true, simOperator: true },
+      device: pixelDevice,
+      firmware,
+      privilege,
+      bootSettings: {
+        autoRestoreOnBoot: true,
+        bootRadioHoldEnabled: true,
+        bootRestoreDelaySeconds: 15,
+        autoRestartIntervalMinutes: 30,
+      },
+      triggerSource: 'MANUAL_BOTH_SIMS',
+    });
+
+    assert.equal(dualOutcome.updatedSims.length, 2);
+    assert.equal(dualOutcome.updatedSims[0].visibleCarrierName, 'MyCustomSKT 5G');
+    assert.equal(dualOutcome.updatedSims[1].visibleCarrierName, 'MyCustomSKT 5G');
+    assert.equal(dualOutcome.updatedSims[0].visibleCountryIso, 'kr');
+    assert.equal(dualOutcome.updatedSims[1].visibleCountryIso, 'kr');
+    assert.equal(dualOutcome.savedBootConfigs.length, 2);
+    assert.equal(dualOutcome.savedBootConfigs[0].carrierName, 'MyCustomSKT 5G');
+    assert.equal(dualOutcome.savedBootConfigs[1].carrierName, 'MyCustomSKT 5G');
+    assert.ok(dualOutcome.diagnosticLog.includes('DeviceProtectedStorageContext'));
   });
 
   it('activates Boot Radio Hold (cmd phone radio disable -> spoof -> enable) on boot auto-restore with Root', () => {

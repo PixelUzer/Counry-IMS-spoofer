@@ -554,13 +554,120 @@ export function applyDisguiseToSim(params: {
       ? `carrier_config=ICarrierConfigLoader.overrideConfig(subId=${sim.subId}, iso=${normalizedIso}) -> OK`
       : 'carrier_config=skipped (layer disabled)',
     bootRadioGuardLine,
-    `boot_fg_service=BootRestoreService (FOREGROUND_SERVICE_SPECIAL_USE, delay=${bootSettings.bootRestoreDelaySeconds}s, interval=${bootSettings.autoRestartIntervalMinutes}m)`,
+    `boot_fg_service=BootRestoreService (FOREGROUND_SERVICE_SPECIAL_USE, directBootAware=true, delay=${bootSettings.bootRestoreDelaySeconds}s, interval=${bootSettings.autoRestartIntervalMinutes}m)`,
   ];
 
   return {
     updatedSim,
     savedBootConfig,
     diagnosticLog: diagnosticLines.join('\n'),
+  };
+}
+
+export interface ApplyBothSimsOperationResult {
+  updatedSims: SimSlotState[];
+  savedBootConfigs: SavedBootDisguiseConfig[];
+  diagnosticLog: string;
+}
+
+/**
+ * Applies the current active editor parameters (custom carrierName, MCC/MNC, Country ISO, and layers)
+ * to BOTH SIM cards simultaneously (SIM 1 + SIM 2) and persists both profiles in Device-Protected OverrideStore.
+ */
+export function applyDisguiseToBothSims(params: {
+  sims: SimSlotState[];
+  mccMnc: string;
+  countryIso: string;
+  carrierName: string;
+  layers: LayerSelectionState;
+  device: DeviceHardwareSpec;
+  firmware: FirmwareProfileInfo;
+  privilege: ResolvedPrivilegeBackend;
+  bootSettings: BootRestoreSettings;
+  triggerSource: 'MANUAL_BOTH_SIMS' | 'BOOT_AUTO_RESTORE';
+}): ApplyBothSimsOperationResult {
+  const {
+    sims,
+    mccMnc,
+    countryIso,
+    carrierName,
+    layers,
+    device,
+    firmware,
+    privilege,
+    bootSettings,
+    triggerSource,
+  } = params;
+
+  const updatedSims: SimSlotState[] = [];
+  const savedBootConfigs: SavedBootDisguiseConfig[] = [];
+  const perSlotLogs: string[] = [];
+
+  for (const sim of sims) {
+    const res = applyDisguiseToSim({
+      sim,
+      mccMnc,
+      countryIso,
+      carrierName,
+      layers,
+      device,
+      firmware,
+      privilege,
+      bootSettings,
+      triggerSource: triggerSource === 'BOOT_AUTO_RESTORE' ? 'BOOT_AUTO_RESTORE' : 'MANUAL',
+    });
+    updatedSims.push(res.updatedSim);
+    savedBootConfigs.push(res.savedBootConfig);
+    perSlotLogs.push(
+      `sim_${sim.slotIndex + 1}(subId=${sim.subId})=${res.updatedSim.visibleMccMnc}/${res.updatedSim.visibleCountryIso}/${res.updatedSim.visibleCarrierName} -> OK`
+    );
+  }
+
+  const diagnosticLog = [
+    'SRO-PIXEL-IMS-DIAGNOSTIC/2',
+    `trigger=${triggerSource}`,
+    'action=APPLY_BOTH_SIMS (SIM 1 + SIM 2)',
+    'libsu=com.github.topjohnwu.libsu:core:6.0.0 (Shell.FLAG_MOUNT_MASTER)',
+    'storage=DeviceProtectedStorageContext (directBootAware=true, commit=true)',
+    `command_executor=${privilege.executorInterfaceName}`,
+    ...perSlotLogs,
+  ].join('\n');
+
+  return {
+    updatedSims,
+    savedBootConfigs,
+    diagnosticLog,
+  };
+}
+
+export function requestRootViaLibsu(root: RootEnvironmentState): {
+  isRoot: boolean;
+  statusMessageRu: string;
+  statusMessageEn: string;
+  diagnosticLog: string;
+} {
+  if (!root.suAvailable) {
+    return {
+      isRoot: false,
+      statusMessageRu: 'Shell.getShell: isRoot=false · su не найден. Установите Magisk / KernelSU / APatch.',
+      statusMessageEn: 'Shell.getShell: isRoot=false · su binary not found.',
+      diagnosticLog:
+        'libsu=Shell.Builder.create().setFlags(Shell.FLAG_MOUNT_MASTER)\nShell.getShell() -> isRoot=false (su binary not found)',
+    };
+  }
+  const managerName =
+    root.manager === 'MAGISK'
+      ? `Magisk ${root.managerVersion}`
+      : root.manager === 'KERNELSU'
+      ? `KernelSU ${root.managerVersion}`
+      : root.manager === 'APATCH'
+      ? `APatch ${root.managerVersion}`
+      : 'su';
+  return {
+    isRoot: true,
+    statusMessageRu: `Shell.getShell: isRoot=true · UID=0 (${managerName}, FLAG_MOUNT_MASTER)`,
+    statusMessageEn: `Shell.getShell: isRoot=true · UID=0 (${managerName}, FLAG_MOUNT_MASTER)`,
+    diagnosticLog: `libsu=com.github.topjohnwu.libsu:core:6.0.0\nShell.setDefaultBuilder(Shell.Builder.create().setFlags(Shell.FLAG_MOUNT_MASTER))\nShell.getShell() -> isRoot=true, uid=0, provider=${managerName}`,
   };
 }
 

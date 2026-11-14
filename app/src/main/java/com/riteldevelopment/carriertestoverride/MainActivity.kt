@@ -12,6 +12,7 @@ import androidx.activity.viewModels
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.riteldevelopment.carriertestoverride.data.RootController
 import com.riteldevelopment.carriertestoverride.ui.OverrideActions
 import com.riteldevelopment.carriertestoverride.ui.OverrideScreen
 import com.riteldevelopment.carriertestoverride.ui.OverrideViewModel
@@ -30,6 +31,8 @@ class MainActivity : ComponentActivity() {
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Initialize libsu Shell with FLAG_MOUNT_MASTER before any UI or ViewModel root calls.
+        RootController.ensureShellInitialized()
         // Called before super.onCreate so the decor is laid out edge to edge from the first frame.
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
@@ -82,6 +85,8 @@ class MainActivity : ComponentActivity() {
                         onBootRestoreDelayChange = viewModel::setBootRestoreDelaySeconds,
                         onAutoRestartIntervalChange = viewModel::setAutoRestartIntervalMinutes,
                         onOpenRootManager = viewModel::openRootManager,
+                        onRequestRootInteractive = viewModel::requestRootPermissionInteractive,
+                        onApplyBothSims = viewModel::requestApplyBothSims,
                         onSelectTab = viewModel::setActiveTab,
                         onPixelImsConfigChange = viewModel::setPixelImsConfig,
                         onApplyPixelIms = viewModel::applyPixelIms,

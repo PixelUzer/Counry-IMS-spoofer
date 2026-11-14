@@ -32,25 +32,27 @@ internal fun isLegacyUnboundState(
     (hasSnapshot || hasLiveOrPendingFlag)
 
 /**
- * Per-subscription record of what this tool changed, plus the few preferences that outlive a session.
+ * Per-subscription record of what this tool changed, plus all user preferences, Dual SIM profiles
+ * (SIM 1 + SIM 2), custom operator names, and Pixel IMS settings.
  *
- * Three kinds of entries are kept:
- *
- *  * **Snapshots** — the SIM's own MCC/MNC, operator name, country ISO and subscription display name
- *    as they looked *before* the first override. Restore writes these back, so they must only ever be
- *    captured from a SIM that has not been overridden yet.
- *  * **Layer flags** — whether this tool currently believes each layer is applied. They drive the
- *    default restore selection and the per-SIM badges in the UI.
- *  * **Choices** — the recently applied regions and the chosen target apps. Losing these costs the
- *    user a re-pick, never a wrong write, so they carry none of the care the snapshots do.
- *
- * Key names are unchanged from the 2.x Java implementation so an in-place upgrade keeps its snapshots,
- * including the legacy `overridden_` flag that predates the two-layer split.
+ * Uses [Context.createDeviceProtectedStorageContext] so that all settings are readable immediately
+ * during `LOCKED_BOOT_COMPLETED` (Direct Boot) before the user unlocks the screen.
  */
 class OverrideStore(context: Context) {
 
+    private val storageContext: Context = runCatching {
+        val appCtx = context.applicationContext ?: context
+        if (appCtx.isDeviceProtectedStorage) {
+            appCtx
+        } else {
+            appCtx.createDeviceProtectedStorageContext()?.also { dpCtx ->
+                runCatching { dpCtx.moveSharedPreferencesFrom(appCtx, PREFS) }
+            } ?: appCtx
+        }
+    }.getOrDefault(context)
+
     private val prefs: SharedPreferences =
-        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        storageContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     /** Snapshot of a subscription as it looked before this tool touched it. */
     data class Snapshot(
@@ -107,16 +109,6 @@ class OverrideStore(context: Context) {
             .commitOrThrow("country snapshot")
     }
 
-    /**
-     * Records the subscription's real display name and the source that set it.
-     *
-     * Write-once for the same reason as the identity snapshot: the app country layer's name override
-     * lands in the subscription database, so a capture taken after one has been applied would record
-     * the foreign operator as the original and make restore permanent instead of undoing it.
-     *
-     * A name with no usable source is stored anyway — [Snapshot.displayNameSource] carries the
-     * shortfall through to restore, which then declines to write rather than guessing a priority.
-     */
     fun captureDisplayNameSnapshot(subId: Int, displayName: String?, source: Int) {
         if (hasDisplayNameSnapshot(subId) || displayName.isNullOrBlank()) return
         prefs.edit()
@@ -129,9 +121,6 @@ class OverrideStore(context: Context) {
         val simPending = prefs.getBoolean(simPendingKey(subId), false)
         val countryPending = prefs.getBoolean(countryPendingKey(subId), false)
         return Flags(
-            // `overridden_` is the pre-2.0 single-layer flag. Treat it as the SIM identity layer.
-            // Pending is also treated as applied: if the process died after the framework write but
-            // before the Binder reply, Restore must err toward undoing a change rather than hiding it.
             simIdentity = prefs.getBoolean(simLayerKey(subId), false) ||
                 prefs.getBoolean(legacyOverriddenKey(subId), false) || simPending,
             appCountry = prefs.getBoolean(countryLayerKey(subId), false) || countryPending,
@@ -188,11 +177,6 @@ class OverrideStore(context: Context) {
         }.commitOrThrow("apply result")
     }
 
-    /**
-     * Updates layer flags after an operation. A `null` argument means "that layer was not part of this
-     * operation, leave its flag alone" — a partial failure must not clear a flag for a layer that is
-     * still applied.
-     */
     fun setFlags(subId: Int, simIdentity: Boolean? = null, appCountry: Boolean? = null) {
         val editor = prefs.edit()
         if (simIdentity != null) {
@@ -228,10 +212,6 @@ class OverrideStore(context: Context) {
             prefs.getBoolean(countryPendingKey(subId), false),
     )
 
-    /**
-     * Binds saved telephony state to a physical card. A changed fingerprint means Android reused a
-     * subId for another SIM, so every per-subscription snapshot and flag is discarded before apply.
-     */
     fun prepareForApply(subId: Int, fingerprint: String?): Boolean {
         check(!hasLegacyUnboundState(subId)) {
             "Legacy recovery state is not bound to a verified SIM"
@@ -255,7 +235,6 @@ class OverrideStore(context: Context) {
             .commitOrThrow("unavailable SIM fingerprint marker")
     }
 
-    /** Null is accepted only when this version recorded that card identity was unavailable. */
     fun fingerprintMatches(subId: Int, fingerprint: String?): Boolean {
         if (hasLegacyUnboundState(subId)) return false
         if (fingerprintWasUnavailable(subId)) return fingerprint.isNullOrBlank()
@@ -293,35 +272,19 @@ class OverrideStore(context: Context) {
         if (!commit()) throw IllegalStateException("Could not persist $label")
     }
 
-    // ---------------------------------------------------------------- choices
+    // ---------------------------------------------------------------- choices & active editor state
 
-    /**
-     * Regions applied before, newest first.
-     *
-     * Ordered, so a delimited string rather than a `StringSet`: the whole value of the list is that
-     * what you reached for last sits where your thumb already is.
-     */
     fun recentPresetIds(): List<String> = prefs.getString(RECENT_PRESETS, null)
         .orEmpty()
         .split(LIST_SEPARATOR)
         .filter { it.isNotBlank() }
 
-    /** Moves [id] to the front, deduplicating, and drops anything past [MAX_RECENT_PRESETS]. */
     fun rememberPreset(id: String) {
         if (id.isBlank()) return
         val updated = (listOf(id) + recentPresetIds().filter { it != id }).take(MAX_RECENT_PRESETS)
-        prefs.edit { putString(RECENT_PRESETS, updated.joinToString(LIST_SEPARATOR)) }
+        prefs.edit(commit = true) { putString(RECENT_PRESETS, updated.joinToString(LIST_SEPARATOR)) }
     }
 
-    /**
-     * The apps the user chose to refresh, or null when they have never chosen and the built-in
-     * defaults apply.
-     *
-     * Null and empty are genuinely different: a user who deselects every target is asking for nothing
-     * to be stopped, and answering that by silently stopping the defaults would be the tool ignoring
-     * them. Presence of the key is what separates the two, so an empty list is stored as an empty
-     * string rather than by removing the entry.
-     */
     fun targetPackages(): List<String>? {
         if (!prefs.contains(TARGET_PACKAGES)) return null
         return prefs.getString(TARGET_PACKAGES, "")
@@ -331,29 +294,60 @@ class OverrideStore(context: Context) {
     }
 
     fun setTargetPackages(packages: List<String>) {
-        prefs.edit {
+        prefs.edit(commit = true) {
             putString(TARGET_PACKAGES, packages.filter { it.isNotBlank() }.joinToString(LIST_SEPARATOR))
         }
     }
 
-    /** Forgets the user's choice so the built-in defaults apply again. */
     fun clearTargetPackages() {
-        prefs.edit { remove(TARGET_PACKAGES) }
+        prefs.edit(commit = true) { remove(TARGET_PACKAGES) }
     }
 
-    /**
-     * Whether the notification permission has ever been asked for.
-     *
-     * Persisted rather than kept in memory so a refusal survives the process. The ongoing notice is
-     * useful but optional, and re-asking on every cold start would be the app pestering the user for
-     * something it can do without — the system stops showing the dialog after two refusals in any case,
-     * so the extra prompts would achieve nothing but noise.
-     */
     fun notificationPromptShown(): Boolean = prefs.getBoolean(NOTIFICATION_PROMPT_SHOWN, false)
 
     fun markNotificationPromptShown() {
-        prefs.edit { putBoolean(NOTIFICATION_PROMPT_SHOWN, true) }
+        prefs.edit(commit = true) { putBoolean(NOTIFICATION_PROMPT_SHOWN, true) }
     }
+
+    /** Persists the current editor fields (including custom carrier name) immediately as the user edits. */
+    fun saveEditorState(
+        presetId: String?,
+        mccMnc: String,
+        countryIso: String,
+        carrierName: String,
+        layers: LayerSelection,
+    ) {
+        prefs.edit(commit = true) {
+            putBoolean(EDITOR_SAVED, true)
+            if (presetId == null) remove(EDITOR_PRESET_ID) else putString(EDITOR_PRESET_ID, presetId)
+            putString(EDITOR_MCC_MNC, mccMnc)
+            putString(EDITOR_COUNTRY_ISO, countryIso)
+            putString(EDITOR_CARRIER_NAME, carrierName)
+            putBoolean(EDITOR_SIM_LAYER, layers.simIdentity)
+            putBoolean(EDITOR_COUNTRY_LAYER, layers.appCountry)
+            putBoolean(EDITOR_RENAME_LAYER, layers.carrierNameOverride)
+        }
+    }
+
+    fun hasSavedEditorState(): Boolean = prefs.getBoolean(EDITOR_SAVED, false)
+
+    fun editorPresetId(defaultId: String?): String? =
+        if (!hasSavedEditorState()) defaultId else prefs.getString(EDITOR_PRESET_ID, null)
+
+    fun editorMccMnc(defaultMccMnc: String): String =
+        if (!hasSavedEditorState()) defaultMccMnc else prefs.getString(EDITOR_MCC_MNC, defaultMccMnc).orEmpty()
+
+    fun editorCountryIso(defaultIso: String): String =
+        if (!hasSavedEditorState()) defaultIso else prefs.getString(EDITOR_COUNTRY_ISO, defaultIso).orEmpty()
+
+    fun editorCarrierName(defaultCarrierName: String): String =
+        if (!hasSavedEditorState()) defaultCarrierName else prefs.getString(EDITOR_CARRIER_NAME, defaultCarrierName).orEmpty()
+
+    fun editorLayers(): LayerSelection = LayerSelection(
+        simIdentity = prefs.getBoolean(EDITOR_SIM_LAYER, true),
+        appCountry = prefs.getBoolean(EDITOR_COUNTRY_LAYER, true),
+        carrierNameOverride = prefs.getBoolean(EDITOR_RENAME_LAYER, true),
+    )
 
     // ---------------------------------------------------------------- root, boot radio hold & pixel ims
 
@@ -363,6 +357,7 @@ class OverrideStore(context: Context) {
         val mccMnc: String,
         val countryIso: String,
         val carrierName: String,
+        val presetId: String? = null,
         val simIdentity: Boolean,
         val appCountry: Boolean,
         val carrierNameOverride: Boolean,
@@ -389,24 +384,19 @@ class OverrideStore(context: Context) {
     }
 
     fun setPrivilegeMode(mode: PrivilegeMode) {
-        prefs.edit { putString(PRIVILEGE_MODE, mode.name) }
+        prefs.edit(commit = true) { putString(PRIVILEGE_MODE, mode.name) }
     }
 
     fun autoRestoreOnBoot(): Boolean = prefs.getBoolean(AUTO_RESTORE_ON_BOOT, true)
 
     fun setAutoRestoreOnBoot(enabled: Boolean) {
-        prefs.edit { putBoolean(AUTO_RESTORE_ON_BOOT, enabled) }
+        prefs.edit(commit = true) { putBoolean(AUTO_RESTORE_ON_BOOT, enabled) }
     }
 
-    /**
-     * When true and Root (`su`) is selected, `BootRestoreService` immediately disables cellular radio
-     * registration at boot (`cmd phone radio disable`), applies Region Override + Pixel IMS patches,
-     * waits [bootRestoreDelaySeconds], and only then enables radio registration.
-     */
     fun bootRadioHoldEnabled(): Boolean = prefs.getBoolean(BOOT_RADIO_HOLD_ENABLED, true)
 
     fun setBootRadioHoldEnabled(enabled: Boolean) {
-        prefs.edit { putBoolean(BOOT_RADIO_HOLD_ENABLED, enabled) }
+        prefs.edit(commit = true) { putBoolean(BOOT_RADIO_HOLD_ENABLED, enabled) }
     }
 
     /** Delay in seconds after boot before spoofing is automatically restored (default 15s). */
@@ -414,7 +404,7 @@ class OverrideStore(context: Context) {
         prefs.getInt(BOOT_RESTORE_DELAY_SECONDS, DEFAULT_BOOT_DELAY_SECONDS).coerceIn(0, 600)
 
     fun setBootRestoreDelaySeconds(seconds: Int) {
-        prefs.edit { putInt(BOOT_RESTORE_DELAY_SECONDS, seconds.coerceIn(0, 600)) }
+        prefs.edit(commit = true) { putInt(BOOT_RESTORE_DELAY_SECONDS, seconds.coerceIn(0, 600)) }
     }
 
     /** Time in minutes after which spoofing automatically restarts/re-applies (0 = off). */
@@ -422,36 +412,130 @@ class OverrideStore(context: Context) {
         prefs.getInt(AUTO_RESTART_INTERVAL_MINUTES, 0).coerceIn(0, 1440)
 
     fun setAutoRestartIntervalMinutes(minutes: Int) {
-        prefs.edit { putInt(AUTO_RESTART_INTERVAL_MINUTES, minutes.coerceIn(0, 1440)) }
+        prefs.edit(commit = true) { putInt(AUTO_RESTART_INTERVAL_MINUTES, minutes.coerceIn(0, 1440)) }
     }
 
+    /**
+     * Saves a disguise profile for one SIM slot (0 or 1) and also updates the primary saved keys.
+     * Preserves custom operatorName (`carrierName`), `mccMnc`, `countryIso`, `presetId`, and layer flags.
+     */
     fun saveDisguiseConfig(config: SavedDisguiseConfig) {
-        prefs.edit {
+        val slot = config.slotIndex.coerceIn(0, 1)
+        prefs.edit(commit = true) {
             putInt(SAVED_DISGUISE_SUB_ID, config.subId)
-            putInt(SAVED_DISGUISE_SLOT_INDEX, config.slotIndex)
+            putInt(SAVED_DISGUISE_SLOT_INDEX, slot)
             putString(SAVED_DISGUISE_MCC_MNC, config.mccMnc)
             putString(SAVED_DISGUISE_ISO, config.countryIso)
             putString(SAVED_DISGUISE_CARRIER, config.carrierName)
+            if (config.presetId == null) remove(SAVED_DISGUISE_PRESET_ID)
+            else putString(SAVED_DISGUISE_PRESET_ID, config.presetId)
             putBoolean(SAVED_DISGUISE_SIM_LAYER, config.simIdentity)
             putBoolean(SAVED_DISGUISE_COUNTRY_LAYER, config.appCountry)
             putBoolean(SAVED_DISGUISE_RENAME, config.carrierNameOverride)
+
+            // Also store per-slot so SIM 1 and SIM 2 profiles coexist without overwriting each other
+            putBoolean(slotActiveKey(slot), true)
+            putInt(slotSubIdKey(slot), config.subId)
+            putString(slotMccMncKey(slot), config.mccMnc)
+            putString(slotIsoKey(slot), config.countryIso)
+            putString(slotCarrierKey(slot), config.carrierName)
+            if (config.presetId == null) remove(slotPresetIdKey(slot))
+            else putString(slotPresetIdKey(slot), config.presetId)
+            putBoolean(slotSimLayerKey(slot), config.simIdentity)
+            putBoolean(slotCountryLayerKey(slot), config.appCountry)
+            putBoolean(slotRenameKey(slot), config.carrierNameOverride)
+        }
+    }
+
+    /**
+     * Atomically saves identical or per-SIM disguise configurations for both SIM 1 and SIM 2.
+     */
+    fun saveDisguiseConfigsForBothSims(configs: List<SavedDisguiseConfig>) {
+        configs.forEach { saveDisguiseConfig(it) }
+    }
+
+    fun clearSavedDisguiseForSubId(subId: Int) {
+        prefs.edit(commit = true) {
+            for (slot in 0..1) {
+                if (prefs.getInt(slotSubIdKey(slot), -1) == subId) {
+                    putBoolean(slotActiveKey(slot), false)
+                    remove(slotSubIdKey(slot))
+                }
+            }
+            if (prefs.getInt(SAVED_DISGUISE_SUB_ID, -1) == subId) {
+                remove(SAVED_DISGUISE_SUB_ID)
+                remove(SAVED_DISGUISE_SLOT_INDEX)
+                remove(SAVED_DISGUISE_MCC_MNC)
+                remove(SAVED_DISGUISE_ISO)
+                remove(SAVED_DISGUISE_CARRIER)
+                remove(SAVED_DISGUISE_PRESET_ID)
+                remove(SAVED_DISGUISE_SIM_LAYER)
+                remove(SAVED_DISGUISE_COUNTRY_LAYER)
+                remove(SAVED_DISGUISE_RENAME)
+            }
         }
     }
 
     fun clearSavedDisguiseConfig() {
-        prefs.edit {
+        prefs.edit(commit = true) {
+            for (slot in 0..1) {
+                putBoolean(slotActiveKey(slot), false)
+                remove(slotSubIdKey(slot))
+                remove(slotMccMncKey(slot))
+                remove(slotIsoKey(slot))
+                remove(slotCarrierKey(slot))
+                remove(slotPresetIdKey(slot))
+                remove(slotSimLayerKey(slot))
+                remove(slotCountryLayerKey(slot))
+                remove(slotRenameKey(slot))
+            }
             remove(SAVED_DISGUISE_SUB_ID)
             remove(SAVED_DISGUISE_SLOT_INDEX)
             remove(SAVED_DISGUISE_MCC_MNC)
             remove(SAVED_DISGUISE_ISO)
             remove(SAVED_DISGUISE_CARRIER)
+            remove(SAVED_DISGUISE_PRESET_ID)
             remove(SAVED_DISGUISE_SIM_LAYER)
             remove(SAVED_DISGUISE_COUNTRY_LAYER)
             remove(SAVED_DISGUISE_RENAME)
         }
     }
 
-    fun loadActiveDisguise(): SavedDisguiseConfig? = savedDisguiseConfig()
+    /**
+     * Loads all active saved SIM disguise profiles (both SIM 1 and SIM 2 when both are active).
+     */
+    fun loadAllActiveDisguises(): List<SavedDisguiseConfig> {
+        val list = mutableListOf<SavedDisguiseConfig>()
+        for (slot in 0..1) {
+            if (!prefs.getBoolean(slotActiveKey(slot), false)) continue
+            val subId = prefs.getInt(slotSubIdKey(slot), -1)
+            if (subId < 0) continue
+            val mccMnc = prefs.getString(slotMccMncKey(slot), "").orEmpty()
+            val countryIso = prefs.getString(slotIsoKey(slot), "").orEmpty()
+            val carrierName = prefs.getString(slotCarrierKey(slot), "").orEmpty()
+            if (mccMnc.isBlank() && countryIso.isBlank()) continue
+            list.add(
+                SavedDisguiseConfig(
+                    subId = subId,
+                    slotIndex = slot,
+                    mccMnc = mccMnc,
+                    countryIso = countryIso,
+                    carrierName = carrierName,
+                    presetId = prefs.getString(slotPresetIdKey(slot), null),
+                    simIdentity = prefs.getBoolean(slotSimLayerKey(slot), true),
+                    appCountry = prefs.getBoolean(slotCountryLayerKey(slot), true),
+                    carrierNameOverride = prefs.getBoolean(slotRenameKey(slot), true),
+                )
+            )
+        }
+        if (list.isEmpty()) {
+            savedDisguiseConfig()?.let { list.add(it) }
+        }
+        return list.distinctBy { it.subId }
+    }
+
+    fun loadActiveDisguise(): SavedDisguiseConfig? =
+        loadAllActiveDisguises().firstOrNull() ?: savedDisguiseConfig()
 
     fun savedDisguiseConfig(): SavedDisguiseConfig? {
         if (!prefs.contains(SAVED_DISGUISE_SUB_ID)) return null
@@ -463,6 +547,7 @@ class OverrideStore(context: Context) {
             mccMnc = prefs.getString(SAVED_DISGUISE_MCC_MNC, "").orEmpty(),
             countryIso = prefs.getString(SAVED_DISGUISE_ISO, "").orEmpty(),
             carrierName = prefs.getString(SAVED_DISGUISE_CARRIER, "").orEmpty(),
+            presetId = prefs.getString(SAVED_DISGUISE_PRESET_ID, null),
             simIdentity = prefs.getBoolean(SAVED_DISGUISE_SIM_LAYER, true),
             appCountry = prefs.getBoolean(SAVED_DISGUISE_COUNTRY_LAYER, true),
             carrierNameOverride = prefs.getBoolean(SAVED_DISGUISE_RENAME, true),
@@ -470,7 +555,7 @@ class OverrideStore(context: Context) {
     }
 
     fun savePixelImsConfig(config: PixelImsConfig) {
-        prefs.edit {
+        prefs.edit(commit = true) {
             putBoolean(IMS_CONFIG_SAVED, true)
             putBoolean(IMS_SYNC_BOTH_SIMS, config.syncBothSims)
             putBoolean(IMS_VOLTE, config.enableVoLTE)
@@ -486,6 +571,7 @@ class OverrideStore(context: Context) {
             putBoolean(IMS_TIKTOK_FIX, config.enableTikTokNetworkFix)
             putString(IMS_CUSTOM_CARRIER, config.customCarrierName)
             putString(IMS_CUSTOM_ISO, config.customCountryIso)
+            putBoolean(IMS_PERSISTENT, config.preferPersistent)
         }
     }
 
@@ -506,6 +592,7 @@ class OverrideStore(context: Context) {
             enableTikTokNetworkFix = prefs.getBoolean(IMS_TIKTOK_FIX, false),
             customCarrierName = prefs.getString(IMS_CUSTOM_CARRIER, "").orEmpty(),
             customCountryIso = prefs.getString(IMS_CUSTOM_ISO, "").orEmpty(),
+            preferPersistent = prefs.getBoolean(IMS_PERSISTENT, true),
         )
     }
 
@@ -525,11 +612,22 @@ class OverrideStore(context: Context) {
         private const val BOOT_RADIO_HOLD_ENABLED = "boot_radio_hold_enabled"
         private const val BOOT_RESTORE_DELAY_SECONDS = "boot_restore_delay_seconds"
         private const val AUTO_RESTART_INTERVAL_MINUTES = "auto_restart_interval_minutes"
+
+        private const val EDITOR_SAVED = "editor_saved"
+        private const val EDITOR_PRESET_ID = "editor_preset_id"
+        private const val EDITOR_MCC_MNC = "editor_mcc_mnc"
+        private const val EDITOR_COUNTRY_ISO = "editor_country_iso"
+        private const val EDITOR_CARRIER_NAME = "editor_carrier_name"
+        private const val EDITOR_SIM_LAYER = "editor_sim_layer"
+        private const val EDITOR_COUNTRY_LAYER = "editor_country_layer"
+        private const val EDITOR_RENAME_LAYER = "editor_rename_layer"
+
         private const val SAVED_DISGUISE_SUB_ID = "saved_disguise_sub_id"
         private const val SAVED_DISGUISE_SLOT_INDEX = "saved_disguise_slot_index"
         private const val SAVED_DISGUISE_MCC_MNC = "saved_disguise_mcc_mnc"
         private const val SAVED_DISGUISE_ISO = "saved_disguise_iso"
         private const val SAVED_DISGUISE_CARRIER = "saved_disguise_carrier"
+        private const val SAVED_DISGUISE_PRESET_ID = "saved_disguise_preset_id"
         private const val SAVED_DISGUISE_SIM_LAYER = "saved_disguise_sim_layer"
         private const val SAVED_DISGUISE_COUNTRY_LAYER = "saved_disguise_country_layer"
         private const val SAVED_DISGUISE_RENAME = "saved_disguise_rename"
@@ -549,10 +647,21 @@ class OverrideStore(context: Context) {
         private const val IMS_TIKTOK_FIX = "ims_tiktok_fix"
         private const val IMS_CUSTOM_CARRIER = "ims_custom_carrier"
         private const val IMS_CUSTOM_ISO = "ims_custom_iso"
+        private const val IMS_PERSISTENT = "ims_persistent"
         private const val MAX_RECENT_PRESETS = 6
 
         private val MCC_MNC = Regex("[0-9]{5,6}")
         private val ISO = Regex("[A-Za-z]{2}")
+
+        private fun slotActiveKey(slot: Int) = "saved_disguise_slot_${slot}_active"
+        private fun slotSubIdKey(slot: Int) = "saved_disguise_slot_${slot}_sub_id"
+        private fun slotMccMncKey(slot: Int) = "saved_disguise_slot_${slot}_mcc_mnc"
+        private fun slotIsoKey(slot: Int) = "saved_disguise_slot_${slot}_iso"
+        private fun slotCarrierKey(slot: Int) = "saved_disguise_slot_${slot}_carrier"
+        private fun slotPresetIdKey(slot: Int) = "saved_disguise_slot_${slot}_preset_id"
+        private fun slotSimLayerKey(slot: Int) = "saved_disguise_slot_${slot}_sim_layer"
+        private fun slotCountryLayerKey(slot: Int) = "saved_disguise_slot_${slot}_country_layer"
+        private fun slotRenameKey(slot: Int) = "saved_disguise_slot_${slot}_rename"
 
         private fun originalNumericKey(subId: Int) = "original_numeric_$subId"
         private fun originalNameKey(subId: Int) = "original_name_$subId"

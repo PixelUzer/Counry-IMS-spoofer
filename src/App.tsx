@@ -37,6 +37,8 @@ import {
   clampAutoRestartMinutes,
   formatCountdownTimer,
   applyDisguiseToSim,
+  applyDisguiseToBothSims,
+  requestRootViaLibsu,
   restoreSimOriginal,
   applyPixelImsToSims,
   resetPixelImsOnSims,
@@ -229,6 +231,9 @@ export default function App() {
     },
     savedAtIso: new Date().toISOString(),
   });
+  const [savedBothSimsBootConfigs, setSavedBothSimsBootConfigs] = useState<
+    SavedBootDisguiseConfig[]
+  >([]);
 
   // Live Boot Auto-Restore Simulation Countdown & Periodic Auto-Restart Countdown
   const [bootCountdownRemaining, setBootCountdownRemaining] = useState<number | null>(null);
@@ -441,6 +446,99 @@ export default function App() {
     }, 340);
   };
 
+  const executeApplyBothSims = (
+    triggerSource: 'MANUAL_BOTH_SIMS' | 'BOOT_AUTO_RESTORE' = 'MANUAL_BOTH_SIMS'
+  ) => {
+    const targetLayers = {
+      appCountry: appCountryLayer,
+      renameSimCard,
+      simOperator: simOperatorLayer,
+    };
+
+    const validation = validateDisguiseInputs(mccMnc, countryIso, targetLayers);
+    if (!validation.valid) {
+      setLastResult({
+        status: 'error',
+        headlineRu: validation.reasonRu || 'Ошибка параметров',
+        headlineEn: validation.reasonEn || 'Invalid parameters',
+        sublineRu: 'Проверьте настройки MCC/MNC и ISO',
+        sublineEn: 'Check MCC/MNC and ISO settings',
+        diagnosticLog: '',
+      });
+      return;
+    }
+
+    if (!resolvedPrivilege.canProceed) {
+      setPrivilegeDialogOpen(true);
+      return;
+    }
+
+    setBusyStage({
+      step: 1,
+      total: 2,
+      label:
+        lang === 'ru'
+          ? `Применение настроек на обе SIM (SIM 1 + SIM 2) через ${resolvedPrivilege.executorInterfaceName}...`
+          : `Applying parameters to both SIMs (SIM 1 + SIM 2) via ${resolvedPrivilege.executorInterfaceName}...`,
+    });
+
+    setTimeout(() => {
+      const outcome = applyDisguiseToBothSims({
+        sims,
+        mccMnc,
+        countryIso,
+        carrierName,
+        layers: targetLayers,
+        device: currentDevice,
+        firmware,
+        privilege: resolvedPrivilege,
+        bootSettings: {
+          autoRestoreOnBoot,
+          bootRadioHoldEnabled,
+          bootRestoreDelaySeconds,
+          autoRestartIntervalMinutes,
+        },
+        triggerSource,
+      });
+
+      setSims(outcome.updatedSims);
+      setSavedBootConfig(outcome.savedBootConfigs[0] || null);
+      setSavedBothSimsBootConfigs(outcome.savedBootConfigs);
+      setBusyStage(null);
+
+      setLastResult({
+        status: 'success',
+        headlineRu: `Применено на обе SIM (SIM 1 + SIM 2): ${countryIso.toUpperCase()} · ${mccMnc} · ${carrierName || mccMnc}`,
+        headlineEn: `Applied to both SIMs (SIM 1 + SIM 2): ${countryIso.toUpperCase()} · ${mccMnc} · ${carrierName || mccMnc}`,
+        sublineRu: `Оба профиля сохранены в DeviceProtectedStorage (directBootAware) · Исполнитель: ${resolvedPrivilege.executorInterfaceName}`,
+        sublineEn: `Both profiles saved in DeviceProtectedStorage (directBootAware) · Executor: ${resolvedPrivilege.executorInterfaceName}`,
+        diagnosticLog: outcome.diagnosticLog,
+      });
+    }, 280);
+  };
+
+  const handleRequestRootInteractive = () => {
+    setPrivilegeMode('ROOT');
+    if (rootManager === 'NONE') {
+      setRootManager('MAGISK');
+    }
+    setRootGranted(true);
+    const probe = requestRootViaLibsu({
+      ...rootEnv,
+      manager: rootManager === 'NONE' ? 'MAGISK' : rootManager,
+      suAvailable: true,
+      rootGranted: true,
+    });
+    setLastResult({
+      status: probe.isRoot ? 'success' : 'error',
+      headlineRu: probe.statusMessageRu,
+      headlineEn: probe.statusMessageEn,
+      sublineRu: 'libsu 6.0.0 · Shell.getShell { shell -> ... } (FLAG_MOUNT_MASTER)',
+      sublineEn: 'libsu 6.0.0 · Shell.getShell { shell -> ... } (FLAG_MOUNT_MASTER)',
+      diagnosticLog: probe.diagnosticLog,
+    });
+  };
+
   const executeRestoreOriginal = () => {
     if (!resolvedPrivilege.canProceed) {
       setPrivilegeDialogOpen(true);
@@ -622,12 +720,16 @@ export default function App() {
   // Boot countdown effect
   const savedConfigRef = useRef(savedBootConfig);
   savedConfigRef.current = savedBootConfig;
+  const savedBothConfigsRef = useRef(savedBothSimsBootConfigs);
+  savedBothConfigsRef.current = savedBothSimsBootConfigs;
 
   useEffect(() => {
     if (bootCountdownRemaining === null) return;
     if (bootCountdownRemaining <= 0) {
       setBootCountdownRemaining(null);
-      if (savedConfigRef.current) {
+      if (savedBothConfigsRef.current.length >= 2) {
+        executeApplyBothSims('BOOT_AUTO_RESTORE');
+      } else if (savedConfigRef.current) {
         executeApplyDisguise('BOOT_AUTO_RESTORE', savedConfigRef.current);
       } else {
         executeApplyDisguise('BOOT_AUTO_RESTORE');
@@ -1117,6 +1219,22 @@ export default function App() {
                 })}
               </div>
 
+              {/* Prominent Single Button to Apply Identical Parameters to Both SIMs (SIM 1 + SIM 2) */}
+              {sims.length >= 2 && (
+                <button
+                  type="button"
+                  onClick={() => executeApplyBothSims('MANUAL_BOTH_SIMS')}
+                  className="flex w-full items-center justify-center gap-2 rounded-[20px] bg-[#7FD1DE] px-4 py-3 text-xs sm:text-sm font-bold text-[#00363D] shadow-md transition hover:bg-[#9BE0EC]"
+                >
+                  <Zap className="h-4 w-4 fill-current" />
+                  <span>
+                    {lang === 'ru'
+                      ? 'Применить на обе SIM (SIM 1 + SIM 2)'
+                      : 'Apply to both SIMs (SIM 1 + SIM 2)'}
+                  </span>
+                </button>
+              )}
+
               {/* 2. REAL vs DISGUISE Comparison Card */}
               <div className="rounded-[24px] bg-[#171D1E] p-1.5">
                 <div className="grid grid-cols-[1fr_auto_1fr] items-stretch gap-1">
@@ -1576,6 +1694,30 @@ export default function App() {
                       >
                         <Shield className="h-4 w-4" />
                         <span>Shizuku (Binder UID 2000)</span>
+                      </button>
+                    </div>
+
+                    {/* Interactive libsu Shell.getShell() Root Request Row */}
+                    <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#2F3738] bg-[#1B2122] p-2.5">
+                      <div className="text-xs">
+                        <div className="font-mono font-semibold text-[#7BD69B]">
+                          {rootEnv.suAvailable && rootEnv.rootGranted
+                            ? `Shell.getShell(): isRoot=true · UID=0 (${rootManager})`
+                            : 'Shell.getShell(): isRoot=false · нажмите для запроса Magisk'}
+                        </div>
+                        <div className="text-[11px] text-[#899295]">
+                          com.github.topjohnwu.libsu:core:6.0.0 · FLAG_MOUNT_MASTER
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleRequestRootInteractive}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-[#7FD1DE] px-3 py-2 text-xs font-bold text-[#00363D] transition hover:bg-[#9BE0EC]"
+                      >
+                        <ShieldCheck className="h-3.5 w-3.5" />
+                        <span>
+                          {lang === 'ru' ? 'Запросить Root (su)' : 'Request Root (su)'}
+                        </span>
                       </button>
                     </div>
                   </div>

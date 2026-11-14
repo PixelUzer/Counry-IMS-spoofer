@@ -1,19 +1,19 @@
 package com.riteldevelopment.carriertestoverride.data
 
 import android.content.Context
+import com.riteldevelopment.carriertestoverride.BuildConfig
 import com.riteldevelopment.carriertestoverride.ICarrierOverrideService
 import com.riteldevelopment.carriertestoverride.R
 import com.riteldevelopment.carriertestoverride.RuntimeProbe
+import com.topjohnwu.superuser.Shell
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import java.io.File
-import java.util.concurrent.TimeUnit
 
 /**
  * Manual execution mode selected by the user via the SegmentedButton in the UI.
- * Both Root (`su`) and `Shizuku` remain first-class citizens implementing [CommandExecutor].
+ * Both Root (`su` via `libsu`) and `Shizuku` remain first-class citizens implementing [CommandExecutor].
  */
 enum class ExecutionMode {
     ROOT_SU,
@@ -48,7 +48,7 @@ data class PixelImsConfig(
  * and Carrier IMS (`carrier-ims-for-pixel`).
  *
  * Implementations:
- * - [RootSuCommandExecutor]: Executes directly via `su` (Magisk, KernelSU, APatch) without Shizuku.
+ * - [RootSuCommandExecutor]: Executes all commands directly via `libsu` `Shell.cmd(...).exec()` (Magisk, KernelSU, APatch).
  * - [ShizukuCommandExecutor]: Executes via Shizuku UserService & Instrumentation delegation.
  */
 interface CommandExecutor {
@@ -58,6 +58,12 @@ interface CommandExecutor {
     suspend fun applyAospPixelSystemProps(
         subId: Int,
         slotIndex: Int,
+        mccMnc: String,
+        countryIso: String,
+        carrierName: String,
+    ): Boolean
+
+    suspend fun applyAospPixelSystemPropsDualSim(
         mccMnc: String,
         countryIso: String,
         carrierName: String,
@@ -89,8 +95,10 @@ interface CommandExecutor {
 }
 
 /**
- * Root (`su`) implementation compatible with Magisk, KernelSU, and APatch.
- * Uses `su -c` to run `RuntimeProbe`, `resetprop`, `settings put global`, and `cmd phone`.
+ * Root (`su`) implementation powered by `com.github.topjohnwu.libsu:core:6.0.0`
+ * (Magisk, KernelSU, APatch).
+ * Executes all commands (`am instrument`, `app_process`, `resetprop`, `cmd phone`, `service call`,
+ * airplane mode / radio hold, and IMS patches) directly via `Shell.cmd(...).exec()`.
  */
 class RootSuCommandExecutor(
     private val context: Context,
@@ -100,11 +108,19 @@ class RootSuCommandExecutor(
 
     override val mode: ExecutionMode = ExecutionMode.ROOT_SU
 
-    override suspend fun isReady(): Boolean {
-        rootController.refreshStatus()
-        val current = rootController.status.value
-        return (current is RootStatus.Available && current.granted) ||
+    init {
+        RootController.ensureShellInitialized()
+    }
+
+    override suspend fun isReady(): Boolean = withContext(ioDispatcher) {
+        RootController.ensureShellInitialized()
+        val shell = runCatching { Shell.getShell() }.getOrNull()
+        if (shell != null && shell.isRoot) {
+            rootController.refreshStatus()
+            true
+        } else {
             rootController.requestRootAccess()
+        }
     }
 
     override suspend fun connectService(): ICarrierOverrideService {
@@ -131,16 +147,50 @@ class RootSuCommandExecutor(
             append("resetprop gsm.sim.operator.alpha ").append(shellEscape(cleanCarrier)).append("; ")
             append("resetprop gsm.operator.numeric ").append(shellEscape(cleanMccMnc)).append("; ")
             append("resetprop gsm.operator.iso-country ").append(shellEscape(cleanIso)).append("; ")
+            append("resetprop gsm.operator.alpha ").append(shellEscape(cleanCarrier)).append("; ")
             append("}) || { ")
             append("setprop gsm.sim.operator.numeric ").append(shellEscape(cleanMccMnc)).append("; ")
             append("setprop gsm.sim.operator.iso-country ").append(shellEscape(cleanIso)).append("; ")
             append("setprop gsm.sim.operator.alpha ").append(shellEscape(cleanCarrier)).append("; ")
+            append("setprop gsm.operator.numeric ").append(shellEscape(cleanMccMnc)).append("; ")
+            append("setprop gsm.operator.iso-country ").append(shellEscape(cleanIso)).append("; ")
+            append("setprop gsm.operator.alpha ").append(shellEscape(cleanCarrier)).append("; ")
             append("}; ")
             append("settings put global sim_country_iso_override ").append(shellEscape(cleanIso)).append("; ")
             append("echo PROP_OK")
         }
         val out = execSuCommand(script)
         out.contains("PROP_OK")
+    }
+
+    override suspend fun applyAospPixelSystemPropsDualSim(
+        mccMnc: String,
+        countryIso: String,
+        carrierName: String,
+    ): Boolean = withContext(ioDispatcher) {
+        val cleanIso = countryIso.trim().lowercase()
+        val cleanMccMnc = mccMnc.trim()
+        val cleanCarrier = carrierName.trim().ifEmpty { cleanMccMnc }
+        val dualNumeric = "$cleanMccMnc,$cleanMccMnc"
+        val dualIso = "$cleanIso,$cleanIso"
+        val dualCarrier = "$cleanCarrier,$cleanCarrier"
+        val script = buildString {
+            append("(command -v resetprop >/dev/null 2>&1 && { ")
+            append("resetprop gsm.sim.operator.numeric ").append(shellEscape(dualNumeric)).append("; ")
+            append("resetprop gsm.sim.operator.iso-country ").append(shellEscape(dualIso)).append("; ")
+            append("resetprop gsm.sim.operator.alpha ").append(shellEscape(dualCarrier)).append("; ")
+            append("resetprop gsm.operator.numeric ").append(shellEscape(dualNumeric)).append("; ")
+            append("resetprop gsm.operator.iso-country ").append(shellEscape(dualIso)).append("; ")
+            append("resetprop gsm.operator.alpha ").append(shellEscape(dualCarrier)).append("; ")
+            append("}) || { ")
+            append("setprop gsm.sim.operator.numeric ").append(shellEscape(dualNumeric)).append("; ")
+            append("setprop gsm.sim.operator.iso-country ").append(shellEscape(dualIso)).append("; ")
+            append("setprop gsm.sim.operator.alpha ").append(shellEscape(dualCarrier)).append("; ")
+            append("}; ")
+            append("settings put global sim_country_iso_override ").append(shellEscape(cleanIso)).append("; ")
+            append("echo DUAL_PROP_OK")
+        }
+        execSuCommand(script).contains("DUAL_PROP_OK")
     }
 
     override suspend fun clearAospPixelSystemProps(
@@ -163,32 +213,35 @@ class RootSuCommandExecutor(
     }
 
     /**
-     * Critical Boot Radio Hold:
-     * When running with Root (`su`) at device boot, immediately disables cellular radio registration
-     * (`cmd phone radio disable` + airplane radio guard) so the modem cannot register with the real
-     * MCC/MNC tower before spoofing and IMS patches are applied.
+     * Critical Boot Radio Hold via `libsu` `Shell.cmd(...).exec()`:
+     * Immediately disables cellular radio registration / enables airplane radio hold so the modem
+     * cannot attach to the real tower before spoofing (custom operator name, MCC/MNC, ISO) and
+     * Pixel IMS patches are applied.
      */
     override suspend fun holdRadioDuringBootAndApply(
         holdSeconds: Int,
         onApplyWhileRadioHeld: suspend () -> Unit,
     ): Boolean = withContext(ioDispatcher) {
-        val clampedSeconds = holdSeconds.coerceIn(2, 120)
-        // 1. Hold cellular radio offline immediately before network attach
+        val clampedSeconds = holdSeconds.coerceIn(2, 600)
+        // 1. Hold cellular radio offline immediately before network attach via Shell.cmd(...)
         execSuCommand(
-            "cmd phone radio disable >/dev/null 2>&1 || service call phone 147 i32 0 >/dev/null 2>&1; " +
+            "settings put global airplane_mode_on 1 >/dev/null 2>&1; " +
+                "cmd connectivity airplane-mode enable >/dev/null 2>&1; " +
+                "cmd phone radio disable >/dev/null 2>&1 || service call phone 147 i32 0 >/dev/null 2>&1; " +
                 "settings put global cell_on 0 >/dev/null 2>&1; echo RADIO_HELD"
         )
         try {
-            // 2. Apply Region Override + Pixel IMS patches while the radio is held offline
-            onApplyWhileRadioHeld()
-            // 3. Wait the remaining hold window so CarrierConfig and RIL state settle
+            // 2. Wait the configured hold window and apply Region Override + custom operator name + Pixel IMS
             delay(clampedSeconds * 1000L)
+            onApplyWhileRadioHeld()
         } finally {
-            // 4. Release the radio hold so the modem registers for the first time with spoofed region & IMS
+            // 3. Release the radio hold so the modem registers with the spoofed region, custom carrier name, and IMS
             execSuCommand(
                 "settings put global cell_on 1 >/dev/null 2>&1; " +
+                    "settings put global airplane_mode_on 0 >/dev/null 2>&1; " +
+                    "cmd connectivity airplane-mode disable >/dev/null 2>&1; " +
                     "cmd phone radio enable >/dev/null 2>&1 || service call phone 147 i32 1 >/dev/null 2>&1; " +
-                    "cmd connectivity airplane-mode disable >/dev/null 2>&1; echo RADIO_RELEASED"
+                    "echo RADIO_RELEASED"
             )
         }
         true
@@ -227,7 +280,11 @@ class RootSuCommandExecutor(
     }
 
     override suspend fun restartImsRegistration(subIds: IntArray): String = withContext(ioDispatcher) {
-        invokeRuntimeProbe("ims-restart", subIds.joinToString(","))
+        val logs = mutableListOf<String>()
+        subIds.forEachIndexed { idx, _ ->
+            logs.add(invokeRuntimeProbe("ims-restart", idx.toString()))
+        }
+        logs.joinToString(" | ")
     }
 
     override suspend fun queryImsRegistration(subId: Int): Boolean = withContext(ioDispatcher) {
@@ -260,7 +317,7 @@ class RootSuCommandExecutor(
         val escapedArgs = args.joinToString(" ") { shellEscape(it) }
         val cmd = buildString {
             append("CLASSPATH=").append(shellEscape(apkPath))
-            append(" app_process /system/bin ")
+            append(" /system/bin/app_process /system/bin ")
             append(RuntimeProbe::class.java.name)
             if (escapedArgs.isNotEmpty()) {
                 append(' ').append(escapedArgs)
@@ -270,15 +327,15 @@ class RootSuCommandExecutor(
     }
 
     private fun execSuCommand(command: String): String {
-        val suBin = listOf("/system/bin/su", "/system/xbin/su", "/sbin/su", "su")
-            .firstOrNull { it == "su" || File(it).exists() } ?: "su"
+        RootController.ensureShellInitialized()
         return try {
-            val process = ProcessBuilder(suBin, "-c", command)
-                .redirectErrorStream(true)
-                .start()
-            val output = process.inputStream.bufferedReader().use { it.readText() }
-            process.waitFor(20, TimeUnit.SECONDS)
-            output.trim()
+            val result = Shell.cmd(command).exec()
+            val combined = (result.out + result.err).joinToString("\n").trim()
+            if (!result.isSuccess && combined.isEmpty()) {
+                "ERROR: Shell.cmd exited with code ${result.code}"
+            } else {
+                combined
+            }
         } catch (t: Throwable) {
             "ERROR: ${t.message ?: t.javaClass.simpleName}"
         }
@@ -322,7 +379,14 @@ class ShizukuCommandExecutor(
         countryIso: String,
         carrierName: String,
     ): Boolean = withContext(ioDispatcher) {
-        // Under Shizuku (UID 2000), CarrierConfig + ITelephony.setCarrierTestOverride are used
+        true
+    }
+
+    override suspend fun applyAospPixelSystemPropsDualSim(
+        mccMnc: String,
+        countryIso: String,
+        carrierName: String,
+    ): Boolean = withContext(ioDispatcher) {
         true
     }
 
@@ -340,7 +404,7 @@ class ShizukuCommandExecutor(
         holdSeconds: Int,
         onApplyWhileRadioHeld: suspend () -> Unit,
     ): Boolean = withContext(ioDispatcher) {
-        delay(holdSeconds.coerceIn(2, 120) * 1000L)
+        delay(holdSeconds.coerceIn(2, 600) * 1000L)
         onApplyWhileRadioHeld()
         true
     }

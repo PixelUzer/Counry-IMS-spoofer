@@ -105,11 +105,56 @@ class OverrideRepository(
         target: RegionTarget,
         layers: LayerSelection,
         onStage: (Stage) -> Unit,
+        presetId: String? = null,
     ): OperationOutcome {
         if (store.hasLegacyUnboundState(sim.subId)) {
             throw OverrideException(R.string.error_sim_identity_unbound)
         }
         val service = connect(onStage)
+        return applyWithService(service, sim, target, layers, presetId, onStage)
+    }
+
+    suspend fun applyBothSims(
+        sims: List<SimInfo>,
+        target: RegionTarget,
+        layers: LayerSelection,
+        presetId: String?,
+        onStage: (Stage) -> Unit,
+    ): OperationOutcome {
+        for (sim in sims) {
+            if (store.hasLegacyUnboundState(sim.subId)) {
+                throw OverrideException(R.string.error_sim_identity_unbound)
+            }
+        }
+        val service = connect(onStage)
+        val outcomes = mutableListOf<OperationOutcome>()
+        for (sim in sims) {
+            outcomes += applyWithService(service, sim, target, layers, presetId, onStage)
+        }
+        val combinedMessage = outcomes.mapIndexed { idx, out ->
+            "=== SIM ${idx + 1} (subId=${out.subId}) ===\n${out.message}"
+        }.joinToString("\n\n")
+        return OperationOutcome(
+            kind = OperationKind.APPLY,
+            subId = sims.firstOrNull()?.subId ?: -1,
+            message = combinedMessage,
+            probe = outcomes.firstOrNull()?.probe,
+            isError = outcomes.any { it.isError },
+            simLayerFailed = outcomes.any { it.simLayerFailed },
+            countryLayerFailed = outcomes.any { it.countryLayerFailed },
+            imsUnregistered = outcomes.any { it.imsUnregistered },
+            imsRecoveryUnconfirmed = outcomes.any { it.imsRecoveryUnconfirmed },
+        )
+    }
+
+    private suspend fun applyWithService(
+        service: ICarrierOverrideService,
+        sim: SimInfo,
+        target: RegionTarget,
+        layers: LayerSelection,
+        presetId: String?,
+        onStage: (Stage) -> Unit,
+    ): OperationOutcome {
         val fingerprint = withContext(io) {
             runCatching { service.readSimFingerprint(sim.subId) }.getOrNull()
         }
@@ -155,9 +200,11 @@ class OverrideRepository(
                         store.saveDisguiseConfig(
                             OverrideStore.SavedDisguiseConfig(
                                 subId = sim.subId,
+                                slotIndex = sim.slotIndex,
                                 mccMnc = target.mccMnc,
                                 countryIso = target.countryIso,
                                 carrierName = target.carrierName,
+                                presetId = presetId,
                                 simIdentity = layers.simIdentity,
                                 appCountry = layers.appCountry,
                                 carrierNameOverride = layers.carrierNameOverride,
@@ -217,7 +264,7 @@ class OverrideRepository(
                         appCountry = if (clearAppCountry && !outcome.countryLayerFailed) false else null,
                     )
                     if (!store.flags(sim.subId).any) {
-                        store.clearSavedDisguiseConfig()
+                        store.clearSavedDisguiseForSubId(sim.subId)
                     }
                 }
             },

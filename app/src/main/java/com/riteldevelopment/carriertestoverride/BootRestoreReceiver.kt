@@ -9,12 +9,15 @@ import android.os.Build
 import android.os.SystemClock
 import android.util.Log
 import com.riteldevelopment.carriertestoverride.data.OverrideStore
+import com.riteldevelopment.carriertestoverride.data.RootController
 
 /**
- * Listens for device startup (`LOCKED_BOOT_COMPLETED`, `BOOT_COMPLETED`, `QUICKBOOT_POWERON`)
- * and periodic auto-restart alarms (`ACTION_AUTO_RESTART_SPOOF`), launching [BootRestoreService]
- * (Foreground Service compatible with Android 14/15 background start restrictions) to hold the
- * radio, apply Region Override + Pixel IMS patches, and release cellular network registration.
+ * Direct-Boot-aware BroadcastReceiver (`android:directBootAware="true"`) listening for
+ * `LOCKED_BOOT_COMPLETED`, `BOOT_COMPLETED`, `QUICKBOOT_POWERON`, and periodic auto-restart
+ * alarms (`ACTION_AUTO_RESTART_SPOOF`).
+ *
+ * Reads [OverrideStore] from [Context.createDeviceProtectedStorageContext] and launches
+ * [BootRestoreService] as an Android 14/15/16 `specialUse` Foreground Service.
  */
 class BootRestoreReceiver : BroadcastReceiver() {
 
@@ -28,14 +31,20 @@ class BootRestoreReceiver : BroadcastReceiver() {
 
         if (!isBootEvent && !isPeriodicRestart) return
 
-        val store = OverrideStore(context)
+        RootController.ensureShellInitialized()
+        val dpContext = runCatching {
+            if (context.isDeviceProtectedStorage) context
+            else context.createDeviceProtectedStorageContext() ?: context
+        }.getOrDefault(context)
+
+        val store = OverrideStore(dpContext)
         if (isBootEvent && !store.autoRestoreOnBoot) {
             Log.i(TAG, "Auto-restore on boot is disabled; skipping $action")
             return
         }
 
-        Log.i(TAG, "Received $action -> starting BootRestoreService")
-        BootRestoreService.start(context, action)
+        Log.i(TAG, "Received $action -> starting BootRestoreService (DirectBoot safe)")
+        BootRestoreService.start(dpContext, action)
     }
 
     companion object {

@@ -99,6 +99,7 @@ dependencies {
     implementation "androidx.lifecycle:lifecycle-viewmodel-compose:2.11.0"
     implementation "androidx.lifecycle:lifecycle-runtime-compose:2.11.0"
     implementation "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0"
+    implementation "com.github.topjohnwu.libsu:core:6.0.0"
     // Declared directly because the manifest intentionally moves InitializationProvider to :ui.
     // Declaring it here makes the class visible to source-manifest lint, rather than relying on an
     // incidental Lifecycle/Emoji edge to keep a component named in AndroidManifest.xml available.
