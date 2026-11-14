@@ -1,73 +1,31 @@
-name: Build Merged Android APK (Region Override + Pixel IMS)
+name: Build Android APK
 
 on:
   push:
     branches: [ "**" ]
-    tags: [ "v*" ]
-  pull_request:
   workflow_dispatch:
 
-permissions:
-  contents: write
-
 jobs:
-  build-apk:
-    name: Compile Signed Debug & Release APK
+  build:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout repository
+      - name: Checkout code
         uses: actions/checkout@v4
 
       - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
-          distribution: 'temurin'
           java-version: '21'
+          distribution: 'temurin'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
 
-      - name: Accept Android SDK Licenses & Install API 37 Platform
-        run: |
-          yes | sdkmanager --licenses || true
-          sdkmanager "platform-tools" "build-tools;35.0.0" || true
+      - name: Build Debug APK
+        run: ./gradlew assembleDebug
 
-      - name: Setup Gradle Cache
-        uses: gradle/actions/setup-gradle@v4
-
-      - name: Generate Ephemeral Release Keystore (if not provided via Secrets)
-        run: |
-          keytool -genkeypair -v \
-            -keystore "$RUNNER_TEMP/release.keystore" \
-            -alias regionoverride \
-            -keyalg RSA \
-            -keysize 2048 \
-            -validity 10000 \
-            -storepass android123 \
-            -keypass android123 \
-            -dname "CN=RegionOverridePixelIMS, OU=Android, O=RitelDevs, L=Seoul, S=Seoul, C=KR"
-          echo "SRO_RELEASE_STORE_FILE=$RUNNER_TEMP/release.keystore" >> $GITHUB_ENV
-          echo "SRO_RELEASE_STORE_PASSWORD=android123" >> $GITHUB_ENV
-          echo "SRO_RELEASE_KEY_ALIAS=regionoverride" >> $GITHUB_ENV
-          echo "SRO_RELEASE_KEY_PASSWORD=android123" >> $GITHUB_ENV
-
-      - name: Build Debug & Signed Release APKs
-        run: |
-          chmod +x ./gradlew
-          ./gradlew assembleDebug assembleRelease --stacktrace
-
-      - name: Collect Built APK Files
-        run: |
-          mkdir -p dist-apk
-          cp app/build/outputs/apk/debug/*.apk dist-apk/RegionOverride-PixelIMS-debug.apk || true
-          cp app/build/outputs/apk/release/*.apk dist-apk/RegionOverride-PixelIMS-release-signed.apk || true
-          ls -lh dist-apk/
-
-      - name: Upload Ready-to-Install APKs to GitHub Actions Artifacts
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: RegionOverride-PixelIMS-APK
-          path: dist-apk/*.apk
-          if-no-files-found: error
-          retention-days: 90
+          name: app-debug
+          path: app/build/outputs/apk/debug/*.apk
