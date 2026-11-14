@@ -313,7 +313,7 @@ class RootController(
             runCatching { File(path).exists() }.getOrDefault(false)
         }
 
-        private data class DirectSuProbeResult(
+        internal data class DirectSuProbeResult(
             val granted: Boolean,
             val versionOutput: String,
         )
