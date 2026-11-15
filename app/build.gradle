@@ -25,9 +25,7 @@ android {
     defaultConfig {
         applicationId = "com.ritelt.regionoverride"
         minSdk = 29
-        // Match KsuWebUIStandalone targetSdk = 36 so Android 16/17 places the process in the standard
-        // untrusted_app_36 SELinux domain compatible with Magisk Alpha 31100 / KernelSU / APatch.
-        targetSdk = 36
+        targetSdk = 37
         versionCode = 16
         versionName = "4.2.1-root-pixel-ims"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -70,6 +68,7 @@ android {
 
     buildTypes {
         debug {
+            applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
         }
         release {

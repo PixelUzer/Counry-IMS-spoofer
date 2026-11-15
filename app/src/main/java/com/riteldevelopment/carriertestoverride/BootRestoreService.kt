@@ -173,10 +173,8 @@ class BootRestoreService : Service() {
         delay(2000L)
         repeat(18) {
             val simLoaded = runCatching {
-                val slot0Ready = tm?.getSimState(0) == TelephonyManager.SIM_STATE_READY ||
-                    tm?.getSimState(0) == TelephonyManager.SIM_STATE_LOADED
-                val slot1Ready = tm?.getSimState(1) == TelephonyManager.SIM_STATE_READY ||
-                    tm?.getSimState(1) == TelephonyManager.SIM_STATE_LOADED
+                val slot0Ready = tm?.getSimState(0) == TelephonyManager.SIM_STATE_READY
+                val slot1Ready = tm?.getSimState(1) == TelephonyManager.SIM_STATE_READY
                 val hasSub = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                     SubscriptionManager.getSubscriptionId(0) != SubscriptionManager.INVALID_SUBSCRIPTION_ID ||
                         SubscriptionManager.getSubscriptionId(1) != SubscriptionManager.INVALID_SUBSCRIPTION_ID

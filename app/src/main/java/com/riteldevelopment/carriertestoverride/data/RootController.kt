@@ -237,77 +237,48 @@ class RootController(
          * 3. Once `uid=0` is received (Root granted in `magisk.db`), sends `"exit\n"` and closes the stream.
          */
         internal fun probeRootShellBlocking(): Boolean {
-            for (candidate in SU_CANDIDATES) {
-                if (candidate != "su" && !runCatching { File(candidate).exists() }.getOrDefault(false)) {
-                    continue
-                }
-                val granted = runCatching {
-                    val pb = ProcessBuilder(candidate)
-                    val env = pb.environment()
-                    val currentPath = env["PATH"].orEmpty()
-                    if (!currentPath.contains("/debug_ramdisk")) {
-                        env["PATH"] = "/debug_ramdisk:/system/bin:/system/xbin:/sbin:$currentPath"
-                    }
-                    pb.redirectErrorStream(true)
-                    val process = pb.start()
-                    val writer = process.outputStream.bufferedWriter()
-                    val reader = process.inputStream.bufferedReader()
-
-                    // Keep stdin OPEN while Magisk shows the interactive Superuser prompt dialog!
-                    writer.write("id\n")
+            val directGranted = runCatching {
+                val pb = ProcessBuilder("su")
+                val env = pb.environment()
+                val currentPath = env["PATH"].orEmpty()
+                env["PATH"] =
+                    "/debug_ramdisk:/system/bin:/system/xbin:/sbin:/data/adb/ksu/bin:/data/adb/ap/bin:$currentPath"
+                pb.redirectErrorStream(true)
+                val process = pb.start()
+                val writer = process.outputStream.bufferedWriter()
+                try {
+                    // Keep stdin (writer) OPEN while waiting for Magisk to show the interactive dialog!
+                    // Closing stdin immediately sends EOF/POLLHUP and aborts the Superuser prompt.
+                    writer.write("id\nexit\n")
                     writer.flush()
 
-                    var uidZeroFound = false
-                    val readerFuture = App.executor.submit<Boolean> {
-                        try {
-                            var line: String?
-                            while (reader.readLine().also { line = it } != null) {
-                                val current = line.orEmpty().trim()
-                                if (current.contains("uid=0")) {
-                                    uidZeroFound = true
-                                    break
-                                }
-                            }
-                            uidZeroFound
-                        } catch (_: Throwable) {
-                            false
-                        }
-                    }
-
-                    val ok = try {
-                        readerFuture.get(30, TimeUnit.SECONDS)
-                    } catch (_: Throwable) {
-                        false
-                    }
-
-                    // Only AFTER Magisk has answered (or 30s timeout elapsed) do we send exit and close stdin
-                    runCatching {
-                        writer.write("exit\n")
-                        writer.flush()
-                        writer.close()
-                    }
-                    if (!process.waitFor(2, TimeUnit.SECONDS)) {
+                    val finished = process.waitFor(30, TimeUnit.SECONDS)
+                    if (!finished) {
                         process.destroyForcibly()
-                    }
-
-                    if (ok) {
-                        resolvedSuBinary = candidate
-                        val ver = runCatching {
-                            withNewRootShell(true) {
-                                ShellUtils.fastCmd(this, "su -v").trim()
+                        false
+                    } else {
+                        val output = process.inputStream.bufferedReader().use { it.readText() }
+                        val ok = process.exitValue() == 0 && output.contains("uid=0")
+                        if (ok) {
+                            val ver = runCatching {
+                                withNewRootShell(true) {
+                                    ShellUtils.fastCmd(this, "su -v").trim()
+                                }
+                            }.getOrDefault("")
+                            if (ver.isNotEmpty()) {
+                                cachedSuVersion = ver
                             }
-                        }.getOrDefault("")
-                        if (ver.isNotEmpty()) {
-                            cachedSuVersion = ver
                         }
+                        ok
                     }
-                    ok
-                }.getOrDefault(false)
-
-                if (granted) {
-                    nativeRootGranted = true
-                    return true
+                } finally {
+                    runCatching { writer.close() }
                 }
+            }.getOrDefault(false)
+
+            if (directGranted) {
+                nativeRootGranted = true
+                return true
             }
 
             // Secondary fallback via libsu createRootShell(true)
