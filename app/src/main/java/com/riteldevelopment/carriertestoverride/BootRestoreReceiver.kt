@@ -42,6 +42,10 @@ class BootRestoreReceiver : BroadcastReceiver() {
             Log.i(TAG, "Auto-restore on boot is disabled; skipping $action")
             return
         }
+        if (!store.isOverrideActive() && store.loadAllActiveDisguises().isEmpty()) {
+            Log.i(TAG, "No active disguise saved; skipping $action")
+            return
+        }
 
         Log.i(TAG, "Received $action -> starting BootRestoreService (DirectBoot safe)")
         BootRestoreService.start(dpContext, action)

@@ -56,48 +56,33 @@ data class SimInfo(
             // Always determine the SIM card's country before spoofing from its real MCC first
             countryIsoForMccMnc(realOperatorNumeric).takeIf { it.isNotBlank() }?.let { return it }
             original.countryIso?.takeIf { it.isNotBlank() }?.let { return it }
-            return countryIso.ifEmpty { countryIsoForMccMnc(operatorNumeric) }
+            return countryIsoForMccMnc(operatorNumeric).ifEmpty { countryIso }
         }
 
     /**
      * The country this subscription is currently claiming to be in.
      *
-     * Not simply [countryIso]. The two layers assert a region in different ways: the country layer
-     * writes an ISO code the platform hands straight back, while the SIM identity layer rewrites only
-     * MCC/MNC — so after a network-only apply `getSimCountryIso()` still returns the real country, and
-     * reading it would have the screen and the notification announce "23430" and "CN" side by side.
-     * That is not an identity anyone is presenting. MCC 234 *is* the United Kingdom, it is what the
-     * region checks this tool exists to influence actually read, and a network-only override has
-     * therefore already achieved what it was applied for.
-     *
-     * The explicit override wins where there is one: it is the more specific assertion, and it is what
-     * `getSimCountryIso()` reports to anything that asks.
+     * Always prioritizes the country derived from the active MCC (`operatorNumeric`) when the SIM
+     * identity layer is active so that SIM cards with a hardcoded `getSimCountryIso()` (e.g. always "us")
+     * show the flag matching the spoofed operator's MCC (e.g. 26201 Telekom -> "de").
      */
     val disguiseCountryIso: String
-        get() = if (countryLayerLive) {
-            countryIso
+        get() = if (simLayerLive) {
+            countryIsoForMccMnc(operatorNumeric).ifEmpty { countryIso }
+        } else if (countryLayerLive) {
+            countryIso.ifEmpty { countryIsoForMccMnc(operatorNumeric) }
         } else {
             countryIsoForMccMnc(operatorNumeric).ifEmpty { countryIso }
         }
 
     /**
      * Whether each layer is *still* rewriting this subscription, rather than merely having been applied.
-     *
-     * The stored flag alone cannot answer this. Every override here is transient, so a reboot silently
-     * undoes all of them while the flag stays set — and the screen's headline block, the per-layer
-     * badges and the ongoing notification all key off this, so a flag believed blindly would have the
-     * tool insisting the phone is disguised when it has been telling the truth since the last restart.
-     *
-     * So the flag is confirmed against the SIM: a layer counts as live only if what the subscription
-     * reports still differs from what was captured before the first override. With no snapshot there is
-     * nothing to compare and the flag is trusted, which errs toward warning about an override that is
-     * already gone rather than staying quiet about one that is not.
      */
     val simLayerLive: Boolean
         get() = flags.simIdentity && (diverged(original.mccMnc, operatorNumeric) || activeAfterBootSim)
 
     val countryLayerLive: Boolean
-        get() = flags.appCountry && (diverged(original.countryIso, countryIso) || activeAfterBootCountry)
+        get() = flags.appCountry && (diverged(realCountryIso, countryIso) || activeAfterBootCountry)
 
     /** True when this subscription is presenting something other than its own identity. */
     val disguised: Boolean get() = simLayerLive || countryLayerLive
@@ -236,17 +221,23 @@ class SimRepository(context: Context, private val store: OverrideStore) {
         }
         val rawHardwareNumeric = store.snapshot(subId).mccMnc?.takeIf { it.isNotBlank() }
             ?: tmNumeric.ifBlank { propNumeric }
-        val mccDerivedCountryIso = countryIsoForMccMnc(rawHardwareNumeric)
-            .ifEmpty { countryIsoForMccMnc(effectiveNumeric) }
+        val activeMccCountryIso = countryIsoForMccMnc(effectiveNumeric)
+        val realMccCountryIso = countryIsoForMccMnc(rawHardwareNumeric)
 
         val effectiveIso = when {
+            !effectiveFlags.simIdentity && effectiveFlags.appCountry &&
+                savedDisguise != null && savedDisguise.countryIso.isNotBlank() ->
+                countryIsoForMccMnc(savedDisguise.mccMnc).ifEmpty { savedDisguise.countryIso }
+            activeMccCountryIso.isNotBlank() ->
+                activeMccCountryIso
             propOrTmMatchesCountry && savedDisguise != null && savedDisguise.countryIso.isNotBlank() ->
                 savedDisguise.countryIso
-            !effectiveFlags.any && mccDerivedCountryIso.isNotBlank() ->
-                mccDerivedCountryIso
+            effectiveFlags.appCountry && savedDisguise != null && savedDisguise.countryIso.isNotBlank() ->
+                savedDisguise.countryIso
+            realMccCountryIso.isNotBlank() ->
+                realMccCountryIso
             tmIso.isNotBlank() -> tmIso
-            propIso.isNotBlank() -> propIso
-            else -> mccDerivedCountryIso
+            else -> propIso
         }
         val effectiveName = when {
             savedDisguise != null &&

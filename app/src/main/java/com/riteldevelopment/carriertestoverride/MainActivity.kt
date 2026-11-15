@@ -12,11 +12,11 @@ import androidx.activity.viewModels
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.riteldevelopment.carriertestoverride.data.RootController
 import com.riteldevelopment.carriertestoverride.ui.OverrideActions
 import com.riteldevelopment.carriertestoverride.ui.OverrideScreen
 import com.riteldevelopment.carriertestoverride.ui.OverrideViewModel
 import com.riteldevelopment.carriertestoverride.ui.theme.CarrierOverrideTheme
-import com.topjohnwu.superuser.Shell
 
 class MainActivity : ComponentActivity() {
 
@@ -31,17 +31,21 @@ class MainActivity : ComponentActivity() {
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
     /**
-     * Exact `checkRoot()` pattern from `KsuWebUIStandalone`:
-     * runs `Shell.Builder.create().setFlags(Shell.FLAG_MOUNT_MASTER).build().use { it.isRoot }`
-     * on `App.executor` and posts the result back via `App.handler`.
+     * Runs `RootController.probeRootShellBlocking()` on `App.executor` once the Activity window
+     * is visible, preventing concurrent overlapping `su` spawns via `RootController.checkInFlight`.
      */
     private fun checkRoot() {
+        if (RootController.nativeRootGranted) {
+            viewModel.onNativeRootAccessResult(true)
+            return
+        }
+        if (!RootController.checkInFlight.compareAndSet(false, true)) return
         App.executor.submit {
-            val isRoot = runCatching {
-                Shell.Builder.create().setFlags(Shell.FLAG_MOUNT_MASTER).build().use {
-                    it.isRoot
-                }
-            }.getOrDefault(false)
+            val isRoot = try {
+                RootController.probeRootShellBlocking()
+            } finally {
+                RootController.checkInFlight.set(false)
+            }
             App.handler.post {
                 viewModel.onNativeRootAccessResult(isRoot)
             }
@@ -116,8 +120,6 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
-        // Trigger KsuWebUIStandalone checkRoot() after setContent in onCreate
-        checkRoot()
     }
 
     /** The activity is `singleTop`, so a second tap on the notification lands here, not in onCreate. */
@@ -130,20 +132,20 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         // Shizuku may have been started or revoked, a SIM swapped, or a target app installed or removed
-        // while this screen was in the background. The target-app panel owns any explicit refresh, so
-        // returning here only performs cheap state reads.
+        // while this screen was in the background.
         viewModel.refreshShizuku()
         viewModel.refreshRoot()
         viewModel.refreshSims()
         viewModel.refreshTargetApps()
+        // Run checkRoot() once the Activity decorView is attached and resumed (including when returning
+        // from Magisk Alpha after toggling Superuser access).
+        window.decorView.post {
+            checkRoot()
+        }
     }
 
     /**
      * The Restore button on the ongoing notification.
-     *
-     * The intent is consumed by clearing its action, because the activity keeps it: without that, coming
-     * back to the app from Recents after a restore would re-deliver the same intent and run the whole
-     * privileged operation a second time on a SIM that no longer has an override.
      */
     private fun handleIntent(intent: Intent?) {
         if (intent?.action != ACTION_RESTORE) return

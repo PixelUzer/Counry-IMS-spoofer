@@ -25,12 +25,11 @@ android {
     defaultConfig {
         applicationId = "com.ritelt.regionoverride"
         minSdk = 29
-        // Opts into the API 37 runtime behaviour changes. Worth re-checking on the reference device
-        // after any SDK bump: this app leans on reflected telephony internals and a Shizuku user
-        // service, and both are exactly the sort of thing a platform release tightens.
-        targetSdk = 37
-        versionCode = 15
-        versionName = "4.2.0-root-pixel-ims"
+        // Match KsuWebUIStandalone targetSdk = 36 so Android 16/17 places the process in the standard
+        // untrusted_app_36 SELinux domain compatible with Magisk Alpha 31100 / KernelSU / APatch.
+        targetSdk = 36
+        versionCode = 16
+        versionName = "4.2.1-root-pixel-ims"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Keep AGP's generated per-app language list to translations this project actually ships;
         // locale resources bundled inside dependencies must not appear as partially translated UI.
@@ -71,7 +70,6 @@ android {
 
     buildTypes {
         debug {
-            applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
         }
         release {

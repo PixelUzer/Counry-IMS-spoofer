@@ -304,8 +304,14 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun setMccMnc(value: String) {
+        val normalized = normalizeMccMncInput(value)
+        val derivedIso = com.riteldevelopment.carriertestoverride.data.countryIsoForMccMnc(normalized)
         _state.update {
-            it.copy(mccMnc = normalizeMccMncInput(value), presetId = null)
+            it.copy(
+                mccMnc = normalized,
+                countryIso = if (derivedIso.isNotBlank()) derivedIso else it.countryIso,
+                presetId = null,
+            )
         }
         persistEditorState(_state.value)
     }
@@ -357,6 +363,9 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
         root.refreshStatus()
         shizuku.refreshStatus()
         _state.update { it.copy(privilegeMode = mode) }
+        if (mode == PrivilegeMode.ROOT && !RootController.nativeRootGranted) {
+            requestRootPermissionInteractive()
+        }
     }
 
     fun setActiveTab(tab: MainScreenTab) {
