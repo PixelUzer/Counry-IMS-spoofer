@@ -144,9 +144,11 @@ class RootSuCommandExecutor(
         val cleanMccMnc = mccMnc.trim()
         val cleanCarrier = carrierName.trim().ifEmpty { cleanMccMnc }
         val script = buildString {
-            // Ensure cell_on is never left at 0 and remove any persistent sim_country_iso_override
-            // so uninstalling the app never leaves the SIM stuck on a foreign region.
-            append("settings put global cell_on 1 >/dev/null 2>&1; ")
+            // Remove any persistent sim_country_iso_override so uninstalling the app never leaves
+            // the SIM stuck on a foreign region. Do NOT write cell_on=1 here because during boot
+            // this runs inside Airplane Mode (where Android sets cell_on=2, CELL_OFF_DUE_TO_AIRPLANE_MODE_FLAG),
+            // and overwriting cell_on=1 while Airplane Mode is ON prevents com.android.phone from
+            // powering the radio back on when Airplane Mode is disabled!
             append("settings delete global sim_country_iso_override >/dev/null 2>&1; ")
             // Only spoof gsm.sim.operator.* (SIM identity properties). Never overwrite gsm.operator.*
             // (live cell tower registration PLMN), otherwise the modem fails cellular attach after boot!
@@ -177,7 +179,6 @@ class RootSuCommandExecutor(
         val dualIso = "$cleanIso,$cleanIso"
         val dualCarrier = "$cleanCarrier,$cleanCarrier"
         val script = buildString {
-            append("settings put global cell_on 1 >/dev/null 2>&1; ")
             append("settings delete global sim_country_iso_override >/dev/null 2>&1; ")
             append("(command -v resetprop >/dev/null 2>&1 && { ")
             append("resetprop gsm.sim.operator.numeric ").append(shellEscape(dualNumeric)).append("; ")
@@ -217,10 +218,10 @@ class RootSuCommandExecutor(
     /**
      * Post-reboot Airplane Mode controller:
      * 1. Enables standard Airplane Mode via `cmd connectivity airplane-mode enable` before the phone is unlocked.
-     * 2. Runs [onApplyWhileRadioHeld] inside a hard 30-second timeout (`withTimeoutOrNull(30_000L)`),
-     *    gives CarrierConfigLoader 2s to settle while Airplane Mode is still ON, and then exits.
-     * 3. Immediately disables Airplane Mode via `cmd connectivity airplane-mode disable` (identical to
-     *    tapping the Quick Settings Airplane Mode tile, without racing `cmd phone radio enable`).
+     * 2. Runs [onApplyWhileRadioHeld] inside a hard 30-second timeout (`withTimeoutOrNull(30_000L)`).
+     * 3. Disables Airplane Mode and performs a clean Airplane Mode ON -> OFF cycle after the overrides
+     *    have landed so `com.android.phone` transitions `cell_on` (`2 -> 1`) and registers on the network
+     *    automatically without needing a manual Quick Settings toggle.
      */
     override suspend fun holdRadioDuringBootAndApply(
         holdSeconds: Int,
@@ -228,19 +229,22 @@ class RootSuCommandExecutor(
     ): Boolean = withContext(ioDispatcher) {
         val maxTimeoutSeconds = 30
         execSuCommand(
-            "settings put global cell_on 1 >/dev/null 2>&1; " +
-                "settings put global enable_cellular_on_boot 1 >/dev/null 2>&1; " +
+            "settings put global enable_cellular_on_boot 1 >/dev/null 2>&1; " +
                 "cmd connectivity airplane-mode enable >/dev/null 2>&1; " +
+                "sleep 1; " +
                 "if [ \"$(settings get global airplane_mode_on 2>/dev/null)\" != \"1\" ]; then " +
                 "settings put global airplane_mode_on 1 >/dev/null 2>&1; " +
                 "am broadcast -a android.intent.action.AIRPLANE_MODE --ez state true >/dev/null 2>&1; " +
                 "fi; " +
                 "(sleep $maxTimeoutSeconds; " +
+                "if [ \"$(settings get global airplane_mode_on 2>/dev/null)\" = \"1\" ]; then " +
                 "cmd connectivity airplane-mode disable >/dev/null 2>&1; " +
                 "sleep 1; " +
                 "if [ \"$(settings get global airplane_mode_on 2>/dev/null)\" = \"1\" ]; then " +
+                "settings put global cell_on 1 >/dev/null 2>&1; " +
                 "settings put global airplane_mode_on 0 >/dev/null 2>&1; " +
                 "am broadcast -a android.intent.action.AIRPLANE_MODE --ez state false >/dev/null 2>&1; " +
+                "fi; " +
                 "fi) </dev/null >/dev/null 2>&1 & " +
                 "echo AIRPLANE_MODE_ENABLED"
         )
@@ -249,16 +253,22 @@ class RootSuCommandExecutor(
                 runCatching {
                     onApplyWhileRadioHeld()
                 }
-                // Let CarrierConfig & IccRecords settle for 2s while still in Airplane Mode before
-                // turning Airplane Mode off so exiting Airplane Mode performs a single clean attach.
-                delay(2000L)
+                delay(1500L)
             }
         } finally {
             withContext(NonCancellable) {
+                // Disable initial boot Airplane Mode, let CarrierConfig & SIMRecords settle for 2s
+                // with the spoof active, then execute a clean Airplane Mode ON -> OFF toggle so the
+                // modem performs a fresh cellular attach and registers on the network automatically.
                 val releaseScript =
                     "cmd connectivity airplane-mode disable >/dev/null 2>&1; " +
+                        "sleep 2; " +
+                        "cmd connectivity airplane-mode enable >/dev/null 2>&1; " +
+                        "sleep 2; " +
+                        "cmd connectivity airplane-mode disable >/dev/null 2>&1; " +
                         "sleep 1; " +
                         "if [ \"$(settings get global airplane_mode_on 2>/dev/null)\" = \"1\" ]; then " +
+                        "settings put global cell_on 1 >/dev/null 2>&1; " +
                         "settings put global airplane_mode_on 0 >/dev/null 2>&1; " +
                         "am broadcast -a android.intent.action.AIRPLANE_MODE --ez state false >/dev/null 2>&1; " +
                         "fi; " +
