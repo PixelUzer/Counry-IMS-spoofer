@@ -42,8 +42,11 @@ class BootRestoreReceiver : BroadcastReceiver() {
             Log.i(TAG, "Auto-restore on boot is disabled; skipping $action")
             return
         }
-        if (action == Intent.ACTION_LOCKED_BOOT_COMPLETED) {
-            Log.i(TAG, "Deferring boot restore until ACTION_BOOT_COMPLETED so ConnectivityService & Telephony are initialized")
+        if (
+            action == Intent.ACTION_LOCKED_BOOT_COMPLETED &&
+            store.privilegeMode == com.riteldevelopment.carriertestoverride.data.PrivilegeMode.SHIZUKU
+        ) {
+            Log.i(TAG, "Shizuku mode selected; deferring until ACTION_BOOT_COMPLETED (after unlock)")
             return
         }
         if (!store.isOverrideActive() && store.loadAllActiveDisguises().isEmpty() && store.loadPixelImsConfig() == null) {

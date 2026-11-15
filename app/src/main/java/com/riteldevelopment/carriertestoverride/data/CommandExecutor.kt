@@ -148,20 +148,16 @@ class RootSuCommandExecutor(
             // so uninstalling the app never leaves the SIM stuck on a foreign region.
             append("settings put global cell_on 1 >/dev/null 2>&1; ")
             append("settings delete global sim_country_iso_override >/dev/null 2>&1; ")
+            // Only spoof gsm.sim.operator.* (SIM identity properties). Never overwrite gsm.operator.*
+            // (live cell tower registration PLMN), otherwise the modem fails cellular attach after boot!
             append("(command -v resetprop >/dev/null 2>&1 && { ")
             append("resetprop gsm.sim.operator.numeric ").append(shellEscape(cleanMccMnc)).append("; ")
             append("resetprop gsm.sim.operator.iso-country ").append(shellEscape(cleanIso)).append("; ")
             append("resetprop gsm.sim.operator.alpha ").append(shellEscape(cleanCarrier)).append("; ")
-            append("resetprop gsm.operator.numeric ").append(shellEscape(cleanMccMnc)).append("; ")
-            append("resetprop gsm.operator.iso-country ").append(shellEscape(cleanIso)).append("; ")
-            append("resetprop gsm.operator.alpha ").append(shellEscape(cleanCarrier)).append("; ")
             append("}) || { ")
             append("setprop gsm.sim.operator.numeric ").append(shellEscape(cleanMccMnc)).append("; ")
             append("setprop gsm.sim.operator.iso-country ").append(shellEscape(cleanIso)).append("; ")
             append("setprop gsm.sim.operator.alpha ").append(shellEscape(cleanCarrier)).append("; ")
-            append("setprop gsm.operator.numeric ").append(shellEscape(cleanMccMnc)).append("; ")
-            append("setprop gsm.operator.iso-country ").append(shellEscape(cleanIso)).append("; ")
-            append("setprop gsm.operator.alpha ").append(shellEscape(cleanCarrier)).append("; ")
             append("}; ")
             append("echo PROP_OK")
         }
@@ -187,9 +183,6 @@ class RootSuCommandExecutor(
             append("resetprop gsm.sim.operator.numeric ").append(shellEscape(dualNumeric)).append("; ")
             append("resetprop gsm.sim.operator.iso-country ").append(shellEscape(dualIso)).append("; ")
             append("resetprop gsm.sim.operator.alpha ").append(shellEscape(dualCarrier)).append("; ")
-            append("resetprop gsm.operator.numeric ").append(shellEscape(dualNumeric)).append("; ")
-            append("resetprop gsm.operator.iso-country ").append(shellEscape(dualIso)).append("; ")
-            append("resetprop gsm.operator.alpha ").append(shellEscape(dualCarrier)).append("; ")
             append("}) || { ")
             append("setprop gsm.sim.operator.numeric ").append(shellEscape(dualNumeric)).append("; ")
             append("setprop gsm.sim.operator.iso-country ").append(shellEscape(dualIso)).append("; ")
@@ -212,9 +205,6 @@ class RootSuCommandExecutor(
             append("resetprop gsm.sim.operator.numeric ").append(shellEscape(realMccMnc)).append("; ")
             append("resetprop gsm.sim.operator.iso-country ").append(shellEscape(realCountryIso)).append("; ")
             append("resetprop gsm.sim.operator.alpha ").append(shellEscape(realCarrierName)).append("; ")
-            append("resetprop gsm.operator.numeric ").append(shellEscape(realMccMnc)).append("; ")
-            append("resetprop gsm.operator.iso-country ").append(shellEscape(realCountryIso)).append("; ")
-            append("resetprop gsm.operator.alpha ").append(shellEscape(realCarrierName)).append("; ")
             append("}); ")
             append("settings delete global sim_country_iso_override >/dev/null 2>&1; ")
             append("settings put global cell_on 1 >/dev/null 2>&1; ")
@@ -226,12 +216,11 @@ class RootSuCommandExecutor(
 
     /**
      * Post-reboot Airplane Mode controller:
-     * 1. Enables standard Airplane Mode via `cmd connectivity airplane-mode enable` (never disabling the modem via `cell_on=0`).
-     * 2. Runs [onApplyWhileRadioHeld] inside a hard 30-second timeout (`withTimeoutOrNull(30_000L)`).
-     * 3. Immediately disables Airplane Mode via `cmd connectivity airplane-mode disable` as soon as the
-     *    disguise is applied (or after 30 seconds if anything fails).
-     *    IMPORTANT: `cmd connectivity airplane-mode disable` MUST be called BEFORE setting `airplane_mode_on=0`,
-     *    because `ConnectivityService.setAirplaneMode(false)` returns early as a no-op if `airplane_mode_on` is already `0`.
+     * 1. Enables standard Airplane Mode via `cmd connectivity airplane-mode enable` before the phone is unlocked.
+     * 2. Runs [onApplyWhileRadioHeld] inside a hard 30-second timeout (`withTimeoutOrNull(30_000L)`),
+     *    gives CarrierConfigLoader 2s to settle while Airplane Mode is still ON, and then exits.
+     * 3. Immediately disables Airplane Mode via `cmd connectivity airplane-mode disable` (identical to
+     *    tapping the Quick Settings Airplane Mode tile, without racing `cmd phone radio enable`).
      */
     override suspend fun holdRadioDuringBootAndApply(
         holdSeconds: Int,
@@ -242,15 +231,17 @@ class RootSuCommandExecutor(
             "settings put global cell_on 1 >/dev/null 2>&1; " +
                 "settings put global enable_cellular_on_boot 1 >/dev/null 2>&1; " +
                 "cmd connectivity airplane-mode enable >/dev/null 2>&1; " +
+                "if [ \"$(settings get global airplane_mode_on 2>/dev/null)\" != \"1\" ]; then " +
+                "settings put global airplane_mode_on 1 >/dev/null 2>&1; " +
+                "am broadcast -a android.intent.action.AIRPLANE_MODE --ez state true >/dev/null 2>&1; " +
+                "fi; " +
                 "(sleep $maxTimeoutSeconds; " +
                 "cmd connectivity airplane-mode disable >/dev/null 2>&1; " +
                 "sleep 1; " +
                 "if [ \"$(settings get global airplane_mode_on 2>/dev/null)\" = \"1\" ]; then " +
                 "settings put global airplane_mode_on 0 >/dev/null 2>&1; " +
                 "am broadcast -a android.intent.action.AIRPLANE_MODE --ez state false >/dev/null 2>&1; " +
-                "fi; " +
-                "cmd phone radio enable >/dev/null 2>&1; " +
-                "svc data enable >/dev/null 2>&1) </dev/null >/dev/null 2>&1 & " +
+                "fi) </dev/null >/dev/null 2>&1 & " +
                 "echo AIRPLANE_MODE_ENABLED"
         )
         try {
@@ -258,6 +249,9 @@ class RootSuCommandExecutor(
                 runCatching {
                     onApplyWhileRadioHeld()
                 }
+                // Let CarrierConfig & IccRecords settle for 2s while still in Airplane Mode before
+                // turning Airplane Mode off so exiting Airplane Mode performs a single clean attach.
+                delay(2000L)
             }
         } finally {
             withContext(NonCancellable) {
@@ -268,10 +262,6 @@ class RootSuCommandExecutor(
                         "settings put global airplane_mode_on 0 >/dev/null 2>&1; " +
                         "am broadcast -a android.intent.action.AIRPLANE_MODE --ez state false >/dev/null 2>&1; " +
                         "fi; " +
-                        "settings put global cell_on 1 >/dev/null 2>&1; " +
-                        "settings put global enable_cellular_on_boot 1 >/dev/null 2>&1; " +
-                        "cmd phone radio enable >/dev/null 2>&1; " +
-                        "svc data enable >/dev/null 2>&1; " +
                         "echo AIRPLANE_MODE_DISABLED"
                 execSuCommand(releaseScript)
             }

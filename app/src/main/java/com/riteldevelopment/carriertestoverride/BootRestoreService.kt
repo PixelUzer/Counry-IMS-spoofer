@@ -68,16 +68,14 @@ class BootRestoreService : Service() {
     private suspend fun runBootRestoreSequence(triggerAction: String) {
         val isBootEvent = triggerAction != BootRestoreReceiver.ACTION_AUTO_RESTART_SPOOF
         if (isBootEvent) {
-            val nowElapsed = SystemClock.elapsedRealtime()
-            // Avoid running a second overlapping Airplane Mode cycle on BOOT_COMPLETED if LOCKED_BOOT_COMPLETED
-            // already completed or is currently running during the same boot session.
-            if (!bootRunLock.compareAndSet(false, true)) {
-                Log.i(TAG, "Boot restore already in progress; skipping duplicate $triggerAction")
+            // Prevent running a second Airplane Mode cycle when the user unlocks the phone (BOOT_COMPLETED)
+            // if LOCKED_BOOT_COMPLETED already ran (or is running) during this boot session.
+            if (bootCompletedInSession.get()) {
+                Log.i(TAG, "Boot restore already completed before unlock in this boot session; skipping $triggerAction")
                 return
             }
-            if (lastSuccessfulBootElapsed > 0L && (nowElapsed - lastSuccessfulBootElapsed) < 120_000L) {
-                bootRunLock.set(false)
-                Log.i(TAG, "Boot restore already succeeded in this boot session; skipping $triggerAction")
+            if (!bootRunLock.compareAndSet(false, true)) {
+                Log.i(TAG, "Boot restore already in progress; skipping duplicate $triggerAction")
                 return
             }
         }
@@ -123,7 +121,7 @@ class BootRestoreService : Service() {
                 if (useRoot) {
                     Log.i(
                         TAG,
-                        "Root active: enabling Airplane Mode (max 30s, early release when ready) for ${savedDisguises.size} SIM profile(s)..."
+                        "Root active on $triggerAction (before unlock): enabling Airplane Mode (max 30s) for ${savedDisguises.size} SIM profile(s)..."
                     )
                     rootExecutor.holdRadioDuringBootAndApply(MAX_AIRPLANE_HOLD_SECONDS) {
                         awaitSimReadyDuringBoot()
@@ -137,22 +135,8 @@ class BootRestoreService : Service() {
                             repository = repository,
                         )
                         if (succeeded && isBootEvent) {
-                            lastSuccessfulBootElapsed = SystemClock.elapsedRealtime()
+                            bootCompletedInSession.set(true)
                         }
-                    }
-                    // After Airplane Mode turns off and the modem registers on the network, re-apply once
-                    // after 3s in case exiting Airplane Mode reloaded UiccProfile/CarrierConfig.
-                    delay(3000L)
-                    runCatching {
-                        applyAllSavedProfiles(
-                            store = store,
-                            savedDisguises = savedDisguises,
-                            savedIms = savedIms,
-                            useRoot = true,
-                            rootExecutor = rootExecutor,
-                            shizukuExecutor = shizukuExecutor,
-                            repository = repository,
-                        )
                     }
                 } else {
                     // When Shizuku is selected, wait 15 seconds after startup before running
@@ -177,7 +161,7 @@ class BootRestoreService : Service() {
                         )
                     } ?: false
                     if (succeeded && isBootEvent) {
-                        lastSuccessfulBootElapsed = SystemClock.elapsedRealtime()
+                        bootCompletedInSession.set(true)
                     }
                 }
             } finally {
@@ -197,19 +181,21 @@ class BootRestoreService : Service() {
     }
 
     /**
-     * Waits inside the 30-second Airplane Mode window until the SIM card / Telephony service
-     * reports at least one loaded SIM slot (or up to 20s so there is still time to apply the spoof
-     * before the 30s hard limit).
+     * Waits inside the Airplane Mode window until SubscriptionManager reports a valid subscription ID
+     * (up to 10s max). Note: while Airplane Mode is ON, `getSimState` can remain `SIM_STATE_NOT_READY`
+     * because the radio is powered down, so we check `hasSub && simPresent` rather than requiring
+     * `SIM_STATE_READY`.
      */
     private suspend fun awaitSimReadyDuringBoot() {
         val tm = applicationContext.getSystemService(TelephonyManager::class.java)
         val sm = applicationContext.getSystemService(SubscriptionManager::class.java)
-        // Initial brief settle after boot broadcast
-        delay(2000L)
-        repeat(18) {
-            val simLoaded = runCatching {
-                val slot0Ready = tm?.getSimState(0) == TelephonyManager.SIM_STATE_READY
-                val slot1Ready = tm?.getSimState(1) == TelephonyManager.SIM_STATE_READY
+        delay(1500L)
+        repeat(10) {
+            val simPresent = runCatching {
+                val s0 = tm?.getSimState(0) ?: TelephonyManager.SIM_STATE_UNKNOWN
+                val s1 = tm?.getSimState(1) ?: TelephonyManager.SIM_STATE_UNKNOWN
+                val cardPresent = (s0 != TelephonyManager.SIM_STATE_UNKNOWN && s0 != TelephonyManager.SIM_STATE_ABSENT) ||
+                    (s1 != TelephonyManager.SIM_STATE_UNKNOWN && s1 != TelephonyManager.SIM_STATE_ABSENT)
                 val hasSub = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                     SubscriptionManager.getSubscriptionId(0) != SubscriptionManager.INVALID_SUBSCRIPTION_ID ||
                         SubscriptionManager.getSubscriptionId(1) != SubscriptionManager.INVALID_SUBSCRIPTION_ID
@@ -218,9 +204,9 @@ class BootRestoreService : Service() {
                     (sm?.getSubscriptionIds(0)?.isNotEmpty() == true) ||
                         (sm?.getSubscriptionIds(1)?.isNotEmpty() == true)
                 }
-                (slot0Ready || slot1Ready) && hasSub
+                cardPresent && hasSub
             }.getOrDefault(false)
-            if (simLoaded) {
+            if (simPresent) {
                 return
             }
             delay(1000L)
@@ -368,9 +354,7 @@ class BootRestoreService : Service() {
         private const val SHIZUKU_STARTUP_DELAY_SECONDS = 15
 
         private val bootRunLock = AtomicBoolean(false)
-
-        @Volatile
-        private var lastSuccessfulBootElapsed: Long = 0L
+        private val bootCompletedInSession = AtomicBoolean(false)
 
         fun start(context: Context, triggerAction: String) {
             val intent = Intent(context, BootRestoreService::class.java).apply {
