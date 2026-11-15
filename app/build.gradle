@@ -23,11 +23,11 @@ android {
     compileSdkMinor = 1
 
     defaultConfig {
-        applicationId = "com.ritelt.regionoverride"
+        applicationId = "com.ritelt.countryims"
         minSdk = 29
-        targetSdk = 37
-        versionCode = 16
-        versionName = "4.2.1-root-pixel-ims"
+        targetSdk = 34
+        versionCode = 17
+        versionName = "4.2.2-root-pixel-ims"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Keep AGP's generated per-app language list to translations this project actually ships;
         // locale resources bundled inside dependencies must not appear as partially translated UI.
@@ -68,7 +68,6 @@ android {
 
     buildTypes {
         debug {
-            applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
         }
         release {

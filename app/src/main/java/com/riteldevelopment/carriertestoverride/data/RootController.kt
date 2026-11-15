@@ -125,10 +125,11 @@ class RootController(
     }
 
     /**
-     * Runs on `App.executor` and posts the result via `App.handler`, matching `KsuWebUIStandalone`.
+     * Requests Root interactively using `libsu`'s `Shell.getShell { shell -> ... }` (after clearing
+     * any cached non-root shell so Magisk displays the Superuser grant dialog).
      */
     fun requestRootInteractive(onResult: (Boolean, String) -> Unit) {
-        App.executor.submit {
+        App.executor.execute {
             val isRoot = probeRootShellBlocking()
             val managerKind = detectManagerKind(cachedSuVersion)
             _status.value = if (isRoot) {
@@ -143,7 +144,7 @@ class RootController(
             val message = if (isRoot) {
                 "Root (su) активен: isRoot=true · ${managerKind.label} (${cachedSuVersion.ifEmpty { "uid=0" }})"
             } else {
-                "Root (su) не получен (isRoot=false). В Magisk Alpha 31100+ интерактивное окно запроса отключено по умолчанию: нажмите «Открыть Magisk / KSU» → вкладка Superuser и включите доступ для Country IMS settings."
+                "Root (su) не получен (isRoot=false). Проверьте всплывающее уведомление/окно Magisk или откройте Magisk → Superuser."
             }
             App.handler.post {
                 onResult(isRoot, message)
@@ -228,73 +229,38 @@ class RootController(
         }
 
         /**
-         * Requests and verifies Root using the exact interactive `su` flow that Termux uses:
-         * 1. Starts plain `su` (`ProcessBuilder("su")`) with `stdin` (`outputStream`) KEPT OPEN
-         *    (never closing `stdin` before `magiskd` responds, because closing `stdin` sends `POLLHUP`
-         *    and causes Magisk Alpha to abort the Superuser popup dialog before it appears).
-         * 2. Writes `"id\n"` and flushes while keeping `stdin` open, blocking on `readLine()` for up
-         *    to 30 seconds while the user sees the Magisk popup window and taps "Grant / Разрешить".
-         * 3. Once `uid=0` is received (Root granted in `magisk.db`), sends `"exit\n"` and closes the stream.
+         * Requests and verifies Root using `libsu`'s `Shell.getShell()` (plain `su`, no `--mount-master`):
+         * - Clears any cached non-root shell first so `Shell.getShell()` always spawns a real `su`
+         *   process if Root was not yet granted.
+         * - Spawns ONLY ONE `su` process and keeps `stdin` open (unlike `exit\n` which closes the shell)
+         *   while Magisk Alpha displays the interactive Superuser popup dialog.
          */
         internal fun probeRootShellBlocking(): Boolean {
-            val directGranted = runCatching {
-                val pb = ProcessBuilder("su")
-                val env = pb.environment()
-                val currentPath = env["PATH"].orEmpty()
-                env["PATH"] =
-                    "/debug_ramdisk:/system/bin:/system/xbin:/sbin:/data/adb/ksu/bin:/data/adb/ap/bin:$currentPath"
-                pb.redirectErrorStream(true)
-                val process = pb.start()
-                val writer = process.outputStream.bufferedWriter()
-                try {
-                    // Keep stdin (writer) OPEN while waiting for Magisk to show the interactive dialog!
-                    // Closing stdin immediately sends EOF/POLLHUP and aborts the Superuser prompt.
-                    writer.write("id\nexit\n")
-                    writer.flush()
-
-                    val finished = process.waitFor(30, TimeUnit.SECONDS)
-                    if (!finished) {
-                        process.destroyForcibly()
-                        false
-                    } else {
-                        val output = process.inputStream.bufferedReader().use { it.readText() }
-                        val ok = process.exitValue() == 0 && output.contains("uid=0")
-                        if (ok) {
-                            val ver = runCatching {
-                                withNewRootShell(true) {
-                                    ShellUtils.fastCmd(this, "su -v").trim()
-                                }
-                            }.getOrDefault("")
-                            if (ver.isNotEmpty()) {
-                                cachedSuVersion = ver
-                            }
-                        }
-                        ok
+            val libsuGranted = runCatching {
+                Shell.getCachedShell()?.let { cached ->
+                    if (cached.isRoot) {
+                        nativeRootGranted = true
+                        runCatching { OverrideStore(App.instance).setRootGrantedOnce(true) }
+                        return true
                     }
-                } finally {
-                    runCatching { writer.close() }
+                    runCatching { cached.close() }
                 }
+                val shell = Shell.getShell()
+                val ok = shell.isRoot
+                if (ok) {
+                    val ver = runCatching { ShellUtils.fastCmd(shell, "su -v").trim() }.getOrDefault("")
+                    if (ver.isNotEmpty()) {
+                        cachedSuVersion = ver
+                    }
+                } else {
+                    runCatching { shell.close() }
+                }
+                ok
             }.getOrDefault(false)
 
-            if (directGranted) {
+            if (libsuGranted) {
                 nativeRootGranted = true
-                return true
-            }
-
-            // Secondary fallback via libsu createRootShell(true)
-            val libsuRoot = runCatching {
-                createRootShell(true).use { shell ->
-                    val ok = shell.isRoot
-                    if (ok) {
-                        val ver = runCatching { ShellUtils.fastCmd(shell, "su -v").trim() }.getOrDefault("")
-                        if (ver.isNotEmpty()) cachedSuVersion = ver
-                    }
-                    ok
-                }
-            }.getOrDefault(false)
-
-            if (libsuRoot) {
-                nativeRootGranted = true
+                runCatching { OverrideStore(App.instance).setRootGrantedOnce(true) }
                 return true
             }
 

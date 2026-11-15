@@ -141,17 +141,21 @@ class MainActivity : ComponentActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus && !RootController.nativeRootGranted) {
-            // Wait 700ms after the Activity window has gained focus so the launch animation is 100%
-            // complete and the process is settled in PROCESS_STATE_TOP before spawning `su` (just like
-            // typing `su` in an already-open Termux window).
+        if (
+            hasFocus &&
+            !RootController.nativeRootGranted &&
+            viewModel.state.value.privilegeMode != com.riteldevelopment.carriertestoverride.data.PrivilegeMode.SHIZUKU &&
+            initialRootPromptAttempted.compareAndSet(false, true)
+        ) {
             App.handler.postDelayed(
                 {
                     if (hasWindowFocus() && !isFinishing && !isDestroyed) {
                         checkRoot()
+                    } else {
+                        initialRootPromptAttempted.set(false)
                     }
                 },
-                700L,
+                800L,
             )
         }
     }
@@ -171,5 +175,7 @@ class MainActivity : ComponentActivity() {
         const val ACTION_RESTORE = "com.ritelt.regionoverride.action.RESTORE"
 
         const val EXTRA_SUB_ID = "com.ritelt.regionoverride.extra.SUB_ID"
+
+        private val initialRootPromptAttempted = java.util.concurrent.atomic.AtomicBoolean(false)
     }
 }

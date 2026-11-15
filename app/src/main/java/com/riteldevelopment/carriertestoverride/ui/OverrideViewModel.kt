@@ -97,6 +97,7 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
 
     private var operationJob: Job? = null
     private var refreshJob: Job? = null
+    private var shizukuAutoStartJob: Job? = null
     /** Null until the user chooses a card or a notification names the restore target. */
     private var explicitSelectedSubId: Int? = null
     @Volatile
@@ -120,12 +121,16 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
         }
         refreshSims()
         refreshTargetApps()
+        if (store.privilegeMode() == PrivilegeMode.SHIZUKU) {
+            scheduleShizukuAutoStartAfter15Seconds()
+        }
     }
 
     override fun onCleared() {
         val running = operationJob
         running?.cancel()
         refreshJob?.cancel()
+        shizukuAutoStartJob?.cancel()
         if (running != null && !running.isCompleted) {
             running.invokeOnCompletion { mainHandler.post { releaseResources() } }
         } else {
@@ -137,6 +142,47 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
         if (!resourcesReleased.compareAndSet(false, true)) return
         shizuku.stop()
         host.release()
+    }
+
+    /**
+     * When Shizuku mode is selected, waits 15 seconds after launch and then automatically
+     * applies the saved/current region override so Shizuku and SIM state have time to settle.
+     */
+    private fun scheduleShizukuAutoStartAfter15Seconds() {
+        shizukuAutoStartJob?.cancel()
+        shizukuAutoStartJob = viewModelScope.launch {
+            if (_state.value.privilegeMode != PrivilegeMode.SHIZUKU) return@launch
+            if (!store.autoRestoreOnBoot()) return@launch
+            val savedProfiles = store.loadAllActiveDisguises()
+            val shouldRun = savedProfiles.isNotEmpty() || store.isOverrideActive() || store.hasSavedEditorState()
+            if (!shouldRun) return@launch
+
+            _state.update { current ->
+                if (current.sims.any { it.disguised } || current.isBusy) current
+                else current.copy(
+                    result = ResultState(
+                        headline = LocalizedText.Literal("Shizuku: ожидание 15 сек после запуска..."),
+                        detail = "Автозапуск с Shizuku: приложение ждёт 15 секунд после старта и затем автоматически применит подмену.",
+                        tone = ResultTone.IDLE,
+                    )
+                )
+            }
+
+            delay(15_000L)
+
+            if (_state.value.privilegeMode != PrivilegeMode.SHIZUKU) return@launch
+            refreshShizuku()
+            refreshSims()
+            val current = _state.value
+            if (current.isBusy || current.sims.any { it.disguised }) return@launch
+
+            val activeSaved = store.loadAllActiveDisguises()
+            if (activeSaved.size >= 2 && current.sims.size >= 2) {
+                requestApplyBothSims()
+            } else if (current.selectedSim != null) {
+                requestApply()
+            }
+        }
     }
 
     // ---------------------------------------------------------------- environment
@@ -153,9 +199,6 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
             is SimScan.Success -> {
                 notifier.sync(scan.sims)
                 val anyDisguised = scan.sims.any { it.disguised }
-                if (!anyDisguised && store.isOverrideActive()) {
-                    store.setOverrideActive(false)
-                }
                 val overrideActive = anyDisguised
                 val imsActive = store.isImsActive() && anyDisguised
                 val activeProfiles = store.loadAllActiveDisguises()
@@ -364,7 +407,10 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
         shizuku.refreshStatus()
         _state.update { it.copy(privilegeMode = mode) }
         if (mode == PrivilegeMode.ROOT && !RootController.nativeRootGranted) {
+            shizukuAutoStartJob?.cancel()
             requestRootPermissionInteractive()
+        } else if (mode == PrivilegeMode.SHIZUKU) {
+            scheduleShizukuAutoStartAfter15Seconds()
         }
     }
 

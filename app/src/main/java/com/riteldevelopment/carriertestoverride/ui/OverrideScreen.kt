@@ -1348,12 +1348,12 @@ private fun BootAndRootBlock(
             Spacer(Modifier.width(8.dp))
             Column {
                 Text(
-                    text = "Удерживать радиомодуль при старте (Boot Radio Hold)",
+                    text = "Режим полёта до 30 сек после ребута (Root)",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
-                    text = "При наличии Root (su) временно блокирует регистрацию модема в сотовой сети при включении, применяет подмену региона и патчи IMS, и только затем разрешает регистрацию.",
+                    text = "При наличии Root (su) после перезагрузки включает стандартный авиарежим (максимум на 30 секунд без отключения модема) и выключает его сразу после готовности подмены или по истечении 30 секунд.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

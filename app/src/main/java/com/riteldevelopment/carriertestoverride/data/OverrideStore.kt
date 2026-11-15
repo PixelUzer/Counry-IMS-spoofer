@@ -461,6 +461,12 @@ class OverrideStore(context: Context) {
         }
     }
 
+    fun isRootGrantedOnce(): Boolean = prefs.getBoolean(ROOT_GRANTED_ONCE, false)
+
+    fun setRootGrantedOnce(granted: Boolean) {
+        prefs.edit(commit = true) { putBoolean(ROOT_GRANTED_ONCE, granted) }
+    }
+
     fun lastAppliedTimestampMillis(): Long = prefs.getLong(LAST_APPLIED_TIMESTAMP_MS, 0L)
 
     /**
@@ -676,6 +682,7 @@ class OverrideStore(context: Context) {
 
         private const val IS_OVERRIDE_ACTIVE = "is_override_active"
         private const val IS_IMS_ACTIVE = "is_ims_active"
+        private const val ROOT_GRANTED_ONCE = "root_granted_once"
         private const val LAST_APPLIED_TIMESTAMP_MS = "last_applied_timestamp_ms"
 
         private const val EDITOR_SAVED = "editor_saved"

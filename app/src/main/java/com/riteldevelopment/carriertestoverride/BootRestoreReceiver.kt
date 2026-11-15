@@ -42,12 +42,16 @@ class BootRestoreReceiver : BroadcastReceiver() {
             Log.i(TAG, "Auto-restore on boot is disabled; skipping $action")
             return
         }
-        if (!store.isOverrideActive() && store.loadAllActiveDisguises().isEmpty()) {
+        if (action == Intent.ACTION_LOCKED_BOOT_COMPLETED) {
+            Log.i(TAG, "Deferring boot restore until ACTION_BOOT_COMPLETED so ConnectivityService & Telephony are initialized")
+            return
+        }
+        if (!store.isOverrideActive() && store.loadAllActiveDisguises().isEmpty() && store.loadPixelImsConfig() == null) {
             Log.i(TAG, "No active disguise saved; skipping $action")
             return
         }
 
-        Log.i(TAG, "Received $action -> starting BootRestoreService (DirectBoot safe)")
+        Log.i(TAG, "Received $action -> starting BootRestoreService")
         BootRestoreService.start(dpContext, action)
     }
 

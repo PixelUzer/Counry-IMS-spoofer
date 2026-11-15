@@ -104,12 +104,21 @@ class BootRestoreService : Service() {
             val shizukuController = ShizukuController()
             val host = InstrumentationHost(applicationContext)
             val rootExecutor = RootSuCommandExecutor(applicationContext, rootController)
+            val shizukuExecutor = com.riteldevelopment.carriertestoverride.data.ShizukuCommandExecutor(
+                applicationContext,
+                shizukuController,
+            )
             val repository = OverrideRepository(shizukuController, host, store, rootController)
 
             shizukuController.start()
             try {
-                val isRootAvailable = rootExecutor.isReady()
-                val useRoot = store.privilegeMode != PrivilegeMode.SHIZUKU && isRootAvailable
+                val wantShizuku = store.privilegeMode == PrivilegeMode.SHIZUKU
+                val isRootAvailable = if (!wantShizuku) {
+                    rootExecutor.isReady()
+                } else {
+                    false
+                }
+                val useRoot = !wantShizuku && isRootAvailable
 
                 if (useRoot) {
                     Log.i(
@@ -124,23 +133,49 @@ class BootRestoreService : Service() {
                             savedIms = savedIms,
                             useRoot = true,
                             rootExecutor = rootExecutor,
+                            shizukuExecutor = shizukuExecutor,
                             repository = repository,
                         )
                         if (succeeded && isBootEvent) {
                             lastSuccessfulBootElapsed = SystemClock.elapsedRealtime()
                         }
                     }
+                    // After Airplane Mode turns off and the modem registers on the network, re-apply once
+                    // after 3s in case exiting Airplane Mode reloaded UiccProfile/CarrierConfig.
+                    delay(3000L)
+                    runCatching {
+                        applyAllSavedProfiles(
+                            store = store,
+                            savedDisguises = savedDisguises,
+                            savedIms = savedIms,
+                            useRoot = true,
+                            rootExecutor = rootExecutor,
+                            shizukuExecutor = shizukuExecutor,
+                            repository = repository,
+                        )
+                    }
                 } else {
-                    val delaySec = store.bootRestoreDelaySeconds.coerceIn(3, 30)
+                    // When Shizuku is selected, wait 15 seconds after startup before running
+                    val delaySec = if (wantShizuku) SHIZUKU_STARTUP_DELAY_SECONDS else store.bootRestoreDelaySeconds.coerceIn(15, 60)
+                    Log.i(TAG, "Shizuku mode: waiting ${delaySec}s after startup before applying saved profiles...")
                     delay(delaySec * 1000L)
-                    val succeeded = applyAllSavedProfiles(
-                        store = store,
-                        savedDisguises = savedDisguises,
-                        savedIms = savedIms,
-                        useRoot = false,
-                        rootExecutor = rootExecutor,
-                        repository = repository,
-                    )
+                    awaitSimReadyDuringBoot()
+                    // Wait up to 30 seconds for Shizuku binder so we never hang indefinitely
+                    kotlinx.coroutines.withTimeoutOrNull(30_000L) {
+                        shizukuController.awaitBinder()
+                    }
+                    shizukuController.refreshStatus()
+                    val succeeded = kotlinx.coroutines.withTimeoutOrNull(35_000L) {
+                        applyAllSavedProfiles(
+                            store = store,
+                            savedDisguises = savedDisguises,
+                            savedIms = savedIms,
+                            useRoot = false,
+                            rootExecutor = rootExecutor,
+                            shizukuExecutor = shizukuExecutor,
+                            repository = repository,
+                        )
+                    } ?: false
                     if (succeeded && isBootEvent) {
                         lastSuccessfulBootElapsed = SystemClock.elapsedRealtime()
                     }
@@ -198,10 +233,14 @@ class BootRestoreService : Service() {
         savedIms: com.riteldevelopment.carriertestoverride.data.PixelImsConfig?,
         useRoot: Boolean,
         rootExecutor: RootSuCommandExecutor,
+        shizukuExecutor: com.riteldevelopment.carriertestoverride.data.ShizukuCommandExecutor,
         repository: OverrideRepository,
     ): Boolean {
         val now = System.currentTimeMillis()
         var anyApplied = false
+        val currentSims = (com.riteldevelopment.carriertestoverride.data.SimRepository(applicationContext, store).scan()
+            as? com.riteldevelopment.carriertestoverride.data.SimScan.Success)?.sims.orEmpty()
+
         if (savedDisguises.isNotEmpty()) {
             if (useRoot && savedDisguises.size >= 2) {
                 val first = savedDisguises.first()
@@ -212,34 +251,41 @@ class BootRestoreService : Service() {
                 )
             }
             for (disguise in savedDisguises) {
+                val matchedSim = currentSims.firstOrNull { it.slotIndex == disguise.slotIndex }
+                    ?: currentSims.firstOrNull { it.subId == disguise.subId }
+                val effectiveDisguise = if (matchedSim != null && matchedSim.subId != disguise.subId) {
+                    disguise.copy(subId = matchedSim.subId)
+                } else {
+                    disguise
+                }
                 if (useRoot) {
                     rootExecutor.applyAospPixelSystemProps(
-                        subId = disguise.subId,
-                        slotIndex = disguise.slotIndex,
-                        mccMnc = disguise.mccMnc,
-                        countryIso = disguise.countryIso,
-                        carrierName = disguise.carrierName,
+                        subId = effectiveDisguise.subId,
+                        slotIndex = effectiveDisguise.slotIndex,
+                        mccMnc = effectiveDisguise.mccMnc,
+                        countryIso = effectiveDisguise.countryIso,
+                        carrierName = effectiveDisguise.carrierName,
                     )
                 }
                 val outcome = runCatching {
-                    repository.restoreSavedDisguiseAfterBoot(disguise)
+                    repository.restoreSavedDisguiseAfterBoot(effectiveDisguise)
                 }.onFailure { t ->
-                    Log.e(TAG, "Failed restoring disguise for subId=${disguise.subId}", t)
+                    Log.e(TAG, "Failed restoring disguise for subId=${effectiveDisguise.subId}", t)
                 }.getOrNull()
 
                 if (outcome != null && !outcome.isError) {
                     anyApplied = true
                     store.setFlags(
-                        subId = disguise.subId,
-                        simIdentity = disguise.simIdentity,
-                        appCountry = disguise.appCountry,
+                        subId = effectiveDisguise.subId,
+                        simIdentity = effectiveDisguise.simIdentity,
+                        appCountry = effectiveDisguise.appCountry,
                     )
                 } else if (useRoot) {
                     anyApplied = true
                     store.setFlags(
-                        subId = disguise.subId,
-                        simIdentity = disguise.simIdentity,
-                        appCountry = disguise.appCountry,
+                        subId = effectiveDisguise.subId,
+                        simIdentity = effectiveDisguise.simIdentity,
+                        appCountry = effectiveDisguise.appCountry,
                     )
                 }
             }
@@ -248,12 +294,17 @@ class BootRestoreService : Service() {
             }
         }
 
-        if (savedIms != null && useRoot) {
+        if (savedIms != null) {
             val targetSubIds = if (savedIms.syncBothSims) {
+                val fromCurrent = currentSims.map { it.subId }.distinct()
                 val fromSaved = savedDisguises.map { it.subId }.distinct()
-                if (fromSaved.size >= 2) fromSaved.toIntArray() else intArrayOf(1, 2)
+                when {
+                    fromCurrent.size >= 2 -> fromCurrent.toIntArray()
+                    fromSaved.size >= 2 -> fromSaved.toIntArray()
+                    else -> intArrayOf(1, 2)
+                }
             } else {
-                intArrayOf(savedDisguises.firstOrNull()?.subId ?: 1)
+                intArrayOf(currentSims.firstOrNull()?.subId ?: savedDisguises.firstOrNull()?.subId ?: 1)
             }
             val effectiveIms = if (savedIms.customCarrierName.isBlank() && savedDisguises.isNotEmpty()) {
                 val primary = savedDisguises.first()
@@ -264,7 +315,11 @@ class BootRestoreService : Service() {
             } else {
                 savedIms
             }
-            rootExecutor.applyPixelImsFeatures(targetSubIds, effectiveIms)
+            if (useRoot) {
+                rootExecutor.applyPixelImsFeatures(targetSubIds, effectiveIms)
+            } else {
+                runCatching { shizukuExecutor.applyPixelImsFeatures(targetSubIds, effectiveIms) }
+            }
             store.setImsActive(active = true, timestampMillis = now)
             anyApplied = true
         }
@@ -284,7 +339,7 @@ class BootRestoreService : Service() {
         val notification: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(getString(R.string.app_name))
-            .setContentText("Режим полёта (до 30 сек): применение подмены региона и IMS после запуска...")
+            .setContentText("Автовосстановление подмены региона и IMS после запуска...")
             .setOngoing(true)
             .build()
 
@@ -310,6 +365,7 @@ class BootRestoreService : Service() {
         private const val NOTIFICATION_ID = 4201
         private const val EXTRA_TRIGGER_ACTION = "extra_trigger_action"
         private const val MAX_AIRPLANE_HOLD_SECONDS = 30
+        private const val SHIZUKU_STARTUP_DELAY_SECONDS = 15
 
         private val bootRunLock = AtomicBoolean(false)
 
