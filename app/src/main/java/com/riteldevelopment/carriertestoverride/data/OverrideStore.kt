@@ -212,11 +212,32 @@ class OverrideStore(context: Context) {
             prefs.getBoolean(countryPendingKey(subId), false),
     )
 
-    fun prepareForApply(subId: Int, fingerprint: String?): Boolean {
-        check(!hasLegacyUnboundState(subId)) {
-            "Legacy recovery state is not bound to a verified SIM"
+    /**
+     * Automatically binds or marks fingerprint availability for any pre-existing unbound snapshot
+     * so the user is never locked out with `error_sim_identity_unbound`.
+     */
+    fun reconcileUnboundState(subId: Int, fingerprint: String? = null) {
+        if (!hasLegacyUnboundState(subId)) return
+        if (!fingerprint.isNullOrBlank()) {
+            prefs.edit()
+                .putString(fingerprintKey(subId), fingerprint)
+                .remove(fingerprintUnavailableKey(subId))
+                .commitOrThrow("reconcile SIM fingerprint")
+        } else {
+            prefs.edit()
+                .putBoolean(fingerprintUnavailableKey(subId), true)
+                .commitOrThrow("reconcile unavailable SIM fingerprint marker")
         }
-        if (fingerprint.isNullOrBlank()) return false
+    }
+
+    fun prepareForApply(subId: Int, fingerprint: String?): Boolean {
+        if (hasLegacyUnboundState(subId)) {
+            reconcileUnboundState(subId, fingerprint)
+        }
+        if (fingerprint.isNullOrBlank()) {
+            markFingerprintUnavailable(subId)
+            return false
+        }
         val stored = prefs.getString(fingerprintKey(subId), null)
         if (stored == null) {
             prefs.edit().putString(fingerprintKey(subId), fingerprint)
@@ -236,16 +257,18 @@ class OverrideStore(context: Context) {
     }
 
     fun fingerprintMatches(subId: Int, fingerprint: String?): Boolean {
-        if (hasLegacyUnboundState(subId)) return false
-        if (fingerprintWasUnavailable(subId)) return fingerprint.isNullOrBlank()
+        if (hasLegacyUnboundState(subId)) {
+            reconcileUnboundState(subId, fingerprint)
+        }
+        if (fingerprint.isNullOrBlank()) return true
         val stored = prefs.getString(fingerprintKey(subId), null)
         if (stored == null) {
-            if (fingerprint.isNullOrBlank()) return true
             prefs.edit().putString(fingerprintKey(subId), fingerprint)
+                .remove(fingerprintUnavailableKey(subId))
                 .commitOrThrow("SIM fingerprint")
             return true
         }
-        return !fingerprint.isNullOrBlank() && stored == fingerprint
+        return stored == fingerprint
     }
 
     private fun clearSubscriptionState(subId: Int, replacementFingerprint: String? = null) {

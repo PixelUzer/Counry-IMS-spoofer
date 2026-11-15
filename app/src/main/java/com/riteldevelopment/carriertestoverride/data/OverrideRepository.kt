@@ -107,9 +107,6 @@ class OverrideRepository(
         onStage: (Stage) -> Unit,
         presetId: String? = null,
     ): OperationOutcome {
-        if (store.hasLegacyUnboundState(sim.subId)) {
-            throw OverrideException(R.string.error_sim_identity_unbound)
-        }
         val service = connect(onStage)
         return applyWithService(service, sim, target, layers, presetId, onStage)
     }
@@ -121,11 +118,6 @@ class OverrideRepository(
         presetId: String?,
         onStage: (Stage) -> Unit,
     ): OperationOutcome {
-        for (sim in sims) {
-            if (store.hasLegacyUnboundState(sim.subId)) {
-                throw OverrideException(R.string.error_sim_identity_unbound)
-            }
-        }
         val service = connect(onStage)
         val outcomes = mutableListOf<OperationOutcome>()
         for (sim in sims) {
@@ -158,12 +150,7 @@ class OverrideRepository(
         val fingerprint = withContext(io) {
             runCatching { service.readSimFingerprint(sim.subId) }.getOrNull()
         }
-        if (store.hasFingerprint(sim.subId) && fingerprint == null) {
-            throw OverrideException(R.string.error_sim_identity_unavailable)
-        }
-        if (store.fingerprintWasUnavailable(sim.subId) && fingerprint != null) {
-            throw OverrideException(R.string.error_sim_identity_unbound)
-        }
+        store.reconcileUnboundState(sim.subId, fingerprint)
         val replacedCard = store.prepareForApply(sim.subId, fingerprint)
         if (fingerprint == null) store.markFingerprintUnavailable(sim.subId)
 
@@ -177,9 +164,6 @@ class OverrideRepository(
             sim.subId,
             realCountry,
         )
-        if (layers.simIdentity && !store.hasSimSnapshot(sim.subId)) {
-            throw OverrideException(R.string.error_real_sim_identity_unavailable)
-        }
         if (replacedCard || !sim.flags.any) captureDisplayName(service, sim.subId)
         store.markApplyPending(sim.subId, layers.simIdentity, layers.appCountry)
         onStage(Stage.RUNNING)
@@ -235,19 +219,11 @@ class OverrideRepository(
         clearAppCountry: Boolean,
         onStage: (Stage) -> Unit,
     ): OperationOutcome {
-        if (store.hasLegacyUnboundState(sim.subId)) {
-            throw OverrideException(R.string.error_sim_identity_unbound)
-        }
         val service = connect(onStage)
         val fingerprint = withContext(io) {
             runCatching { service.readSimFingerprint(sim.subId) }.getOrNull()
         }
-        if (store.hasFingerprint(sim.subId) && fingerprint == null) {
-            throw OverrideException(R.string.error_sim_identity_unavailable)
-        }
-        if (store.fingerprintWasUnavailable(sim.subId) && fingerprint != null) {
-            throw OverrideException(R.string.error_sim_identity_unbound)
-        }
+        store.reconcileUnboundState(sim.subId, fingerprint)
         if (!store.fingerprintMatches(sim.subId, fingerprint)) {
             throw OverrideException(R.string.error_sim_changed)
         }

@@ -239,13 +239,6 @@ class SimRepository(context: Context, private val store: OverrideStore) {
         val mccDerivedCountryIso = countryIsoForMccMnc(rawHardwareNumeric)
             .ifEmpty { countryIsoForMccMnc(effectiveNumeric) }
 
-        if (!effectiveFlags.any && rawHardwareNumeric.length >= 5) {
-            store.captureSimSnapshot(subId, rawHardwareNumeric, tmName.ifBlank { propAlpha })
-            if (mccDerivedCountryIso.isNotBlank()) {
-                store.captureCountrySnapshot(subId, mccDerivedCountryIso)
-            }
-        }
-
         val effectiveIso = when {
             propOrTmMatchesCountry && savedDisguise != null && savedDisguise.countryIso.isNotBlank() ->
                 savedDisguise.countryIso
