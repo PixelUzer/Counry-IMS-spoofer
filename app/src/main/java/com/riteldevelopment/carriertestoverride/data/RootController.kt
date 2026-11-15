@@ -228,12 +228,89 @@ class RootController(
         }
 
         /**
-         * Probes Root using:
-         * 1. `KsuWebUIStandalone`'s `createRootShell(true).use { it.isRoot }`
-         * 2. Fallback interactive stdin `su` across `SU_CANDIDATES` (including `/debug_ramdisk/su` for Magisk Alpha 31100).
+         * Requests and verifies Root using the exact interactive `su` flow that Termux uses:
+         * 1. Starts plain `su` (`ProcessBuilder("su")`) with `stdin` (`outputStream`) KEPT OPEN
+         *    (never closing `stdin` before `magiskd` responds, because closing `stdin` sends `POLLHUP`
+         *    and causes Magisk Alpha to abort the Superuser popup dialog before it appears).
+         * 2. Writes `"id\n"` and flushes while keeping `stdin` open, blocking on `readLine()` for up
+         *    to 30 seconds while the user sees the Magisk popup window and taps "Grant / Разрешить".
+         * 3. Once `uid=0` is received (Root granted in `magisk.db`), sends `"exit\n"` and closes the stream.
          */
         internal fun probeRootShellBlocking(): Boolean {
-            // 1. KsuWebUIStandalone libsu check
+            for (candidate in SU_CANDIDATES) {
+                if (candidate != "su" && !runCatching { File(candidate).exists() }.getOrDefault(false)) {
+                    continue
+                }
+                val granted = runCatching {
+                    val pb = ProcessBuilder(candidate)
+                    val env = pb.environment()
+                    val currentPath = env["PATH"].orEmpty()
+                    if (!currentPath.contains("/debug_ramdisk")) {
+                        env["PATH"] = "/debug_ramdisk:/system/bin:/system/xbin:/sbin:$currentPath"
+                    }
+                    pb.redirectErrorStream(true)
+                    val process = pb.start()
+                    val writer = process.outputStream.bufferedWriter()
+                    val reader = process.inputStream.bufferedReader()
+
+                    // Keep stdin OPEN while Magisk shows the interactive Superuser prompt dialog!
+                    writer.write("id\n")
+                    writer.flush()
+
+                    var uidZeroFound = false
+                    val readerFuture = App.executor.submit<Boolean> {
+                        try {
+                            var line: String?
+                            while (reader.readLine().also { line = it } != null) {
+                                val current = line.orEmpty().trim()
+                                if (current.contains("uid=0")) {
+                                    uidZeroFound = true
+                                    break
+                                }
+                            }
+                            uidZeroFound
+                        } catch (_: Throwable) {
+                            false
+                        }
+                    }
+
+                    val ok = try {
+                        readerFuture.get(30, TimeUnit.SECONDS)
+                    } catch (_: Throwable) {
+                        false
+                    }
+
+                    // Only AFTER Magisk has answered (or 30s timeout elapsed) do we send exit and close stdin
+                    runCatching {
+                        writer.write("exit\n")
+                        writer.flush()
+                        writer.close()
+                    }
+                    if (!process.waitFor(2, TimeUnit.SECONDS)) {
+                        process.destroyForcibly()
+                    }
+
+                    if (ok) {
+                        resolvedSuBinary = candidate
+                        val ver = runCatching {
+                            withNewRootShell(true) {
+                                ShellUtils.fastCmd(this, "su -v").trim()
+                            }
+                        }.getOrDefault("")
+                        if (ver.isNotEmpty()) {
+                            cachedSuVersion = ver
+                        }
+                    }
+                    ok
+                }.getOrDefault(false)
+
+                if (granted) {
+                    nativeRootGranted = true
+                    return true
+                }
+            }
+
+            // Secondary fallback via libsu createRootShell(true)
             val libsuRoot = runCatching {
                 createRootShell(true).use { shell ->
                     val ok = shell.isRoot
@@ -248,52 +325,6 @@ class RootController(
             if (libsuRoot) {
                 nativeRootGranted = true
                 return true
-            }
-
-            // 2. Magisk Alpha 31100 fallback: test candidate su binaries (/debug_ramdisk/su, su, etc.)
-            // via interactive stdin ("id\nexit\n")
-            for (candidate in SU_CANDIDATES) {
-                if (candidate != "su" && !runCatching { File(candidate).exists() }.getOrDefault(false)) {
-                    continue
-                }
-                val granted = runCatching {
-                    val pb = ProcessBuilder(candidate)
-                    val env = pb.environment()
-                    val currentPath = env["PATH"].orEmpty()
-                    if (!currentPath.contains("/debug_ramdisk")) {
-                        env["PATH"] = "/debug_ramdisk:/system/bin:/system/xbin:/sbin:$currentPath"
-                    }
-                    pb.redirectErrorStream(true)
-                    val process = pb.start()
-                    process.outputStream.bufferedWriter().use { writer ->
-                        writer.write("id\n")
-                        writer.write("su -v 2>/dev/null || true\n")
-                        writer.write("exit\n")
-                        writer.flush()
-                    }
-                    val output = process.inputStream.bufferedReader().use { it.readText() }.trim()
-                    val finished = process.waitFor(30, TimeUnit.SECONDS)
-                    if (!finished) {
-                        process.destroyForcibly()
-                        false
-                    } else {
-                        val ok = output.contains("uid=0")
-                        if (ok) {
-                            resolvedSuBinary = candidate
-                            val verLine = output.lineSequence()
-                                .map { it.trim() }
-                                .firstOrNull { !it.startsWith("uid=") && it.isNotEmpty() }
-                                .orEmpty()
-                            if (verLine.isNotEmpty()) cachedSuVersion = verLine
-                        }
-                        ok
-                    }
-                }.getOrDefault(false)
-
-                if (granted) {
-                    nativeRootGranted = true
-                    return true
-                }
             }
 
             nativeRootGranted = false

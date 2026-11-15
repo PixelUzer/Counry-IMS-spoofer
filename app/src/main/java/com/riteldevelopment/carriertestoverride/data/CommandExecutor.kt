@@ -223,39 +223,57 @@ class RootSuCommandExecutor(
     }
 
     /**
-     * Boot Radio Hold via `libsu` `Shell.cmd(...).exec()`:
-     * Uses standard `cmd connectivity airplane-mode` without touching persistent `cell_on=0`
-     * or raw Binder transaction numbers (`service call phone 147`), which can leave the Pixel
-     * Tensor modem disabled across reboots on Android 16 (Pixel 10 Pro XL).
+     * Post-reboot Airplane Mode controller:
+     * 1. Immediately enables Airplane Mode (without disabling the hardware modem or setting `cell_on=0`).
+     * 2. Runs [onApplyWhileRadioHeld] inside a hard 30-second timeout (`withTimeoutOrNull(30_000L)`).
+     * 3. As soon as the disguise is applied (early completion), OR after 30 seconds if anything fails
+     *    or times out, immediately disables Airplane Mode and re-enables cellular network registration
+     *    inside a `NonCancellable` `finally` block so the phone is never left without network.
      */
     override suspend fun holdRadioDuringBootAndApply(
         holdSeconds: Int,
         onApplyWhileRadioHeld: suspend () -> Unit,
     ): Boolean = withContext(ioDispatcher) {
-        val clampedSeconds = holdSeconds.coerceIn(2, 60)
-        val watchdogSeconds = clampedSeconds + 5
-        // 1. Spawn a detached root watchdog timer so even if the phone reboots or kills the service
-        //    mid-hold, airplane mode is turned off and the modem is re-enabled automatically.
+        val maxTimeoutSeconds = 30
+        // 1. Enable Airplane Mode and start an independent OS-level 30s safety timer with closed FDs
         execSuCommand(
-            "nohup sh -c 'sleep $watchdogSeconds; settings put global cell_on 1; settings put global airplane_mode_on 0; cmd connectivity airplane-mode disable; cmd phone radio enable' >/dev/null 2>&1 & " +
+            "(sleep $maxTimeoutSeconds; " +
+                "settings put global cell_on 1; " +
+                "settings put global enable_cellular_on_boot 1; " +
+                "settings put global airplane_mode_on 0; " +
+                "cmd connectivity airplane-mode disable; " +
+                "am broadcast -a android.intent.action.AIRPLANE_MODE --ez state false; " +
+                "cmd phone radio enable; " +
+                "svc data enable) </dev/null >/dev/null 2>&1 & " +
                 "settings put global cell_on 1 >/dev/null 2>&1; " +
                 "settings put global airplane_mode_on 1 >/dev/null 2>&1; " +
                 "cmd connectivity airplane-mode enable >/dev/null 2>&1; " +
-                "echo RADIO_HELD"
+                "am broadcast -a android.intent.action.AIRPLANE_MODE --ez state true >/dev/null 2>&1; " +
+                "echo AIRPLANE_MODE_ENABLED"
         )
         try {
-            // 2. Wait the configured hold window and apply Region Override + custom operator name + Pixel IMS
-            delay(clampedSeconds * 1000L)
-            onApplyWhileRadioHeld()
+            // 2. Execute the spoof within at most 30 seconds; exits as soon as onApplyWhileRadioHeld() finishes
+            kotlinx.coroutines.withTimeoutOrNull(maxTimeoutSeconds * 1000L) {
+                runCatching {
+                    onApplyWhileRadioHeld()
+                }
+            }
         } finally {
-            // 3. Always restore cell_on=1, disable airplane mode, and enable phone radio
-            execSuCommand(
-                "settings put global cell_on 1 >/dev/null 2>&1; " +
-                    "settings put global airplane_mode_on 0 >/dev/null 2>&1; " +
-                    "cmd connectivity airplane-mode disable >/dev/null 2>&1; " +
-                    "cmd phone radio enable >/dev/null 2>&1; " +
-                    "echo RADIO_RELEASED"
-            )
+            // 3. Immediately turn off Airplane Mode and restore network registration (whether spoof succeeded early or timed out at 30s)
+            withContext(kotlinx.coroutines.NonCancellable) {
+                val releaseScript =
+                    "settings put global cell_on 1 >/dev/null 2>&1; " +
+                        "settings put global enable_cellular_on_boot 1 >/dev/null 2>&1; " +
+                        "settings put global airplane_mode_on 0 >/dev/null 2>&1; " +
+                        "cmd connectivity airplane-mode disable >/dev/null 2>&1; " +
+                        "am broadcast -a android.intent.action.AIRPLANE_MODE --ez state false >/dev/null 2>&1; " +
+                        "cmd phone radio enable >/dev/null 2>&1; " +
+                        "svc data enable >/dev/null 2>&1; " +
+                        "echo AIRPLANE_MODE_DISABLED"
+                execSuCommand(releaseScript)
+                delay(1500L)
+                execSuCommand(releaseScript)
+            }
         }
         true
     }

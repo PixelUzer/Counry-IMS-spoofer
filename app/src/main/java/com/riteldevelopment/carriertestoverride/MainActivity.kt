@@ -137,10 +137,22 @@ class MainActivity : ComponentActivity() {
         viewModel.refreshRoot()
         viewModel.refreshSims()
         viewModel.refreshTargetApps()
-        // Run checkRoot() once the Activity decorView is attached and resumed (including when returning
-        // from Magisk Alpha after toggling Superuser access).
-        window.decorView.post {
-            checkRoot()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && !RootController.nativeRootGranted) {
+            // Wait 700ms after the Activity window has gained focus so the launch animation is 100%
+            // complete and the process is settled in PROCESS_STATE_TOP before spawning `su` (just like
+            // typing `su` in an already-open Termux window).
+            App.handler.postDelayed(
+                {
+                    if (hasWindowFocus() && !isFinishing && !isDestroyed) {
+                        checkRoot()
+                    }
+                },
+                700L,
+            )
         }
     }
 
