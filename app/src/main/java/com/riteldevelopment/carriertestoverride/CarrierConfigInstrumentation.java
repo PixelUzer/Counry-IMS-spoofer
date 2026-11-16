@@ -38,6 +38,8 @@ public final class CarrierConfigInstrumentation extends Instrumentation {
     static final String ARG_COUNTRY_ISO = "country_iso";
     static final String ARG_CARRIER_NAME = "carrier_name";
     static final String ARG_OVERRIDE_NAME = "override_name";
+    static final String ARG_INFLATE_SIGNAL = "inflate_signal";
+    static final String ARG_FORCE_LTE_PLUS = "force_lte_plus";
 
     static final String ACTION_PROBE = "probe";
     static final String ACTION_APPLY_TRANSIENT = "apply_transient";
@@ -87,11 +89,12 @@ public final class CarrierConfigInstrumentation extends Instrumentation {
                 }
 
                 if (ACTION_APPLY_TRANSIENT.equals(action)) {
-                    PersistableBundle values = buildOverrideBundle(arguments);
+                    PersistableBundle values = buildOverrideBundle(getTargetContext(), arguments);
                     boolean settled = writeAndAwaitReload(manager, subId, values);
+                    String isoReported = values.getString(KEY_COUNTRY_ISO);
                     result.putString("message", "App country: wrote a transient CarrierConfig override"
-                            + "\nsubId=" + subId + ", ISO="
-                            + values.getString(KEY_COUNTRY_ISO)
+                            + "\nsubId=" + subId
+                            + (isoReported != null ? ", ISO=" + isoReported : ", standalone AOSP tweaks")
                             + (values.getBoolean(KEY_OVERRIDE_NAME)
                             ? ", displayName=" + values.getString(KEY_CARRIER_NAME) : "")
                             + (settled ? ""
@@ -101,6 +104,16 @@ public final class CarrierConfigInstrumentation extends Instrumentation {
                     String restoredIso = restoreCountryCacheIfAvailable(
                             manager, subId, arguments);
                     boolean settled = writeAndAwaitReload(manager, subId, null, false);
+                    if (!TelephonyBridge.isSamsungOneUi()) {
+                        PersistableBundle standaloneTweaks = new PersistableBundle();
+                        boolean inflateSignal = resolveInflateSignal(getTargetContext(), arguments);
+                        boolean forceLtePlus = resolveForceLtePlus(getTargetContext(), arguments);
+                        CarrierConfigBridge.populateAospTweaks(
+                                standaloneTweaks, inflateSignal, forceLtePlus);
+                        if (!standaloneTweaks.isEmpty()) {
+                            writeAndAwaitReload(manager, subId, standaloneTweaks, false);
+                        }
+                    }
                     result.putString("message", "App country: cleared the transient CarrierConfig override"
                             + (restoredIso == null ? ""
                             : "\nSamsung's SIM country cache was warmed back to " + restoredIso + " first")
@@ -172,29 +185,69 @@ public final class CarrierConfigInstrumentation extends Instrumentation {
                 value.getBytes(StandardCharsets.UTF_8)));
     }
 
-    private static PersistableBundle buildOverrideBundle(Bundle arguments) {
+    private static boolean resolveInflateSignal(Context context, Bundle arguments) {
+        if (TelephonyBridge.isSamsungOneUi()) {
+            return false;
+        }
+        if (arguments != null && arguments.containsKey(ARG_INFLATE_SIGNAL)) {
+            return booleanArgument(arguments.get(ARG_INFLATE_SIGNAL), false);
+        }
+        if (context != null) {
+            try {
+                return new com.riteldevelopment.carriertestoverride.data.OverrideStore(context)
+                        .inflateSignalStrength();
+            } catch (Throwable ignored) {
+            }
+        }
+        return CarrierConfigBridge.isInflateSignalStrengthEnabled();
+    }
+
+    private static boolean resolveForceLtePlus(Context context, Bundle arguments) {
+        if (TelephonyBridge.isSamsungOneUi()) {
+            return false;
+        }
+        if (arguments != null && arguments.containsKey(ARG_FORCE_LTE_PLUS)) {
+            return booleanArgument(arguments.get(ARG_FORCE_LTE_PLUS), false);
+        }
+        if (context != null) {
+            try {
+                return new com.riteldevelopment.carriertestoverride.data.OverrideStore(context)
+                        .forceLtePlusAggregation();
+            } catch (Throwable ignored) {
+            }
+        }
+        return CarrierConfigBridge.isForceLtePlusAggregationEnabled();
+    }
+
+    private static PersistableBundle buildOverrideBundle(Context context, Bundle arguments) {
         String iso = arguments.getString(ARG_COUNTRY_ISO, "")
                 .trim().toLowerCase(Locale.ROOT);
-        if (!iso.matches("[a-z]{2}")) {
+        boolean hasCountry = !iso.isEmpty() && !"-".equals(iso);
+        if (hasCountry && !iso.matches("[a-z]{2}")) {
             throw new IllegalArgumentException("Country ISO must be two letters");
         }
         PersistableBundle values = new PersistableBundle();
-        values.putString(KEY_COUNTRY_ISO, iso);
-        if (booleanArgument(arguments.get(ARG_OVERRIDE_NAME), true)) {
-            String carrierName = arguments.getString(ARG_CARRIER_NAME, "").trim();
-            if (carrierName.isEmpty()) {
-                throw new IllegalArgumentException(
-                        "Carrier name must not be empty when overriding the display name");
+        if (hasCountry) {
+            values.putString(KEY_COUNTRY_ISO, iso);
+            if (booleanArgument(arguments.get(ARG_OVERRIDE_NAME), true)) {
+                String carrierName = arguments.getString(ARG_CARRIER_NAME, "").trim();
+                if (carrierName.isEmpty()) {
+                    throw new IllegalArgumentException(
+                            "Carrier name must not be empty when overriding the display name");
+                }
+                values.putBoolean(KEY_OVERRIDE_NAME, true);
+                values.putString(KEY_CARRIER_NAME, carrierName);
+            } else {
+                // Written explicitly rather than left out. CarrierConfigLoader *merges* a non-null override
+                // bundle into whatever is already in place — only a null bundle resets it — so omitting the
+                // key does not switch a previous apply's name override off. It silently keeps it, while this
+                // run's success message, built from the local bundle, reports no display name at all.
+                values.putBoolean(KEY_OVERRIDE_NAME, false);
             }
-            values.putBoolean(KEY_OVERRIDE_NAME, true);
-            values.putString(KEY_CARRIER_NAME, carrierName);
-        } else {
-            // Written explicitly rather than left out. CarrierConfigLoader *merges* a non-null override
-            // bundle into whatever is already in place — only a null bundle resets it — so omitting the
-            // key does not switch a previous apply's name override off. It silently keeps it, while this
-            // run's success message, built from the local bundle, reports no display name at all.
-            values.putBoolean(KEY_OVERRIDE_NAME, false);
         }
+        boolean inflateSignal = resolveInflateSignal(context, arguments);
+        boolean forceLtePlus = resolveForceLtePlus(context, arguments);
+        CarrierConfigBridge.populateAospTweaks(values, inflateSignal, forceLtePlus);
         return values;
     }
 
@@ -249,28 +302,6 @@ public final class CarrierConfigInstrumentation extends Instrumentation {
         return iso;
     }
 
-    /**
-     * Writes the override and does not return until the carrier config reload it triggers has landed.
-     *
-     * <p>{@code overrideConfig} returns as soon as the bundle is handed over, while the reload it kicks
-     * off runs asynchronously. Returning before that reload finishes would leave the caller writing its
-     * next layer into an indeterminate state, so this waits for
-     * {@code ACTION_CARRIER_CONFIG_CHANGED} — the framework's own signal that the reload completed.</p>
-     *
-     * <p>Note what this does <em>not</em> do: it does not stop the IMS deregistration. That was the
-     * hypothesis it was written for — that the SIM identity write was racing the reload — and it was
-     * tested and did not hold. Applying both layers with the reload confirmed complete, and with an
-     * extra 2.5s on top, still deregistered IMS on SM-S938B. It is kept because not racing an
-     * asynchronous reload you just triggered is correct regardless, and because the negative result is
-     * worth keeping reproducible; it is not kept as a fix, and nothing should be worded as though the
-     * cost were gone.</p>
-     *
-     * <p>Waiting on {@code getSimCountryIso} was tried first and is useless here: it reports the new
-     * value the instant the bundle is accepted, so it returns before anything has reloaded.</p>
-     *
-     * <p>Returns whether the reload was observed. A write that landed without a confirming broadcast is
-     * still a write that landed, so this reports rather than throws.</p>
-     */
     private boolean writeAndAwaitReload(CarrierConfigManager manager, int subId,
             PersistableBundle values) throws Exception {
         return writeAndAwaitReload(manager, subId, values, false);
@@ -297,7 +328,16 @@ public final class CarrierConfigInstrumentation extends Instrumentation {
         context.registerReceiver(receiver,
                 new IntentFilter(CarrierConfigManager.ACTION_CARRIER_CONFIG_CHANGED));
         try {
-            invokeOverride(manager, subId, values, persistent);
+            if (values != null && !persistent && !TelephonyBridge.isSamsungOneUi()) {
+                // Clear previous transient keys first so turning a switch OFF removes its keys
+                // from CarrierConfigLoader's merged override bundle.
+                invokeOverride(manager, subId, null, false);
+                if (!values.isEmpty()) {
+                    invokeOverride(manager, subId, values, false);
+                }
+            } else {
+                invokeOverride(manager, subId, values, persistent);
+            }
             observed = reloaded.await(SETTLE_CEILING_MILLIS, TimeUnit.MILLISECONDS);
         } finally {
             try {

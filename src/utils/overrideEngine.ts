@@ -80,6 +80,8 @@ export interface SimImsFeaturesState {
   fiveGPlusIconActive: boolean;
   fiveGThresholdActive: boolean;
   show4GForLteActive: boolean;
+  inflateSignalStrengthActive?: boolean;
+  forceLtePlusAggregationActive?: boolean;
   tiktokFixActive: boolean;
 }
 
@@ -140,6 +142,8 @@ export interface PixelImsConfigState {
   enable5GThreshold: boolean;
   enable5GPlusIcon: boolean;
   enableShow4GForLTE: boolean;
+  inflateSignalStrength?: boolean;
+  forceLtePlusAggregation?: boolean;
   enableTikTokNetworkFix: boolean;
   preferPersistent: boolean;
   customCarrierName: string;
@@ -270,6 +274,17 @@ export const DEVICE_PROFILES: DeviceHardwareSpec[] = [
     buildFingerprint: 'samsung/pa3qzcx/pa3q:16/BP2A.250605.031.A3/S9380ZCU1AYB9:user/release-keys',
   },
   {
+    id: 'samsung-s24-lineageos-aosp',
+    manufacturer: 'samsung',
+    brand: 'samsung',
+    model: 'SM-S928B',
+    device: 'e3q',
+    apiLevel: 35,
+    androidRelease: '15',
+    aospFlavor: 'LineageOS 22.2 (AOSP)',
+    buildFingerprint: 'samsung/lineage_e3q/e3q:15/AP4A.250205.002/eng.root:userdebug/test-keys',
+  },
+  {
     id: 'aosp-lineageos-pixel8',
     manufacturer: 'Google',
     brand: 'google',
@@ -293,6 +308,26 @@ export const DEVICE_PROFILES: DeviceHardwareSpec[] = [
   },
 ];
 
+/**
+ * Checks specifically for Samsung One UI via `ro.build.version.oneui` or
+ * `com.samsung.android.feature.SemFloatingFeature` (and NOT just Build.MANUFACTURER),
+ * so custom AOSP ROMs on Samsung devices remain unlocked.
+ */
+export function isSamsungOneUiDetected(spec: DeviceHardwareSpec): boolean {
+  const fp = spec.buildFingerprint.toLowerCase();
+  const hasCustomAospMarker =
+    Boolean(spec.aospFlavor) ||
+    fp.includes('lineage_') ||
+    fp.includes('crdroid') ||
+    fp.includes('evolution_') ||
+    fp.includes('pixelexperience') ||
+    fp.includes('grapheneos');
+  if (hasCustomAospMarker) {
+    return false;
+  }
+  return Boolean(spec.oneUiVersion && spec.oneUiVersion.trim().length > 0);
+}
+
 export function detectFirmwareProfile(spec: DeviceHardwareSpec): FirmwareProfileInfo {
   const mfr = spec.manufacturer.toLowerCase();
   const brand = spec.brand.toLowerCase();
@@ -306,7 +341,7 @@ export function detectFirmwareProfile(spec: DeviceHardwareSpec): FirmwareProfile
     fp.includes('pixelexperience') ||
     fp.includes('grapheneos');
 
-  if ((mfr.includes('samsung') || brand.includes('samsung')) && !hasCustomAospMarker) {
+  if (isSamsungOneUiDetected(spec) || ((mfr.includes('samsung') || brand.includes('samsung')) && !hasCustomAospMarker)) {
     const oneUiLabel = spec.oneUiVersion ? `One UI ${spec.oneUiVersion}` : 'One UI (Stock)';
     return {
       kind: 'SAMSUNG_ONEUI',
@@ -721,6 +756,10 @@ export function applyPixelImsToSims(params: {
   privilege: ResolvedPrivilegeBackend;
 }): { updatedSims: SimSlotState[]; affectedSlots: number[]; diagnosticLog: string } {
   const { sims, selectedSimIndex, config, device, firmware, privilege } = params;
+  const oneUiLocked =
+    isSamsungOneUiDetected(device) || firmware.kind === 'SAMSUNG_ONEUI';
+  const effectiveInflateSignal = !oneUiLocked && Boolean(config.inflateSignalStrength);
+  const effectiveForceLtePlus = !oneUiLocked && Boolean(config.forceLtePlusAggregation);
 
   const targetIndices = config.syncBothSims
     ? sims.map((_, i) => i)
@@ -746,13 +785,31 @@ export function applyPixelImsToSims(params: {
         fiveGNrActive: config.enable5GNR,
         fiveGPlusIconActive: config.enable5GNR && config.enable5GPlusIcon,
         fiveGThresholdActive: config.enable5GNR && config.enable5GThreshold,
-        show4GForLteActive: config.enableShow4GForLTE,
+        show4GForLteActive: effectiveForceLtePlus ? false : config.enableShow4GForLTE,
+        inflateSignalStrengthActive: effectiveInflateSignal,
+        forceLtePlusAggregationActive: effectiveForceLtePlus,
         tiktokFixActive: config.enableTikTokNetworkFix,
       },
     };
   });
 
   const targetSubIds = targetIndices.map((idx) => sims[idx]?.subId ?? idx + 1);
+  const aospTweakLines: string[] = [];
+  if (oneUiLocked) {
+    aospTweakLines.push(
+      'aosp_carrier_tweaks=LOCKED (Samsung One UI detected via ro.build.version.oneui / SemFloatingFeature; keys omitted from PersistableBundle)'
+    );
+  } else {
+    aospTweakLines.push(
+      effectiveInflateSignal
+        ? 'aosp_inflate_signal=inflate_signal_strength_bool:true'
+        : 'aosp_inflate_signal=removed (standard carrier scale)',
+      effectiveForceLtePlus
+        ? 'aosp_force_lte_plus=hide_lte_plus_data_icon_bool:false, lte_plus_threshold_bandwidth_khz_int:0, show_4g_for_lte_data_icon_bool:false'
+        : 'aosp_force_lte_plus=removed'
+    );
+  }
+
   const diagnosticLog = [
     'SRO-PIXEL-IMS-DIAGNOSTIC/2',
     'module=carrier-ims-for-pixel (PixelImsInstrumentationBridge)',
@@ -760,7 +817,8 @@ export function applyPixelImsToSims(params: {
     `device=${device.manufacturer} ${device.model} (${firmware.romLabel})`,
     `sync_both_sims=${config.syncBothSims} (applied_subIds=${targetSubIds.join(',')})`,
     `keys_applied=VoLTE:${config.enableVoLTE}, VoWiFi:${config.enableVoWiFi}, VoNR:${config.enableVoNR}, VT:${config.enableVT}, CrossSIM:${config.enableCrossSIM}, UT:${config.enableUT}`,
-    `5g_keys=5G_NR_NSA_SA:${config.enable5GNR}, 5GA_Plus_110MHz:${config.enable5GPlusIcon}, 5G_Thresholds:${config.enable5GThreshold}, Show4G:${config.enableShow4GForLTE}`,
+    `5g_keys=5G_NR_NSA_SA:${config.enable5GNR}, 5GA_Plus_110MHz:${config.enable5GPlusIcon}, 5G_Thresholds:${config.enable5GThreshold}, Show4G:${effectiveForceLtePlus ? false : config.enableShow4GForLTE}`,
+    ...aospTweakLines,
     `carrier_config_loader=overrideConfig(persistent=${config.preferPersistent}) -> IMS_REGISTERED=true`,
   ].join('\n');
 
@@ -796,6 +854,8 @@ export function resetPixelImsOnSims(params: {
         fiveGPlusIconActive: false,
         fiveGThresholdActive: false,
         show4GForLteActive: false,
+        inflateSignalStrengthActive: false,
+        forceLtePlusAggregationActive: false,
         tiktokFixActive: false,
       },
     };

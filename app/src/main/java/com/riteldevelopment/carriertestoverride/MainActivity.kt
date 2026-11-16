@@ -104,6 +104,8 @@ class MainActivity : ComponentActivity() {
                         onBootRadioHoldChange = viewModel::setBootRadioHoldEnabled,
                         onBootRestoreDelayChange = viewModel::setBootRestoreDelaySeconds,
                         onAutoRestartIntervalChange = viewModel::setAutoRestartIntervalMinutes,
+                        onInflateSignalStrengthChange = viewModel::setInflateSignalStrength,
+                        onForceLtePlusAggregationChange = viewModel::setForceLtePlusAggregation,
                         onOpenRootManager = viewModel::openRootManager,
                         onRequestRootInteractive = viewModel::requestRootPermissionInteractive,
                         onRequestInitialRoot = viewModel::requestInitialRootOnScreenFocus,

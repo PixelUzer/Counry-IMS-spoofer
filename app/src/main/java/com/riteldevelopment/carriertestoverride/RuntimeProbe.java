@@ -108,7 +108,12 @@ public final class RuntimeProbe {
                     Integer.parseInt(args[1])));
             return;
         }
-        if ("apply-full".equals(command) && args.length == 9) {
+        if ("apply-full".equals(command) && (args.length == 9 || args.length == 11)) {
+            if (args.length == 11) {
+                CarrierConfigBridge.setAospTweaksState(
+                        Boolean.parseBoolean(args[9]),
+                        Boolean.parseBoolean(args[10]));
+            }
             System.out.println(new CarrierOverrideUserService().applyRegionOverride(
                     Integer.parseInt(args[1]),
                     nullable(args[2]),
@@ -120,7 +125,22 @@ public final class RuntimeProbe {
                     Boolean.parseBoolean(args[8])));
             return;
         }
-        if ("restore-full".equals(command) && args.length == 10) {
+        if ("aosp-tweaks".equals(command) && args.length == 7) {
+            System.out.println(new CarrierOverrideUserService().applyAospCarrierTweaks(
+                    Integer.parseInt(args[1]),
+                    nullable(args[2]),
+                    nullable(args[3]),
+                    Boolean.parseBoolean(args[4]),
+                    Boolean.parseBoolean(args[5]),
+                    Boolean.parseBoolean(args[6])));
+            return;
+        }
+        if ("restore-full".equals(command) && (args.length == 10 || args.length == 12)) {
+            if (args.length == 12) {
+                CarrierConfigBridge.setAospTweaksState(
+                        Boolean.parseBoolean(args[10]),
+                        Boolean.parseBoolean(args[11]));
+            }
             System.out.println(new CarrierOverrideUserService().restoreTransient(
                     Integer.parseInt(args[1]),
                     nullable(args[2]),

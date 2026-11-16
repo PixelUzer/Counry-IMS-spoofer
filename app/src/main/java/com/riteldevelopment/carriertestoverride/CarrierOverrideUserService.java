@@ -105,6 +105,17 @@ public final class CarrierOverrideUserService extends ICarrierOverrideService.St
             } catch (Throwable throwable) {
                 appendSection(result, failure(COUNTRY_LAYER_APPLY_FAILED, throwable));
             }
+        } else if (!TelephonyBridge.isSamsungOneUi()
+                && (CarrierConfigBridge.isInflateSignalStrengthEnabled()
+                || CarrierConfigBridge.isForceLtePlusAggregationEnabled())) {
+            try {
+                appendSection(result, CarrierConfigBridge.applyAospCarrierTweaks(subId,
+                        null, null, false,
+                        CarrierConfigBridge.isInflateSignalStrengthEnabled(),
+                        CarrierConfigBridge.isForceLtePlusAggregationEnabled()));
+            } catch (Throwable throwable) {
+                Log.w(TAG, "Standalone AOSP tweaks apply failed", throwable);
+            }
         }
         if (overrideSimIdentity) {
             attempted++;
@@ -121,6 +132,23 @@ public final class CarrierOverrideUserService extends ICarrierOverrideService.St
         }
         appendSection(result, "Layers: " + succeeded + "/" + attempted + " succeeded");
         return result.toString();
+    }
+
+    @Override
+    public String applyAospCarrierTweaks(int subId, String countryIso, String carrierName,
+            boolean overrideCarrierName, boolean inflateSignalStrength,
+            boolean forceLtePlusAggregation) {
+        try {
+            return CarrierConfigBridge.applyAospCarrierTweaks(
+                    subId,
+                    countryIso,
+                    carrierName,
+                    overrideCarrierName,
+                    inflateSignalStrength,
+                    forceLtePlusAggregation);
+        } catch (Throwable throwable) {
+            return failure("Applying AOSP CarrierConfig tweaks failed", throwable);
+        }
     }
 
     /** Stable machine marker recovered by the UI; do not translate or paraphrase. */

@@ -87,14 +87,20 @@ class BootRestoreService : Service() {
             }.getOrDefault(applicationContext)
 
             val store = OverrideStore(dpContext)
+            store.enforceOneUiLockIfNeeded()
+            CarrierConfigBridge.setAospTweaksState(
+                store.inflateSignalStrength(),
+                store.forceLtePlusAggregation(),
+            )
             if (!store.autoRestoreOnBoot && triggerAction != BootRestoreReceiver.ACTION_AUTO_RESTART_SPOOF) {
                 return
             }
 
             val savedDisguises = store.loadAllActiveDisguises()
             val savedIms = store.loadPixelImsConfig()
-            if (savedDisguises.isEmpty() && savedIms == null) {
-                Log.i(TAG, "No saved SIM disguise or Pixel IMS config to restore on $triggerAction")
+            val hasAospTweaks = store.hasAnyAospCarrierTweakEnabled()
+            if (savedDisguises.isEmpty() && savedIms == null && !hasAospTweaks) {
+                Log.i(TAG, "No saved SIM disguise, AOSP CarrierConfig tweak, or Pixel IMS config to restore on $triggerAction")
                 return
             }
 
@@ -277,6 +283,17 @@ class BootRestoreService : Service() {
             }
             if (anyApplied) {
                 store.setOverrideActive(active = true, timestampMillis = now)
+            }
+        } else if (store.hasAnyAospCarrierTweakEnabled() && currentSims.isNotEmpty()) {
+            val outcome = runCatching {
+                repository.applyAospCarrierTweaks(
+                    sims = currentSims,
+                    inflateSignalStrength = store.inflateSignalStrength(),
+                    forceLtePlusAggregation = store.forceLtePlusAggregation(),
+                )
+            }.getOrNull()
+            if (outcome != null && !outcome.isError) {
+                anyApplied = true
             }
         }
 

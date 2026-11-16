@@ -13,6 +13,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.riteldevelopment.carriertestoverride.BootRestoreReceiver
 import com.riteldevelopment.carriertestoverride.BuildConfig
+import com.riteldevelopment.carriertestoverride.CarrierConfigBridge
 import com.riteldevelopment.carriertestoverride.R
 import com.riteldevelopment.carriertestoverride.data.FirmwareProfile
 import com.riteldevelopment.carriertestoverride.data.InstrumentationHost
@@ -48,6 +49,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 class OverrideViewModel(application: Application) : AndroidViewModel(application) {
 
     private val store = OverrideStore(application)
+    private val detectedOneUiOnStartup = store.enforceOneUiLockIfNeeded()
     private val sims = SimRepository(application, store)
     private val apps = TargetAppRepository(application, store)
     private val notifier = OverrideNotifier(application)
@@ -73,6 +75,9 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
             bootRadioHoldEnabled = store.bootRadioHoldEnabled(),
             bootRestoreDelaySeconds = store.bootRestoreDelaySeconds(),
             autoRestartIntervalMinutes = store.autoRestartIntervalMinutes(),
+            inflateSignalStrength = if (detectedOneUiOnStartup) false else store.inflateSignalStrength(),
+            forceLtePlusAggregation = if (detectedOneUiOnStartup) false else store.forceLtePlusAggregation(),
+            isSamsungOneUi = detectedOneUiOnStartup,
             pixelImsConfig = store.loadPixelImsConfig()
                 ?: com.riteldevelopment.carriertestoverride.data.PixelImsConfig(),
             imsRegistered = store.isImsActive(),
@@ -109,6 +114,10 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
     private val mainHandler = Handler(Looper.getMainLooper())
 
     init {
+        CarrierConfigBridge.setAospTweaksState(
+            store.inflateSignalStrength(),
+            store.forceLtePlusAggregation(),
+        )
         shizuku.start()
         // Do NOT call su / Shell.getShell() in init while the Activity is not yet drawn/focused,
         // otherwise Magisk silently blocks the superuser dialog.
@@ -442,6 +451,116 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
         BootRestoreReceiver.schedulePeriodicRestart(context, coerced)
     }
 
+    /**
+     * Тумблер 1: «5 полосок сигнала (AOSP)» (`inflate_signal_strength_bool = true`).
+     * Автоматически блокируется в `false` на Samsung One UI, сохраняется в SharedPreferences на AOSP
+     * и сразу обновляет `PersistableBundle` поверх выбранного оператора или отдельно.
+     */
+    fun setInflateSignalStrength(enabled: Boolean) {
+        if (store.enforceOneUiLockIfNeeded() || _state.value.isSamsungOneUi) {
+            _state.update {
+                it.copy(
+                    isSamsungOneUi = true,
+                    inflateSignalStrength = false,
+                    forceLtePlusAggregation = false,
+                    pixelImsConfig = it.pixelImsConfig.copy(
+                        inflateSignalStrength = false,
+                        forceLtePlusAggregation = false,
+                    ),
+                )
+            }
+            CarrierConfigBridge.setAospTweaksState(false, false)
+            return
+        }
+        store.setInflateSignalStrength(enabled)
+        val forceLtePlus = store.forceLtePlusAggregation()
+        CarrierConfigBridge.setAospTweaksState(enabled, forceLtePlus)
+        _state.update {
+            val updatedIms = it.pixelImsConfig.copy(
+                inflateSignalStrength = enabled,
+                forceLtePlusAggregation = forceLtePlus,
+            )
+            store.savePixelImsConfig(updatedIms)
+            it.copy(
+                inflateSignalStrength = enabled,
+                forceLtePlusAggregation = forceLtePlus,
+                pixelImsConfig = updatedIms,
+            )
+        }
+        applyAospTweaksImmediately(enabled, forceLtePlus)
+    }
+
+    /**
+     * Тумблер 2: «Принудительный LTE+ при агрегации (от 2 каналов)»
+     * (`hide_lte_plus_data_icon_bool = false`, `lte_plus_threshold_bandwidth_khz_int = 0`, `show_4g_for_lte_data_icon_bool = false`).
+     * Автоматически блокируется в `false` на Samsung One UI, сохраняется в SharedPreferences на AOSP
+     * и сразу обновляет `PersistableBundle` поверх выбранного оператора или отдельно.
+     */
+    fun setForceLtePlusAggregation(enabled: Boolean) {
+        if (store.enforceOneUiLockIfNeeded() || _state.value.isSamsungOneUi) {
+            _state.update {
+                it.copy(
+                    isSamsungOneUi = true,
+                    inflateSignalStrength = false,
+                    forceLtePlusAggregation = false,
+                    pixelImsConfig = it.pixelImsConfig.copy(
+                        inflateSignalStrength = false,
+                        forceLtePlusAggregation = false,
+                    ),
+                )
+            }
+            CarrierConfigBridge.setAospTweaksState(false, false)
+            return
+        }
+        store.setForceLtePlusAggregation(enabled)
+        val inflateSignal = store.inflateSignalStrength()
+        CarrierConfigBridge.setAospTweaksState(inflateSignal, enabled)
+        _state.update {
+            val updatedIms = it.pixelImsConfig.copy(
+                inflateSignalStrength = inflateSignal,
+                forceLtePlusAggregation = enabled,
+            )
+            store.savePixelImsConfig(updatedIms)
+            it.copy(
+                inflateSignalStrength = inflateSignal,
+                forceLtePlusAggregation = enabled,
+                pixelImsConfig = updatedIms,
+            )
+        }
+        applyAospTweaksImmediately(inflateSignal, enabled)
+    }
+
+    private fun applyAospTweaksImmediately(
+        inflateSignalStrength: Boolean,
+        forceLtePlusAggregation: Boolean,
+    ) {
+        if (FirmwareProfile.isSamsungOneUi()) return
+        val current = _state.value
+        val activeDisguises = store.loadAllActiveDisguises()
+        val targetSims = when {
+            activeDisguises.size >= 2 && current.sims.size >= 2 -> current.sims.take(2)
+            current.selectedSim != null -> listOf(current.selectedSim!!)
+            current.sims.isNotEmpty() -> listOf(current.sims.first())
+            else -> return
+        }
+        if (operationJob?.isActive == true) return
+        runOperation(
+            DiagnosticContext(
+                operation = OperationKind.APPLY,
+                slotIndex = targetSims.first().slotIndex,
+                layers = current.layers,
+                targetCountry = current.countryIso,
+            )
+        ) {
+            repository.applyAospCarrierTweaks(
+                sims = targetSims,
+                inflateSignalStrength = inflateSignalStrength,
+                forceLtePlusAggregation = forceLtePlusAggregation,
+                onStage = ::reportStage,
+            )
+        }
+    }
+
     fun refreshRoot() {
         root.refreshStatusPassive()
     }
@@ -709,7 +828,16 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
         val sim = current.selectedSim ?: return fail(R.string.error_no_sim_selected)
 
         val layers = current.layers
-        if (layers.none) return fail(R.string.error_enable_layer)
+        if (layers.none) {
+            if (!current.isSamsungOneUi && (current.inflateSignalStrength || current.forceLtePlusAggregation)) {
+                applyAospTweaksImmediately(
+                    inflateSignalStrength = current.inflateSignalStrength,
+                    forceLtePlusAggregation = current.forceLtePlusAggregation,
+                )
+                return
+            }
+            return fail(R.string.error_enable_layer)
+        }
         // Only the SIM identity layer needs loaded IccRecords, so only it needs a READY card. Naming the
         // layer and the actual state beats "the selected SIM is not READY yet", which left the user to
         // guess which of the two switches was the problem.
@@ -780,7 +908,27 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
         if (targetSims.size < 2) return fail(R.string.error_no_sim_selected)
 
         val layers = current.layers
-        if (layers.none) return fail(R.string.error_enable_layer)
+        if (layers.none) {
+            if (!current.isSamsungOneUi && (current.inflateSignalStrength || current.forceLtePlusAggregation)) {
+                runOperation(
+                    DiagnosticContext(
+                        operation = OperationKind.APPLY,
+                        slotIndex = 0,
+                        layers = layers,
+                        targetCountry = current.countryIso,
+                    )
+                ) {
+                    repository.applyAospCarrierTweaks(
+                        sims = targetSims,
+                        inflateSignalStrength = current.inflateSignalStrength,
+                        forceLtePlusAggregation = current.forceLtePlusAggregation,
+                        onStage = ::reportStage,
+                    )
+                }
+                return
+            }
+            return fail(R.string.error_enable_layer)
+        }
 
         for (sim in targetSims) {
             if (layers.simIdentity && !sim.isReady) {

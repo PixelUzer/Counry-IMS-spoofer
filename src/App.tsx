@@ -31,6 +31,7 @@ import {
   TargetAppConfig,
   PixelImsConfigState,
   detectFirmwareProfile,
+  isSamsungOneUiDetected,
   resolvePrivilegeBackend,
   validateDisguiseInputs,
   clampBootDelaySeconds,
@@ -61,6 +62,10 @@ export default function App() {
     [selectedDeviceId]
   );
   const firmware = useMemo(() => detectFirmwareProfile(currentDevice), [currentDevice]);
+  const isSamsungOneUi = useMemo(
+    () => isSamsungOneUiDetected(currentDevice) || firmware.kind === 'SAMSUNG_ONEUI',
+    [currentDevice, firmware.kind]
+  );
 
   // Manual Root (su) / Shizuku CommandExecutor state
   const [privilegeMode, setPrivilegeMode] = useState<PrivilegeMode>('ROOT');
@@ -175,23 +180,92 @@ export default function App() {
   const selectedSim = sims[selectedSimIndex] || sims[0];
 
   // Integrated carrier-ims-for-pixel configuration
-  const [pixelImsConfig, setPixelImsConfig] = useState<PixelImsConfigState>({
-    syncBothSims: true,
-    enableVoLTE: true,
-    enableVoWiFi: true,
-    enableVT: true,
-    enableVoNR: true,
-    enableCrossSIM: true,
-    enableUT: true,
-    enable5GNR: true,
-    enable5GThreshold: true,
-    enable5GPlusIcon: true,
-    enableShow4GForLTE: false,
-    enableTikTokNetworkFix: false,
-    preferPersistent: false,
-    customCarrierName: '',
-    customCountryIso: '',
+  const [pixelImsConfig, setPixelImsConfig] = useState<PixelImsConfigState>(() => {
+    let savedInflate = false;
+    let savedForceLtePlus = false;
+    try {
+      savedInflate = window.localStorage.getItem('aosp_inflate_signal_strength') === 'true';
+      savedForceLtePlus =
+        window.localStorage.getItem('aosp_force_lte_plus_aggregation') === 'true';
+    } catch {
+      // ignore storage errors
+    }
+    return {
+      syncBothSims: true,
+      enableVoLTE: true,
+      enableVoWiFi: true,
+      enableVT: true,
+      enableVoNR: true,
+      enableCrossSIM: true,
+      enableUT: true,
+      enable5GNR: true,
+      enable5GThreshold: true,
+      enable5GPlusIcon: true,
+      enableShow4GForLTE: false,
+      inflateSignalStrength: savedInflate,
+      forceLtePlusAggregation: savedForceLtePlus,
+      enableTikTokNetworkFix: false,
+      preferPersistent: false,
+      customCarrierName: '',
+      customCountryIso: '',
+    };
   });
+
+  // Auto-lock and uncheck both AOSP switches when Samsung One UI is detected
+  useEffect(() => {
+    if (isSamsungOneUi) {
+      setPixelImsConfig((prev) =>
+        prev.inflateSignalStrength || prev.forceLtePlusAggregation
+          ? {
+              ...prev,
+              inflateSignalStrength: false,
+              forceLtePlusAggregation: false,
+            }
+          : prev
+      );
+    } else {
+      try {
+        const savedInflate =
+          window.localStorage.getItem('aosp_inflate_signal_strength') === 'true';
+        const savedForceLtePlus =
+          window.localStorage.getItem('aosp_force_lte_plus_aggregation') === 'true';
+        setPixelImsConfig((prev) => ({
+          ...prev,
+          inflateSignalStrength: savedInflate,
+          forceLtePlusAggregation: savedForceLtePlus,
+        }));
+      } catch {
+        // ignore storage errors
+      }
+    }
+  }, [isSamsungOneUi]);
+
+  const handleChangePixelImsConfig = (next: PixelImsConfigState) => {
+    const sanitized: PixelImsConfigState = isSamsungOneUi
+      ? {
+          ...next,
+          inflateSignalStrength: false,
+          forceLtePlusAggregation: false,
+        }
+      : next;
+
+    setPixelImsConfig(sanitized);
+
+    if (!isSamsungOneUi) {
+      try {
+        window.localStorage.setItem(
+          'aosp_inflate_signal_strength',
+          String(Boolean(sanitized.inflateSignalStrength))
+        );
+        window.localStorage.setItem(
+          'aosp_force_lte_plus_aggregation',
+          String(Boolean(sanitized.forceLtePlusAggregation))
+        );
+      } catch {
+        // ignore storage errors
+      }
+    }
+  };
 
   // Disguise target form state
   const [selectedPresetId, setSelectedPresetId] = useState<string>('kr-skt');
@@ -871,6 +945,9 @@ export default function App() {
                 <option value="samsung-s25-ultra-oneui" className="bg-[#1B2122] text-[#DEE3E5]">
                   Samsung S25 Ultra · One UI 8.5 (Android 16)
                 </option>
+                <option value="samsung-s24-lineageos-aosp" className="bg-[#1B2122] text-[#DEE3E5]">
+                  Samsung S24 Ultra · LineageOS 22.2 (AOSP 15)
+                </option>
                 <option value="aosp-lineageos-pixel8" className="bg-[#1B2122] text-[#DEE3E5]">
                   Google Pixel 8 Pro · LineageOS 22.2 (AOSP 15)
                 </option>
@@ -1162,8 +1239,9 @@ export default function App() {
             selectedSimIndex={selectedSimIndex}
             imsConfig={pixelImsConfig}
             privilege={resolvedPrivilege}
+            isSamsungOneUi={isSamsungOneUi}
             onSelectSim={setSelectedSimIndex}
-            onChangeConfig={setPixelImsConfig}
+            onChangeConfig={handleChangePixelImsConfig}
             onApplyIms={handleApplyPixelIms}
             onResetIms={handleResetPixelIms}
             onRestartIms={handleRestartImsRegistration}

@@ -1,5 +1,6 @@
 package com.riteldevelopment.carriertestoverride.data
 
+import com.riteldevelopment.carriertestoverride.CarrierConfigBridge
 import com.riteldevelopment.carriertestoverride.CarrierOverrideUserService
 import com.riteldevelopment.carriertestoverride.ICarrierOverrideService
 import com.riteldevelopment.carriertestoverride.R
@@ -166,6 +167,10 @@ class OverrideRepository(
         )
         if (replacedCard || !sim.flags.any) captureDisplayName(service, sim.subId)
         store.markApplyPending(sim.subId, layers.simIdentity, layers.appCountry)
+        CarrierConfigBridge.setAospTweaksState(
+            store.inflateSignalStrength(),
+            store.forceLtePlusAggregation(),
+        )
         onStage(Stage.RUNNING)
         return runOperation(
             kind = OperationKind.APPLY,
@@ -213,6 +218,55 @@ class OverrideRepository(
         }
     }
 
+    suspend fun applyAospCarrierTweaks(
+        sims: List<SimInfo>,
+        inflateSignalStrength: Boolean,
+        forceLtePlusAggregation: Boolean,
+        onStage: (Stage) -> Unit = {},
+    ): OperationOutcome {
+        val effectiveInflate = if (FirmwareProfile.isSamsungOneUi()) false else inflateSignalStrength
+        val effectiveLtePlus = if (FirmwareProfile.isSamsungOneUi()) false else forceLtePlusAggregation
+        CarrierConfigBridge.setAospTweaksState(effectiveInflate, effectiveLtePlus)
+        val service = connect(onStage)
+        onStage(Stage.RUNNING)
+        val targetSims = sims.ifEmpty { return OperationOutcome(OperationKind.APPLY, -1, "No SIM", null, false, false, false) }
+        val outcomes = mutableListOf<OperationOutcome>()
+        for (sim in targetSims) {
+            val savedDisguise = store.savedDisguiseForSlotOrSub(sim.slotIndex, sim.subId)
+            val keepCountryLayer = sim.countryLayerLive && savedDisguise != null && savedDisguise.appCountry
+            val countryIso = if (keepCountryLayer) savedDisguise?.countryIso?.lowercase(Locale.ROOT) else null
+            val carrierName = if (keepCountryLayer) savedDisguise?.carrierName else null
+            val overrideCarrierName = keepCountryLayer && (savedDisguise?.carrierNameOverride == true)
+            outcomes += runOperation(
+                kind = OperationKind.APPLY,
+                subId = sim.subId,
+                service = service,
+                withProbe = false,
+            ) {
+                it.applyAospCarrierTweaks(
+                    sim.subId,
+                    countryIso,
+                    carrierName,
+                    overrideCarrierName,
+                    effectiveInflate,
+                    effectiveLtePlus,
+                )
+            }
+        }
+        val combinedMessage = outcomes.joinToString("\n\n") { out ->
+            "SIM (subId=${out.subId}):\n${out.message}"
+        }
+        return OperationOutcome(
+            kind = OperationKind.APPLY,
+            subId = targetSims.first().subId,
+            message = combinedMessage,
+            probe = null,
+            isError = outcomes.any { it.isError },
+            simLayerFailed = false,
+            countryLayerFailed = outcomes.any { it.countryLayerFailed },
+        )
+    }
+
     suspend fun restore(
         sim: SimInfo,
         restoreSimIdentity: Boolean,
@@ -229,6 +283,10 @@ class OverrideRepository(
         }
         val snapshot = store.snapshot(sim.subId)
         val flagsBefore = store.flags(sim.subId)
+        CarrierConfigBridge.setAospTweaksState(
+            store.inflateSignalStrength(),
+            store.forceLtePlusAggregation(),
+        )
         onStage(Stage.RUNNING)
         return runOperation(
             kind = OperationKind.RESTORE,
@@ -310,6 +368,10 @@ class OverrideRepository(
             carrierName = saved.carrierName,
         )
         store.markApplyPending(saved.subId, saved.simIdentity, saved.appCountry)
+        CarrierConfigBridge.setAospTweaksState(
+            store.inflateSignalStrength(),
+            store.forceLtePlusAggregation(),
+        )
         onStage(Stage.RUNNING)
         return runOperation(
             kind = OperationKind.APPLY,

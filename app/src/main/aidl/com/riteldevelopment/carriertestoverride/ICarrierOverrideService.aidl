@@ -35,4 +35,11 @@ interface ICarrierOverrideService {
      * does not expose a stable card identifier. The raw ICCID never crosses this Binder surface.
      */
     String readSimFingerprint(int subId) = 7;
+    /**
+     * Applies or updates the two AOSP CarrierConfig switches (5-bar signal & forced LTE+ aggregation),
+     * either combined with an active country/carrier override or standalone when no operator profile is active.
+     */
+    String applyAospCarrierTweaks(int subId, String countryIso, String carrierName,
+            boolean overrideCarrierName, boolean inflateSignalStrength,
+            boolean forceLtePlusAggregation) = 8;
 }

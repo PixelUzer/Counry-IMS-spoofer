@@ -66,6 +66,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.TopAppBar
@@ -157,6 +158,8 @@ data class OverrideActions(
     val onBootRadioHoldChange: (Boolean) -> Unit = {},
     val onBootRestoreDelayChange: (Int) -> Unit = {},
     val onAutoRestartIntervalChange: (Int) -> Unit = {},
+    val onInflateSignalStrengthChange: (Boolean) -> Unit = {},
+    val onForceLtePlusAggregationChange: (Boolean) -> Unit = {},
     val onOpenRootManager: () -> Unit = {},
     val onRequestRootInteractive: () -> Unit = {},
     val onRequestInitialRoot: () -> Unit = {},
@@ -281,6 +284,11 @@ private fun OverrideBody(
             imsConfig = state.pixelImsConfig,
             imsRegistered = state.imsRegistered,
             isBusy = state.isBusy,
+            inflateSignalStrength = state.inflateSignalStrength,
+            forceLtePlusAggregation = state.forceLtePlusAggregation,
+            isSamsungOneUi = state.isSamsungOneUi,
+            onInflateSignalStrengthChange = actions.onInflateSignalStrengthChange,
+            onForceLtePlusAggregationChange = actions.onForceLtePlusAggregationChange,
             onSelectSim = actions.onSelectSim,
             onConfigChange = actions.onPixelImsConfigChange,
             onApplyIms = actions.onApplyPixelIms,

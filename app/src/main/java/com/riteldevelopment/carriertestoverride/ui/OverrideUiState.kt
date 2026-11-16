@@ -186,6 +186,9 @@ data class OverrideUiState(
     val bootRadioHoldEnabled: Boolean = true,
     val bootRestoreDelaySeconds: Int = 15,
     val autoRestartIntervalMinutes: Int = 0,
+    val inflateSignalStrength: Boolean = false,
+    val forceLtePlusAggregation: Boolean = false,
+    val isSamsungOneUi: Boolean = false,
     val pixelImsConfig: com.riteldevelopment.carriertestoverride.data.PixelImsConfig =
         com.riteldevelopment.carriertestoverride.data.PixelImsConfig(),
     val imsRegistered: Boolean = true,

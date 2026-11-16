@@ -30,7 +30,55 @@ public final class CarrierConfigBridge {
     private static final long TIMEOUT_SECONDS = 25;
     private static final int MAX_OUTPUT_CHARS = 16_384;
 
+    public static final String KEY_INFLATE_SIGNAL_STRENGTH = "inflate_signal_strength_bool";
+    public static final String KEY_HIDE_LTE_PLUS_DATA_ICON = "hide_lte_plus_data_icon_bool";
+    public static final String KEY_LTE_PLUS_THRESHOLD_BW_KHZ = "lte_plus_threshold_bandwidth_khz_int";
+    public static final String KEY_SHOW_4G_FOR_LTE_DATA_ICON = "show_4g_for_lte_data_icon_bool";
+
+    private static volatile boolean sInflateSignalStrength = false;
+    private static volatile boolean sForceLtePlusAggregation = false;
+
     private CarrierConfigBridge() {
+    }
+
+    public static void setAospTweaksState(boolean inflateSignalStrength,
+            boolean forceLtePlusAggregation) {
+        if (TelephonyBridge.isSamsungOneUi()) {
+            sInflateSignalStrength = false;
+            sForceLtePlusAggregation = false;
+        } else {
+            sInflateSignalStrength = inflateSignalStrength;
+            sForceLtePlusAggregation = forceLtePlusAggregation;
+        }
+    }
+
+    public static boolean isInflateSignalStrengthEnabled() {
+        return !TelephonyBridge.isSamsungOneUi() && sInflateSignalStrength;
+    }
+
+    public static boolean isForceLtePlusAggregationEnabled() {
+        return !TelephonyBridge.isSamsungOneUi() && sForceLtePlusAggregation;
+    }
+
+    /**
+     * Populates the AOSP-only CarrierConfig switches into {@code bundle}.
+     * On Samsung One UI firmware, these keys are never added under any circumstances.
+     * When a switch is disabled (false), its keys are omitted so that clearing the previous
+     * transient bundle before applying removes those keys and restores the carrier defaults.
+     */
+    public static void populateAospTweaks(android.os.PersistableBundle bundle,
+            boolean inflateSignalStrength, boolean forceLtePlusAggregation) {
+        if (bundle == null || TelephonyBridge.isSamsungOneUi()) {
+            return;
+        }
+        if (inflateSignalStrength) {
+            bundle.putBoolean(KEY_INFLATE_SIGNAL_STRENGTH, true);
+        }
+        if (forceLtePlusAggregation) {
+            bundle.putBoolean(KEY_HIDE_LTE_PLUS_DATA_ICON, false);
+            bundle.putInt(KEY_LTE_PLUS_THRESHOLD_BW_KHZ, 0);
+            bundle.putBoolean(KEY_SHOW_4G_FOR_LTE_DATA_ICON, false);
+        }
     }
 
     public static String overrideValues(int subId, android.os.PersistableBundle values,
@@ -45,7 +93,15 @@ public final class CarrierConfigBridge {
                     return "overrideConfig(persistent=false fallback) OK";
                 }
             } else {
-                invokeDirectCarrierConfig(subId, values, false);
+                if (!TelephonyBridge.isSamsungOneUi()) {
+                    try {
+                        invokeDirectCarrierConfig(subId, null, false);
+                    } catch (Throwable ignored) {
+                    }
+                }
+                if (values != null && !values.isEmpty()) {
+                    invokeDirectCarrierConfig(subId, values, false);
+                }
                 return "overrideConfig(persistent=false) OK";
             }
         } catch (Throwable error) {
@@ -72,10 +128,21 @@ public final class CarrierConfigBridge {
 
     static String applyTransient(int subId, String countryIso, String carrierName,
             boolean overrideCarrierName) throws Exception {
+        return applyTransient(subId, countryIso, carrierName, overrideCarrierName,
+                isInflateSignalStrengthEnabled(), isForceLtePlusAggregationEnabled());
+    }
+
+    static String applyTransient(int subId, String countryIso, String carrierName,
+            boolean overrideCarrierName, boolean inflateSignalStrength,
+            boolean forceLtePlusAggregation) throws Exception {
         requireValidSubId(subId);
+        boolean effectiveInflate = !TelephonyBridge.isSamsungOneUi() && inflateSignalStrength;
+        boolean effectiveLtePlus = !TelephonyBridge.isSamsungOneUi() && forceLtePlusAggregation;
+        setAospTweaksState(effectiveInflate, effectiveLtePlus);
         if (android.os.Process.myUid() == 0 && !TelephonyBridge.isSamsungFirmware()) {
             try {
-                return applyDirectBinder(subId, countryIso, carrierName, overrideCarrierName);
+                return applyDirectBinder(subId, countryIso, carrierName, overrideCarrierName,
+                        effectiveInflate, effectiveLtePlus);
             } catch (Throwable ignored) {
                 // Fall back to instrumentation path if direct ICarrierConfigLoader call fails
             }
@@ -84,18 +151,47 @@ public final class CarrierConfigBridge {
         arguments.putString(CarrierConfigInstrumentation.ARG_ACTION,
                 CarrierConfigInstrumentation.ACTION_APPLY_TRANSIENT);
         arguments.putInt(CarrierConfigInstrumentation.ARG_SUB_ID, subId);
-        arguments.putString(CarrierConfigInstrumentation.ARG_COUNTRY_ISO, countryIso);
-        arguments.putString(CarrierConfigInstrumentation.ARG_CARRIER_NAME, carrierName);
+        if (countryIso != null && !countryIso.trim().isEmpty()) {
+            arguments.putString(CarrierConfigInstrumentation.ARG_COUNTRY_ISO, countryIso);
+        }
+        if (carrierName != null && !carrierName.trim().isEmpty()) {
+            arguments.putString(CarrierConfigInstrumentation.ARG_CARRIER_NAME, carrierName);
+        }
         arguments.putBoolean(CarrierConfigInstrumentation.ARG_OVERRIDE_NAME,
                 overrideCarrierName);
+        arguments.putBoolean(CarrierConfigInstrumentation.ARG_INFLATE_SIGNAL, effectiveInflate);
+        arguments.putBoolean(CarrierConfigInstrumentation.ARG_FORCE_LTE_PLUS, effectiveLtePlus);
         return runInstrumentation(arguments);
+    }
+
+    /**
+     * Applies or updates the two AOSP CarrierConfig switches either on top of an active operator
+     * override ({@code countryIso} non-empty) or completely standalone when no operator profile
+     * is active ({@code countryIso} null/empty).
+     */
+    public static String applyAospCarrierTweaks(int subId, String countryIso, String carrierName,
+            boolean overrideCarrierName, boolean inflateSignalStrength,
+            boolean forceLtePlusAggregation) throws Exception {
+        requireValidSubId(subId);
+        if (TelephonyBridge.isSamsungOneUi()) {
+            setAospTweaksState(false, false);
+            return "Skipped AOSP CarrierConfig tweaks: not supported on Samsung One UI";
+        }
+        setAospTweaksState(inflateSignalStrength, forceLtePlusAggregation);
+        return applyTransient(subId, countryIso, carrierName, overrideCarrierName,
+                inflateSignalStrength, forceLtePlusAggregation);
     }
 
     static String clearTransient(int subId, String restoreCountryIso) throws Exception {
         requireValidSubId(subId);
         if (android.os.Process.myUid() == 0 && !TelephonyBridge.isSamsungFirmware()) {
             try {
-                return clearDirectBinder(subId, false);
+                String res = clearDirectBinder(subId, false);
+                if (isInflateSignalStrengthEnabled() || isForceLtePlusAggregationEnabled()) {
+                    applyDirectBinder(subId, null, null, false,
+                            isInflateSignalStrengthEnabled(), isForceLtePlusAggregationEnabled());
+                }
+                return res;
             } catch (Throwable ignored) {
             }
         }
@@ -107,6 +203,10 @@ public final class CarrierConfigBridge {
             arguments.putString(CarrierConfigInstrumentation.ARG_COUNTRY_ISO,
                     restoreCountryIso);
         }
+        arguments.putBoolean(CarrierConfigInstrumentation.ARG_INFLATE_SIGNAL,
+                isInflateSignalStrengthEnabled());
+        arguments.putBoolean(CarrierConfigInstrumentation.ARG_FORCE_LTE_PLUS,
+                isForceLtePlusAggregationEnabled());
         return runInstrumentation(arguments);
     }
 
@@ -121,32 +221,49 @@ public final class CarrierConfigBridge {
     }
 
     private static String applyDirectBinder(int subId, String countryIso, String carrierName,
-            boolean overrideCarrierName) throws Exception {
+            boolean overrideCarrierName, boolean inflateSignalStrength,
+            boolean forceLtePlusAggregation) throws Exception {
         String iso = countryIso == null ? "" : countryIso.trim().toLowerCase(java.util.Locale.ROOT);
-        if (!iso.matches("[a-z]{2}")) {
+        boolean hasCountry = !iso.isEmpty() && !"-".equals(iso);
+        if (hasCountry && !iso.matches("[a-z]{2}")) {
             throw new IllegalArgumentException("Country ISO must be two letters");
         }
         android.os.PersistableBundle values = new android.os.PersistableBundle();
-        values.putString("sim_country_iso_override_string", iso);
-        if (overrideCarrierName) {
-            String name = carrierName == null ? "" : carrierName.trim();
-            if (name.isEmpty()) {
-                throw new IllegalArgumentException("Carrier name must not be empty");
+        if (hasCountry) {
+            values.putString("sim_country_iso_override_string", iso);
+            if (overrideCarrierName) {
+                String name = carrierName == null ? "" : carrierName.trim();
+                if (name.isEmpty()) {
+                    throw new IllegalArgumentException("Carrier name must not be empty");
+                }
+                values.putBoolean("carrier_name_override_bool", true);
+                values.putString("carrier_name_string", name);
+                values.putString("carrier_config_version_string", ":3");
+                try {
+                    TelephonyBridge.restoreDisplayName(subId, name, 2);
+                } catch (Throwable ignored) {
+                }
+            } else {
+                values.putBoolean("carrier_name_override_bool", false);
             }
-            values.putBoolean("carrier_name_override_bool", true);
-            values.putString("carrier_name_string", name);
-            values.putString("carrier_config_version_string", ":3");
-            try {
-                TelephonyBridge.restoreDisplayName(subId, name, 2);
-            } catch (Throwable ignored) {
-            }
-        } else {
-            values.putBoolean("carrier_name_override_bool", false);
         }
-        invokeDirectCarrierConfig(subId, values, false);
+        populateAospTweaks(values, inflateSignalStrength, forceLtePlusAggregation);
+        // Clear existing transient bundle first so any turned-off switch key is removed from
+        // CarrierConfigLoader's merged override bundle, then write the active keys if non-empty.
+        try {
+            invokeDirectCarrierConfig(subId, null, false);
+        } catch (Throwable ignored) {
+        }
+        if (!values.isEmpty()) {
+            invokeDirectCarrierConfig(subId, values, false);
+        }
         return "App country: wrote a transient CarrierConfig override via root ICarrierConfigLoader"
-                + "\nsubId=" + subId + ", ISO=" + iso
-                + (overrideCarrierName ? ", displayName=" + carrierName : "");
+                + "\nsubId=" + subId
+                + (hasCountry ? ", ISO=" + iso : ", standalone AOSP tweaks")
+                + (hasCountry && overrideCarrierName ? ", displayName=" + carrierName : "")
+                + (!TelephonyBridge.isSamsungOneUi()
+                ? " [inflate5Bars=" + inflateSignalStrength + ", forceLtePlus=" + forceLtePlusAggregation + "]"
+                : "");
     }
 
     private static String clearDirectBinder(int subId, boolean persistent) throws Exception {

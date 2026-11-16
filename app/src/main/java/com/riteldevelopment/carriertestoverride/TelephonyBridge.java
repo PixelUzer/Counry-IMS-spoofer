@@ -40,9 +40,26 @@ final class TelephonyBridge {
                 + "\nmethods=" + (matches.isEmpty() ? "<none>" : String.join(" | ", matches));
     }
 
+    static boolean isSamsungOneUi() {
+        try {
+            Class<?> sp = Class.forName("android.os.SystemProperties");
+            Method get = sp.getMethod("get", String.class, String.class);
+            String oneUi = (String) get.invoke(null, "ro.build.version.oneui", "");
+            if (oneUi != null && !oneUi.trim().isEmpty()) {
+                return true;
+            }
+        } catch (Throwable ignored) {
+        }
+        try {
+            Class.forName("com.samsung.android.feature.SemFloatingFeature");
+            return true;
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
     static boolean isSamsungFirmware() {
-        String manufacturer = android.os.Build.MANUFACTURER;
-        return manufacturer != null && manufacturer.equalsIgnoreCase("samsung");
+        return isSamsungOneUi();
     }
 
     static boolean isPixelStockFirmware() {

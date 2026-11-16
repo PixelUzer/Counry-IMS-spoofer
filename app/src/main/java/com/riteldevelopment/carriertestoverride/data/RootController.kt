@@ -367,6 +367,7 @@ class RootController(
  */
 private class RootCarrierOverrideService(context: Context) : ICarrierOverrideService {
     private val appContext = context.applicationContext
+    private val store = OverrideStore(appContext)
 
     override fun asBinder(): IBinder? = null
 
@@ -384,17 +385,23 @@ private class RootCarrierOverrideService(context: Context) : ICarrierOverrideSer
         overrideSimIdentity: Boolean,
         overrideAppCountry: Boolean,
         overrideCarrierName: Boolean,
-    ): String = execProbe(
-        "apply-full",
-        subId.toString(),
-        argOrDash(mccMnc),
-        argOrDash(imsi),
-        argOrDash(carrierName),
-        argOrDash(countryIso),
-        overrideSimIdentity.toString(),
-        overrideAppCountry.toString(),
-        overrideCarrierName.toString(),
-    )
+    ): String {
+        val inflateSignal = store.inflateSignalStrength()
+        val forceLtePlus = store.forceLtePlusAggregation()
+        return execProbe(
+            "apply-full",
+            subId.toString(),
+            argOrDash(mccMnc),
+            argOrDash(imsi),
+            argOrDash(carrierName),
+            argOrDash(countryIso),
+            overrideSimIdentity.toString(),
+            overrideAppCountry.toString(),
+            overrideCarrierName.toString(),
+            inflateSignal.toString(),
+            forceLtePlus.toString(),
+        )
+    }
 
     override fun restoreTransient(
         subId: Int,
@@ -406,18 +413,24 @@ private class RootCarrierOverrideService(context: Context) : ICarrierOverrideSer
         networkWasLive: Boolean,
         restoreSimIdentity: Boolean,
         clearAppCountry: Boolean,
-    ): String = execProbe(
-        "restore-full",
-        subId.toString(),
-        argOrDash(originalMccMnc),
-        argOrDash(originalSpn),
-        argOrDash(originalCountryIso),
-        argOrDash(originalDisplayName),
-        originalDisplayNameSource.toString(),
-        networkWasLive.toString(),
-        restoreSimIdentity.toString(),
-        clearAppCountry.toString(),
-    )
+    ): String {
+        val inflateSignal = store.inflateSignalStrength()
+        val forceLtePlus = store.forceLtePlusAggregation()
+        return execProbe(
+            "restore-full",
+            subId.toString(),
+            argOrDash(originalMccMnc),
+            argOrDash(originalSpn),
+            argOrDash(originalCountryIso),
+            argOrDash(originalDisplayName),
+            originalDisplayNameSource.toString(),
+            networkWasLive.toString(),
+            restoreSimIdentity.toString(),
+            clearAppCountry.toString(),
+            inflateSignal.toString(),
+            forceLtePlus.toString(),
+        )
+    }
 
     override fun clearAllCarrierConfigOverrides(subId: Int): String =
         execProbe("country-clear-all", subId.toString())
@@ -426,6 +439,23 @@ private class RootCarrierOverrideService(context: Context) : ICarrierOverrideSer
         val joined = packages?.joinToString(",")?.ifEmpty { "-" } ?: "-"
         return execProbe("refresh-apps", joined, wipeMode.toString(), relaunch.toString())
     }
+
+    override fun applyAospCarrierTweaks(
+        subId: Int,
+        countryIso: String?,
+        carrierName: String?,
+        overrideCarrierName: Boolean,
+        inflateSignalStrength: Boolean,
+        forceLtePlusAggregation: Boolean,
+    ): String = execProbe(
+        "aosp-tweaks",
+        subId.toString(),
+        argOrDash(countryIso),
+        argOrDash(carrierName),
+        overrideCarrierName.toString(),
+        inflateSignalStrength.toString(),
+        forceLtePlusAggregation.toString(),
+    )
 
     override fun readDisplayName(subId: Int): Array<String>? {
         val out = execProbe("display-read-raw", subId.toString()).trim()

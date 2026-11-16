@@ -43,15 +43,32 @@ data class FirmwareProfile(
         if (romVersionLabel.isNotBlank()) "$displayName · $romVersionLabel" else displayName
 
     companion object {
+        /**
+         * Detects specifically Samsung One UI firmware via the presence of the system class
+         * `com.samsung.android.feature.SemFloatingFeature` or a non-empty system property
+         * `ro.build.version.oneui` (rather than `Build.MANUFACTURER` alone), so custom AOSP ROMs
+         * running on Samsung devices are treated as AOSP rather than One UI.
+         */
+        @JvmStatic
+        fun isSamsungOneUi(
+            sysPropReader: (String) -> String = ::readSystemProperty,
+            classChecker: (String) -> Boolean = ::hasSystemClass,
+        ): Boolean {
+            val oneUiVersion = sysPropReader("ro.build.version.oneui").trim()
+            if (oneUiVersion.isNotEmpty()) return true
+            return classChecker("com.samsung.android.feature.SemFloatingFeature")
+        }
+
         fun detect(
             manufacturer: String = Build.MANUFACTURER.orEmpty(),
             brand: String = Build.BRAND.orEmpty(),
             model: String = Build.MODEL.orEmpty(),
             sysPropReader: (String) -> String = ::readSystemProperty,
+            classChecker: (String) -> Boolean = ::hasSystemClass,
         ): FirmwareProfile {
             val oneUiVersion = sysPropReader("ro.build.version.oneui").trim()
-            if (manufacturer.equals("samsung", ignoreCase = true) || oneUiVersion.isNotEmpty()) {
-                val label = if (oneUiVersion.isNotEmpty()) "One UI $oneUiVersion" else "Samsung Stock"
+            if (isSamsungOneUi(sysPropReader, classChecker)) {
+                val label = if (oneUiVersion.isNotEmpty()) "One UI $oneUiVersion" else "Samsung One UI"
                 return FirmwareProfile(
                     type = FirmwareType.SAMSUNG_ONEUI,
                     displayName = "Samsung One UI (Stock)",
@@ -104,5 +121,10 @@ data class FirmwareProfile(
             val getMethod = clazz.getMethod("get", String::class.java, String::class.java)
             (getMethod.invoke(null, key, "") as? String).orEmpty()
         }.getOrDefault("")
+
+        private fun hasSystemClass(className: String): Boolean = runCatching {
+            Class.forName(className)
+            true
+        }.getOrDefault(false)
     }
 }

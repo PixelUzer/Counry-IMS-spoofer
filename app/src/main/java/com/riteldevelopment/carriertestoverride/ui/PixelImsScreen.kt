@@ -52,6 +52,11 @@ fun PixelImsScreen(
     imsConfig: PixelImsConfig,
     imsRegistered: Boolean,
     isBusy: Boolean,
+    inflateSignalStrength: Boolean = false,
+    forceLtePlusAggregation: Boolean = false,
+    isSamsungOneUi: Boolean = false,
+    onInflateSignalStrengthChange: (Boolean) -> Unit = {},
+    onForceLtePlusAggregationChange: (Boolean) -> Unit = {},
     onSelectSim: (Int) -> Unit,
     onConfigChange: (PixelImsConfig) -> Unit,
     onApplyIms: () -> Unit,
@@ -232,7 +237,7 @@ fun PixelImsScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Text(
-                        text = "МОДЕМ 5G NR И ИНДИКАЦИЯ СЕТИ",
+                        text = "СЕТЬ 5G NR, 5GA/5G+ И ИНДИКАЦИЯ СИГНАЛА",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary,
                     )
@@ -259,12 +264,33 @@ fun PixelImsScreen(
                         onCheckedChange = { onConfigChange(imsConfig.copy(enable5GThreshold = it)) },
                     )
                     ImsToggleRow(
-                        title = "Показывать 4G вместо иконки LTE",
-                        subtitle = "Заменяет значок LTE в статус-баре на 4G / 4G+",
+                        title = "Показывать значок 4G вместо LTE",
+                        subtitle = "Заменяет системный индикатор LTE в строке состояния на 4G / 4G+",
                         checked = imsConfig.enableShow4GForLTE,
                         enabled = !isBusy,
                         onCheckedChange = { onConfigChange(imsConfig.copy(enableShow4GForLTE = it)) },
                     )
+                    ImsToggleRow(
+                        title = "5 полосок сигнала (AOSP)",
+                        subtitle = "Добавляет inflate_signal_strength_bool = true (при выключении удаляет ключ, возвращая стандартную шкалу оператора)",
+                        checked = if (isSamsungOneUi) false else inflateSignalStrength,
+                        enabled = !isSamsungOneUi && !isBusy,
+                        onCheckedChange = onInflateSignalStrengthChange,
+                    )
+                    ImsToggleRow(
+                        title = "Принудительный LTE+ при агрегации (от 2 каналов)",
+                        subtitle = "hide_lte_plus_data_icon_bool = false · lte_plus_threshold_bandwidth_khz_int = 0 · show_4g_for_lte_data_icon_bool = false",
+                        checked = if (isSamsungOneUi) false else forceLtePlusAggregation,
+                        enabled = !isSamsungOneUi && !isBusy,
+                        onCheckedChange = onForceLtePlusAggregationChange,
+                    )
+                    if (isSamsungOneUi) {
+                        Text(
+                            text = "Заблокировано: работает только на прошивках AOSP (не поддерживается в Samsung One UI)",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
                 }
             }
         }

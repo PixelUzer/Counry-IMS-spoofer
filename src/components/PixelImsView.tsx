@@ -24,6 +24,7 @@ interface PixelImsViewProps {
   selectedSimIndex: number;
   imsConfig: PixelImsConfigState;
   privilege: ResolvedPrivilegeBackend;
+  isSamsungOneUi?: boolean;
   onSelectSim: (index: number) => void;
   onChangeConfig: (next: PixelImsConfigState) => void;
   onApplyIms: () => void;
@@ -40,6 +41,7 @@ export const PixelImsView: React.FC<PixelImsViewProps> = ({
   selectedSimIndex,
   imsConfig,
   privilege,
+  isSamsungOneUi = false,
   onSelectSim,
   onChangeConfig,
   onApplyIms,
@@ -55,21 +57,31 @@ export const PixelImsView: React.FC<PixelImsViewProps> = ({
   const renderSwitch = (
     checked: boolean,
     onChange: (next: boolean) => void,
-    ariaLabel: string
+    ariaLabel: string,
+    disabled: boolean = false
   ) => (
     <button
       type="button"
       role="switch"
+      disabled={disabled}
       aria-label={ariaLabel}
-      aria-checked={checked}
-      onClick={() => onChange(!checked)}
-      className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
-        checked ? 'bg-[#7FD1DE]' : 'bg-[#303637]'
+      aria-checked={disabled ? false : checked}
+      onClick={() => {
+        if (!disabled) onChange(!checked);
+      }}
+      className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors ${
+        disabled
+          ? 'cursor-not-allowed bg-[#252B2C] opacity-50'
+          : checked
+          ? 'cursor-pointer bg-[#7FD1DE]'
+          : 'cursor-pointer bg-[#303637]'
       }`}
     >
       <span
         className={`inline-block h-5 w-5 transform rounded-full transition-transform ${
-          checked ? 'translate-x-6 bg-[#00363D]' : 'translate-x-1 bg-[#BFC8CA]'
+          !disabled && checked
+            ? 'translate-x-6 bg-[#00363D]'
+            : 'translate-x-1 bg-[#BFC8CA]'
         }`}
       />
     </button>
@@ -416,6 +428,97 @@ export const PixelImsView: React.FC<PixelImsViewProps> = ({
                   descRu: 'Заменяет системный индикатор LTE в строке состояния на 4G / 4G+',
                   descEn: 'Displays 4G / 4G+ instead of LTE in the status bar',
                 },
+              ] as const
+            ).map((item) => (
+              <div
+                key={item.key}
+                className="flex items-center justify-between gap-3 border-t border-[#252B2C] pt-3 first:border-t-0 first:pt-0"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm font-semibold text-[#DEE3E5]">
+                    {lang === 'ru' ? item.titleRu : item.titleEn}
+                  </div>
+                  <div className="text-xs text-[#899295]">
+                    {lang === 'ru' ? item.descRu : item.descEn}
+                  </div>
+                </div>
+                {renderSwitch(
+                  imsConfig[item.key],
+                  (next) => onChangeConfig({ ...imsConfig, [item.key]: next }),
+                  item.titleEn
+                )}
+              </div>
+            ))}
+
+            {/* Switch 1: 5 полосок сигнала (AOSP) */}
+            <div className="flex items-center justify-between gap-3 border-t border-[#252B2C] pt-3">
+              <div className="min-w-0 flex-1">
+                <div
+                  className={`text-sm font-semibold ${
+                    isSamsungOneUi ? 'text-[#899295]' : 'text-[#DEE3E5]'
+                  }`}
+                >
+                  {lang === 'ru'
+                    ? '5 полосок сигнала (AOSP)'
+                    : '5 Signal Bars (AOSP)'}
+                </div>
+                <div className="text-xs text-[#899295]">
+                  {lang === 'ru'
+                    ? 'Добавляет в PersistableBundle ключ "inflate_signal_strength_bool" = true (при выключении удаляет ключ, возвращая стандартную шкалу оператора)'
+                    : 'Adds "inflate_signal_strength_bool" = true to PersistableBundle (removes key when disabled)'}
+                </div>
+              </div>
+              {renderSwitch(
+                !isSamsungOneUi && Boolean(imsConfig.inflateSignalStrength),
+                (next) =>
+                  onChangeConfig({
+                    ...imsConfig,
+                    inflateSignalStrength: isSamsungOneUi ? false : next,
+                  }),
+                '5 полосок сигнала (AOSP)',
+                isSamsungOneUi
+              )}
+            </div>
+
+            {/* Switch 2: Принудительный LTE+ при агрегации (от 2 каналов) */}
+            <div className="flex items-center justify-between gap-3 border-t border-[#252B2C] pt-3">
+              <div className="min-w-0 flex-1">
+                <div
+                  className={`text-sm font-semibold ${
+                    isSamsungOneUi ? 'text-[#899295]' : 'text-[#DEE3E5]'
+                  }`}
+                >
+                  {lang === 'ru'
+                    ? 'Принудительный LTE+ при агрегации (от 2 каналов)'
+                    : 'Force LTE+ on Carrier Aggregation (2+ channels)'}
+                </div>
+                <div className="text-xs text-[#899295]">
+                  {lang === 'ru'
+                    ? 'Добавляет "hide_lte_plus_data_icon_bool" = false, "lte_plus_threshold_bandwidth_khz_int" = 0, "show_4g_for_lte_data_icon_bool" = false (при выключении удаляет эти три ключа)'
+                    : 'Adds "hide_lte_plus_data_icon_bool" = false, "lte_plus_threshold_bandwidth_khz_int" = 0, "show_4g_for_lte_data_icon_bool" = false'}
+                </div>
+              </div>
+              {renderSwitch(
+                !isSamsungOneUi && Boolean(imsConfig.forceLtePlusAggregation),
+                (next) =>
+                  onChangeConfig({
+                    ...imsConfig,
+                    forceLtePlusAggregation: isSamsungOneUi ? false : next,
+                  }),
+                'Принудительный LTE+ при агрегации (от 2 каналов)',
+                isSamsungOneUi
+              )}
+            </div>
+
+            {/* Samsung One UI Auto-Lock Notice */}
+            {isSamsungOneUi && (
+              <div className="rounded-xl border border-[#FFB4AB]/40 bg-[#93000A]/25 px-3 py-2 text-xs font-medium text-[#FFB4AB]">
+                Заблокировано: работает только на прошивках AOSP (не поддерживается в Samsung One UI)
+              </div>
+            )}
+
+            {(
+              [
                 {
                   key: 'enableTikTokNetworkFix' as const,
                   titleRu: 'TikTok Network Fix (Синхронизация MCC с ISO)',
@@ -436,7 +539,7 @@ export const PixelImsView: React.FC<PixelImsViewProps> = ({
             ).map((item) => (
               <div
                 key={item.key}
-                className="flex items-center justify-between gap-3 border-t border-[#252B2C] pt-3 first:border-t-0 first:pt-0"
+                className="flex items-center justify-between gap-3 border-t border-[#252B2C] pt-3"
               >
                 <div className="min-w-0 flex-1">
                   <div className="text-sm font-semibold text-[#DEE3E5]">
@@ -579,7 +682,20 @@ export const PixelImsView: React.FC<PixelImsViewProps> = ({
                 `5g_nr_ssrsrp_thresholds_int_array = ${
                   imsConfig.enable5GThreshold ? '[-128, -118, -108, -98]' : 'default'
                 }`,
-                `show_4g_for_lte_data_icon_bool = ${imsConfig.enableShow4GForLTE}`,
+                ...(
+                  !isSamsungOneUi && imsConfig.inflateSignalStrength
+                    ? ['inflate_signal_strength_bool = true']
+                    : []
+                ),
+                ...(
+                  !isSamsungOneUi && imsConfig.forceLtePlusAggregation
+                    ? [
+                        'hide_lte_plus_data_icon_bool = false',
+                        'lte_plus_threshold_bandwidth_khz_int = 0',
+                        'show_4g_for_lte_data_icon_bool = false',
+                      ]
+                    : [`show_4g_for_lte_data_icon_bool = ${imsConfig.enableShow4GForLTE}`]
+                ),
                 `sim_country_iso_override_string = "${selectedSim.visibleCountryIso}"`,
               ].join('\n')}
             </pre>

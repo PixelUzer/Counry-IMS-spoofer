@@ -467,6 +467,49 @@ class OverrideStore(context: Context) {
         prefs.edit(commit = true) { putBoolean(ROOT_GRANTED_ONCE, granted) }
     }
 
+    /**
+     * Checks if Samsung One UI is running (`SemFloatingFeature` or `ro.build.version.oneui`) and,
+     * if so, forces both AOSP CarrierConfig switches to `false` in SharedPreferences.
+     */
+    fun enforceOneUiLockIfNeeded(): Boolean {
+        val isOneUi = FirmwareProfile.isSamsungOneUi()
+        if (isOneUi) {
+            if (
+                prefs.getBoolean(AOSP_INFLATE_SIGNAL_STRENGTH, false) ||
+                prefs.getBoolean(AOSP_FORCE_LTE_PLUS_AGGREGATION, false)
+            ) {
+                prefs.edit(commit = true) {
+                    putBoolean(AOSP_INFLATE_SIGNAL_STRENGTH, false)
+                    putBoolean(AOSP_FORCE_LTE_PLUS_AGGREGATION, false)
+                }
+            }
+        }
+        return isOneUi
+    }
+
+    fun inflateSignalStrength(): Boolean {
+        if (FirmwareProfile.isSamsungOneUi()) return false
+        return prefs.getBoolean(AOSP_INFLATE_SIGNAL_STRENGTH, false)
+    }
+
+    fun setInflateSignalStrength(enabled: Boolean) {
+        val effective = if (FirmwareProfile.isSamsungOneUi()) false else enabled
+        prefs.edit(commit = true) { putBoolean(AOSP_INFLATE_SIGNAL_STRENGTH, effective) }
+    }
+
+    fun forceLtePlusAggregation(): Boolean {
+        if (FirmwareProfile.isSamsungOneUi()) return false
+        return prefs.getBoolean(AOSP_FORCE_LTE_PLUS_AGGREGATION, false)
+    }
+
+    fun setForceLtePlusAggregation(enabled: Boolean) {
+        val effective = if (FirmwareProfile.isSamsungOneUi()) false else enabled
+        prefs.edit(commit = true) { putBoolean(AOSP_FORCE_LTE_PLUS_AGGREGATION, effective) }
+    }
+
+    fun hasAnyAospCarrierTweakEnabled(): Boolean =
+        !FirmwareProfile.isSamsungOneUi() && (inflateSignalStrength() || forceLtePlusAggregation())
+
     fun lastAppliedTimestampMillis(): Long = prefs.getLong(LAST_APPLIED_TIMESTAMP_MS, 0L)
 
     /**
@@ -622,6 +665,9 @@ class OverrideStore(context: Context) {
     }
 
     fun savePixelImsConfig(config: PixelImsConfig) {
+        val isOneUi = FirmwareProfile.isSamsungOneUi()
+        val effectiveInflate = if (isOneUi) false else config.inflateSignalStrength
+        val effectiveLtePlus = if (isOneUi) false else config.forceLtePlusAggregation
         prefs.edit(commit = true) {
             putBoolean(IMS_CONFIG_SAVED, true)
             putBoolean(IMS_SYNC_BOTH_SIMS, config.syncBothSims)
@@ -635,6 +681,8 @@ class OverrideStore(context: Context) {
             putBoolean(IMS_5G_THRESH, config.enable5GThreshold)
             putBoolean(IMS_5G_PLUS_ICON, config.enable5GPlusIcon)
             putBoolean(IMS_SHOW_4G, config.enableShow4GForLTE)
+            putBoolean(AOSP_INFLATE_SIGNAL_STRENGTH, effectiveInflate)
+            putBoolean(AOSP_FORCE_LTE_PLUS_AGGREGATION, effectiveLtePlus)
             putBoolean(IMS_TIKTOK_FIX, config.enableTikTokNetworkFix)
             putString(IMS_CUSTOM_CARRIER, config.customCarrierName)
             putString(IMS_CUSTOM_ISO, config.customCountryIso)
@@ -643,7 +691,16 @@ class OverrideStore(context: Context) {
     }
 
     fun loadPixelImsConfig(): PixelImsConfig? {
-        if (!prefs.getBoolean(IMS_CONFIG_SAVED, false)) return null
+        val isOneUi = enforceOneUiLockIfNeeded()
+        if (!prefs.getBoolean(IMS_CONFIG_SAVED, false)) {
+            if (hasAnyAospCarrierTweakEnabled()) {
+                return PixelImsConfig(
+                    inflateSignalStrength = inflateSignalStrength(),
+                    forceLtePlusAggregation = forceLtePlusAggregation(),
+                )
+            }
+            return null
+        }
         return PixelImsConfig(
             syncBothSims = prefs.getBoolean(IMS_SYNC_BOTH_SIMS, true),
             enableVoLTE = prefs.getBoolean(IMS_VOLTE, true),
@@ -656,6 +713,8 @@ class OverrideStore(context: Context) {
             enable5GThreshold = prefs.getBoolean(IMS_5G_THRESH, true),
             enable5GPlusIcon = prefs.getBoolean(IMS_5G_PLUS_ICON, true),
             enableShow4GForLTE = prefs.getBoolean(IMS_SHOW_4G, false),
+            inflateSignalStrength = if (isOneUi) false else prefs.getBoolean(AOSP_INFLATE_SIGNAL_STRENGTH, false),
+            forceLtePlusAggregation = if (isOneUi) false else prefs.getBoolean(AOSP_FORCE_LTE_PLUS_AGGREGATION, false),
             enableTikTokNetworkFix = prefs.getBoolean(IMS_TIKTOK_FIX, false),
             customCarrierName = prefs.getString(IMS_CUSTOM_CARRIER, "").orEmpty(),
             customCountryIso = prefs.getString(IMS_CUSTOM_ISO, "").orEmpty(),
@@ -684,6 +743,8 @@ class OverrideStore(context: Context) {
         private const val IS_IMS_ACTIVE = "is_ims_active"
         private const val ROOT_GRANTED_ONCE = "root_granted_once"
         private const val LAST_APPLIED_TIMESTAMP_MS = "last_applied_timestamp_ms"
+        private const val AOSP_INFLATE_SIGNAL_STRENGTH = "aosp_inflate_signal_strength_bool"
+        private const val AOSP_FORCE_LTE_PLUS_AGGREGATION = "aosp_force_lte_plus_aggregation"
 
         private const val EDITOR_SAVED = "editor_saved"
         private const val EDITOR_PRESET_ID = "editor_preset_id"
