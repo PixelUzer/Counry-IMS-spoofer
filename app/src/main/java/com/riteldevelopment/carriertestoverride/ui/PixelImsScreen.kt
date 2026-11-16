@@ -54,9 +54,11 @@ fun PixelImsScreen(
     isBusy: Boolean,
     inflateSignalStrength: Boolean = false,
     forceLtePlusAggregation: Boolean = false,
+    honestNetworkAndSignal: Boolean = false,
     isSamsungOneUi: Boolean = false,
     onInflateSignalStrengthChange: (Boolean) -> Unit = {},
     onForceLtePlusAggregationChange: (Boolean) -> Unit = {},
+    onHonestNetworkAndSignalChange: (Boolean) -> Unit = {},
     onSelectSim: (Int) -> Unit,
     onConfigChange: (PixelImsConfig) -> Unit,
     onApplyIms: () -> Unit,
@@ -269,6 +271,13 @@ fun PixelImsScreen(
                         checked = imsConfig.enableShow4GForLTE,
                         enabled = !isBusy,
                         onCheckedChange = { onConfigChange(imsConfig.copy(enableShow4GForLTE = it)) },
+                    )
+                    ImsToggleRow(
+                        title = "Честный индикатор сети и сигнала",
+                        subtitle = "Отключает фейковый 4G вместо 3G/H+, при 4G и 4G+ с агрегацией отображает LTE и LTE+, отличает маркетинговый 5G от реального 5G+ (n79 в Москве) и возвращает честные пороги шкалы сигнала без завышения полосок",
+                        checked = honestNetworkAndSignal,
+                        enabled = !isBusy,
+                        onCheckedChange = onHonestNetworkAndSignalChange,
                     )
                     ImsToggleRow(
                         title = "5 полосок сигнала (AOSP)",

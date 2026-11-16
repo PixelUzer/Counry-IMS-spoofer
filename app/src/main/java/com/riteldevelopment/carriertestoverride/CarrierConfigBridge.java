@@ -147,9 +147,9 @@ public final class CarrierConfigBridge {
 
     /**
      * Populates keys for "Честный индикатор сети и сигнала":
-     * 1. Disables carrier network icon spoofing (e.g. AT&T showing 4G on 3G/H+), enables 4G/4G+
-     *    display, and configures 5G vs 5G+ so marketing/ULI 5G shows "5G" while real high-speed
-     *    5G NSA/SA on bands like n79 (Moscow) / n78 / n77 / n41 shows "5G+".
+     * 1. Disables carrier network icon spoofing (e.g. AT&T showing 4G on 3G/H+), shows LTE / LTE+
+     *    for 4G / 4G+ carrier aggregation, and configures 5G vs 5G+ so marketing/ULI 5G shows "5G"
+     *    while real high-speed 5G NSA/SA on bands like n79 (Moscow) / n78 / n77 / n41 shows "5G+".
      * 2. Disables artificial signal bar inflation and restores honest 3GPP signal thresholds.
      */
     public static void populateHonestNetworkAndSignal(android.os.PersistableBundle bundle,
@@ -157,12 +157,11 @@ public final class CarrierConfigBridge {
         if (bundle == null) {
             return;
         }
-        // 1. Honest network type icons (2G, 3G, H+, 4G, 4G+, 5G, 5G+ on n79)
+        // 1. Honest network type icons (2G, 3G, H+, LTE, LTE+, 5G, 5G+ on n79)
         bundle.putBoolean(KEY_SHOW_4G_FOR_3G_DATA_ICON, false);
         bundle.putBoolean(KEY_HIDE_LTE_PLUS_DATA_ICON, false);
-        if (!forceLtePlusAggregation) {
-            bundle.putBoolean(KEY_SHOW_4G_FOR_LTE_DATA_ICON, true);
-        }
+        bundle.putInt(KEY_LTE_PLUS_THRESHOLD_BW_KHZ, 0);
+        bundle.putBoolean(KEY_SHOW_4G_FOR_LTE_DATA_ICON, false);
         bundle.putString(KEY_5G_ICON_CONFIGURATION, HONEST_5G_ICON_CONFIG);
         bundle.putIntArray(KEY_ADDITIONAL_NR_ADVANCED_BANDS, HONEST_NR_ADVANCED_BANDS.clone());
         bundle.putInt(KEY_NR_ADVANCED_THRESHOLD_BW_KHZ, 0);
