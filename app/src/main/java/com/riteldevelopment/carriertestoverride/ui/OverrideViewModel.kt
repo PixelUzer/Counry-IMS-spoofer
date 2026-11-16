@@ -77,6 +77,7 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
             autoRestartIntervalMinutes = store.autoRestartIntervalMinutes(),
             inflateSignalStrength = if (detectedOneUiOnStartup) false else store.inflateSignalStrength(),
             forceLtePlusAggregation = if (detectedOneUiOnStartup) false else store.forceLtePlusAggregation(),
+            honestNetworkAndSignal = store.honestNetworkAndSignal(),
             isSamsungOneUi = detectedOneUiOnStartup,
             pixelImsConfig = store.loadPixelImsConfig()
                 ?: com.riteldevelopment.carriertestoverride.data.PixelImsConfig(),
@@ -117,6 +118,7 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
         CarrierConfigBridge.setAospTweaksState(
             store.inflateSignalStrength(),
             store.forceLtePlusAggregation(),
+            store.honestNetworkAndSignal(),
         )
         shizuku.start()
         // Do NOT call su / Shell.getShell() in init while the Activity is not yet drawn/focused,
@@ -463,31 +465,23 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
                     isSamsungOneUi = true,
                     inflateSignalStrength = false,
                     forceLtePlusAggregation = false,
-                    pixelImsConfig = it.pixelImsConfig.copy(
-                        inflateSignalStrength = false,
-                        forceLtePlusAggregation = false,
-                    ),
                 )
             }
-            CarrierConfigBridge.setAospTweaksState(false, false)
+            CarrierConfigBridge.setAospTweaksState(false, false, store.honestNetworkAndSignal())
             return
         }
         store.setInflateSignalStrength(enabled)
         val forceLtePlus = store.forceLtePlusAggregation()
-        CarrierConfigBridge.setAospTweaksState(enabled, forceLtePlus)
+        val honestNetSignal = store.honestNetworkAndSignal()
+        CarrierConfigBridge.setAospTweaksState(enabled, forceLtePlus, honestNetSignal)
         _state.update {
-            val updatedIms = it.pixelImsConfig.copy(
-                inflateSignalStrength = enabled,
-                forceLtePlusAggregation = forceLtePlus,
-            )
-            store.savePixelImsConfig(updatedIms)
             it.copy(
                 inflateSignalStrength = enabled,
                 forceLtePlusAggregation = forceLtePlus,
-                pixelImsConfig = updatedIms,
+                honestNetworkAndSignal = honestNetSignal,
             )
         }
-        applyAospTweaksImmediately(enabled, forceLtePlus)
+        applyAospTweaksImmediately(enabled, forceLtePlus, honestNetSignal)
     }
 
     /**
@@ -503,42 +497,72 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
                     isSamsungOneUi = true,
                     inflateSignalStrength = false,
                     forceLtePlusAggregation = false,
-                    pixelImsConfig = it.pixelImsConfig.copy(
-                        inflateSignalStrength = false,
-                        forceLtePlusAggregation = false,
-                    ),
                 )
             }
-            CarrierConfigBridge.setAospTweaksState(false, false)
+            CarrierConfigBridge.setAospTweaksState(false, false, store.honestNetworkAndSignal())
             return
         }
         store.setForceLtePlusAggregation(enabled)
         val inflateSignal = store.inflateSignalStrength()
-        CarrierConfigBridge.setAospTweaksState(inflateSignal, enabled)
+        val honestNetSignal = store.honestNetworkAndSignal()
+        CarrierConfigBridge.setAospTweaksState(inflateSignal, enabled, honestNetSignal)
         _state.update {
-            val updatedIms = it.pixelImsConfig.copy(
-                inflateSignalStrength = inflateSignal,
-                forceLtePlusAggregation = enabled,
-            )
-            store.savePixelImsConfig(updatedIms)
             it.copy(
                 inflateSignalStrength = inflateSignal,
                 forceLtePlusAggregation = enabled,
-                pixelImsConfig = updatedIms,
+                honestNetworkAndSignal = honestNetSignal,
             )
         }
-        applyAospTweaksImmediately(inflateSignal, enabled)
+        applyAospTweaksImmediately(inflateSignal, enabled, honestNetSignal)
+    }
+
+    /**
+     * Переключатель «Честный индикатор сети и сигнала»:
+     * 1. Отключает операторские подмены значков сети (3G/H+ → 4G) и отображает реальный тип сети
+     *    (2G, 3G, H+, 4G, 4G+, 5G), а также различает маркетинговый 5G (`5G`) и настоящий
+     *    высокоскоростной 5G NSA/SA на бэндах n79 (в Москве) / n78 / n77 / n41 (`5G+`).
+     * 2. Отключает искусственное завышение уровня сигнала (`inflate_signal_strength_bool = false`)
+     *    и возвращает стандартные пороги расчёта делений (на 5 делений в AOSP или 4 деления в One UI).
+     * 3. Сохраняется в SharedPreferences, применяется на обе SIM при синхронизации и автоматически
+     *    восстанавливается после перезагрузки телефона.
+     */
+    fun setHonestNetworkAndSignal(enabled: Boolean) {
+        store.setHonestNetworkAndSignal(enabled)
+        if (enabled && store.inflateSignalStrength()) {
+            store.setInflateSignalStrength(false)
+        }
+        val inflateSignal = store.inflateSignalStrength()
+        val forceLtePlus = store.forceLtePlusAggregation()
+        CarrierConfigBridge.setAospTweaksState(inflateSignal, forceLtePlus, enabled)
+        _state.update {
+            it.copy(
+                inflateSignalStrength = inflateSignal,
+                forceLtePlusAggregation = forceLtePlus,
+                honestNetworkAndSignal = enabled,
+            )
+        }
+        applyAospTweaksImmediately(
+            inflateSignalStrength = inflateSignal,
+            forceLtePlusAggregation = forceLtePlus,
+            honestNetworkAndSignal = enabled,
+            allowOnOneUi = true,
+        )
     }
 
     private fun applyAospTweaksImmediately(
         inflateSignalStrength: Boolean,
         forceLtePlusAggregation: Boolean,
+        honestNetworkAndSignal: Boolean = store.honestNetworkAndSignal(),
+        allowOnOneUi: Boolean = false,
     ) {
-        if (FirmwareProfile.isSamsungOneUi()) return
+        if (FirmwareProfile.isSamsungOneUi() && !allowOnOneUi && !honestNetworkAndSignal) return
         val current = _state.value
         val activeDisguises = store.loadAllActiveDisguises()
+        val syncBothSims = activeDisguises.size >= 2 ||
+            current.pixelImsConfig.syncBothSims ||
+            current.sims.count { it.disguised } >= 2
         val targetSims = when {
-            activeDisguises.size >= 2 && current.sims.size >= 2 -> current.sims.take(2)
+            syncBothSims && current.sims.size >= 2 -> current.sims.take(2)
             current.selectedSim != null -> listOf(current.selectedSim!!)
             current.sims.isNotEmpty() -> listOf(current.sims.first())
             else -> return
@@ -556,6 +580,7 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
                 sims = targetSims,
                 inflateSignalStrength = inflateSignalStrength,
                 forceLtePlusAggregation = forceLtePlusAggregation,
+                honestNetworkAndSignal = honestNetworkAndSignal,
                 onStage = ::reportStage,
             )
         }
@@ -829,10 +854,15 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
 
         val layers = current.layers
         if (layers.none) {
-            if (!current.isSamsungOneUi && (current.inflateSignalStrength || current.forceLtePlusAggregation)) {
+            if (
+                current.honestNetworkAndSignal ||
+                (!current.isSamsungOneUi && (current.inflateSignalStrength || current.forceLtePlusAggregation))
+            ) {
                 applyAospTweaksImmediately(
                     inflateSignalStrength = current.inflateSignalStrength,
                     forceLtePlusAggregation = current.forceLtePlusAggregation,
+                    honestNetworkAndSignal = current.honestNetworkAndSignal,
+                    allowOnOneUi = current.honestNetworkAndSignal,
                 )
                 return
             }
@@ -909,7 +939,10 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
 
         val layers = current.layers
         if (layers.none) {
-            if (!current.isSamsungOneUi && (current.inflateSignalStrength || current.forceLtePlusAggregation)) {
+            if (
+                current.honestNetworkAndSignal ||
+                (!current.isSamsungOneUi && (current.inflateSignalStrength || current.forceLtePlusAggregation))
+            ) {
                 runOperation(
                     DiagnosticContext(
                         operation = OperationKind.APPLY,
@@ -922,6 +955,7 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
                         sims = targetSims,
                         inflateSignalStrength = current.inflateSignalStrength,
                         forceLtePlusAggregation = current.forceLtePlusAggregation,
+                        honestNetworkAndSignal = current.honestNetworkAndSignal,
                         onStage = ::reportStage,
                     )
                 }

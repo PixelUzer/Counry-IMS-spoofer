@@ -36,10 +36,11 @@ interface ICarrierOverrideService {
      */
     String readSimFingerprint(int subId) = 7;
     /**
-     * Applies or updates the two AOSP CarrierConfig switches (5-bar signal & forced LTE+ aggregation),
-     * either combined with an active country/carrier override or standalone when no operator profile is active.
+     * Applies or updates the CarrierConfig signal/network switches (5-bar signal, forced LTE+ aggregation,
+     * and honest network & signal indicator), either combined with an active country/carrier override
+     * or standalone when no operator profile is active.
      */
     String applyAospCarrierTweaks(int subId, String countryIso, String carrierName,
             boolean overrideCarrierName, boolean inflateSignalStrength,
-            boolean forceLtePlusAggregation) = 8;
+            boolean forceLtePlusAggregation, boolean honestNetworkAndSignal) = 8;
 }

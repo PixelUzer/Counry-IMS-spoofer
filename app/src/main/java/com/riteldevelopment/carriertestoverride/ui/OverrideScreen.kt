@@ -160,6 +160,7 @@ data class OverrideActions(
     val onAutoRestartIntervalChange: (Int) -> Unit = {},
     val onInflateSignalStrengthChange: (Boolean) -> Unit = {},
     val onForceLtePlusAggregationChange: (Boolean) -> Unit = {},
+    val onHonestNetworkAndSignalChange: (Boolean) -> Unit = {},
     val onOpenRootManager: () -> Unit = {},
     val onRequestRootInteractive: () -> Unit = {},
     val onRequestInitialRoot: () -> Unit = {},
@@ -350,6 +351,9 @@ private fun CompactBody(
         item("layer-sim") {
             NetworkLayer(state = state, actions = actions, modifier = Modifier.animateItem())
         }
+        item("aosp-carrier-tweaks") {
+            AospCarrierTweaksBlock(state = state, actions = actions, modifier = Modifier.animateItem())
+        }
         item("boot-root") {
             BootAndRootBlock(state = state, actions = actions, modifier = Modifier.animateItem())
         }
@@ -427,6 +431,11 @@ private fun WideBody(
                         modifier = Modifier.weight(1f),
                     )
                 }
+            }
+        }
+        item("wide-aosp-tweaks") {
+            WideContainer(modifier = Modifier.animateItem()) {
+                AospCarrierTweaksBlock(state = state, actions = actions)
             }
         }
         item("wide-boot-root") {
@@ -1217,6 +1226,149 @@ private fun BusyBar(busy: BusyState, onCancel: () -> Unit) {
             color = LocalContentColor.current,
             trackColor = LocalContentColor.current.copy(alpha = 0.24f),
         )
+    }
+}
+
+@Composable
+private fun AospCarrierTweaksBlock(
+    state: OverrideUiState,
+    actions: OverrideActions,
+    modifier: Modifier = Modifier,
+) {
+    val lockedByOneUi = state.isSamsungOneUi
+    val switchesEnabled = !lockedByOneUi && !state.isBusy
+    val inflateChecked = if (lockedByOneUi) false else state.inflateSignalStrength
+    val forceLtePlusChecked = if (lockedByOneUi) false else state.forceLtePlusAggregation
+
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = "Индикация сети и сигнала (CarrierConfig)",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = "Независимые переопределения CarrierConfigManager.overrideConfig(subId, bundle). Работают поверх любого выбранного оператора, применяются на обе SIM при синхронизации и восстанавливаются после перезагрузки.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            // Новый переключатель: «Честный индикатор сети и сигнала» (работает и на AOSP, и на One UI)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 12.dp)
+                ) {
+                    Text(
+                        text = "Честный индикатор сети и сигнала",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = "Отключает операторские подмены значков (3G/H+ → 4G как у AT&T), показывая реальные 2G, 3G, H+, 4G, 4G+, 5G. При обычной индикации вышки пишет 5G, а при реальном зацепе 5G NSA/SA (например, n79 в Москве) — 5G+. Отключает завышение полосок сигнала и возвращает честные пороги антенны (5 делений в AOSP / 4 в One UI).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = state.honestNetworkAndSignal,
+                    enabled = !state.isBusy,
+                    onCheckedChange = actions.onHonestNetworkAndSignalChange,
+                )
+            }
+
+            HorizontalDivider(
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+            )
+
+            // 1. Тумблер «5 полосок сигнала (AOSP)»
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 12.dp)
+                ) {
+                    Text(
+                        text = "5 полосок сигнала (AOSP)",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = if (lockedByOneUi) {
+                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
+                    )
+                    Text(
+                        text = "inflate_signal_strength_bool = true (при выключении удаляет ключ и возвращает стандартную шкалу оператора)",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = inflateChecked,
+                    enabled = switchesEnabled,
+                    onCheckedChange = actions.onInflateSignalStrengthChange,
+                )
+            }
+
+            // 2. Тумблер «Принудительный LTE+ при агрегации (от 2 каналов)»
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 12.dp)
+                ) {
+                    Text(
+                        text = "Принудительный LTE+ при агрегации (от 2 каналов)",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = if (lockedByOneUi) {
+                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
+                    )
+                    Text(
+                        text = "hide_lte_plus_data_icon_bool = false · lte_plus_threshold_bandwidth_khz_int = 0 · show_4g_for_lte_data_icon_bool = false",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = forceLtePlusChecked,
+                    enabled = switchesEnabled,
+                    onCheckedChange = actions.onForceLtePlusAggregationChange,
+                )
+            }
+
+            if (lockedByOneUi) {
+                Text(
+                    text = "Заблокировано: работает только на прошивках AOSP (не поддерживается в Samsung One UI)",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+        }
     }
 }
 

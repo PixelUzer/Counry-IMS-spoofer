@@ -91,6 +91,7 @@ class BootRestoreService : Service() {
             CarrierConfigBridge.setAospTweaksState(
                 store.inflateSignalStrength(),
                 store.forceLtePlusAggregation(),
+                store.honestNetworkAndSignal(),
             )
             if (!store.autoRestoreOnBoot && triggerAction != BootRestoreReceiver.ACTION_AUTO_RESTART_SPOOF) {
                 return
@@ -290,6 +291,7 @@ class BootRestoreService : Service() {
                     sims = currentSims,
                     inflateSignalStrength = store.inflateSignalStrength(),
                     forceLtePlusAggregation = store.forceLtePlusAggregation(),
+                    honestNetworkAndSignal = store.honestNetworkAndSignal(),
                 )
             }.getOrNull()
             if (outcome != null && !outcome.isError) {

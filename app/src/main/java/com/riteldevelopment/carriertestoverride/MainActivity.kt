@@ -106,6 +106,7 @@ class MainActivity : ComponentActivity() {
                         onAutoRestartIntervalChange = viewModel::setAutoRestartIntervalMinutes,
                         onInflateSignalStrengthChange = viewModel::setInflateSignalStrength,
                         onForceLtePlusAggregationChange = viewModel::setForceLtePlusAggregation,
+                        onHonestNetworkAndSignalChange = viewModel::setHonestNetworkAndSignal,
                         onOpenRootManager = viewModel::openRootManager,
                         onRequestRootInteractive = viewModel::requestRootPermissionInteractive,
                         onRequestInitialRoot = viewModel::requestInitialRootOnScreenFocus,

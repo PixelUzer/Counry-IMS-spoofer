@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   DEVICE_PROFILES,
   detectFirmwareProfile,
+  isSamsungOneUiDetected,
   resolvePrivilegeBackend,
   validateDisguiseInputs,
   clampBootDelaySeconds,
@@ -289,5 +290,73 @@ describe('Merged SamsungRegionOverride + carrier-ims-for-pixel unit tests', () =
       ),
     });
     assert.equal(restored.updatedSim.simLayerLive, false);
+  });
+
+  it('applies AOSP 5-bars and Force LTE+ switches on AOSP ROMs (including Samsung custom AOSP) and locks/omits them on Samsung One UI', () => {
+    const pixelDevice = DEVICE_PROFILES.find((d) => d.id === 'pixel-9-pro-stock')!;
+    const samsungOneUi = DEVICE_PROFILES.find((d) => d.id === 'samsung-s25-ultra-oneui')!;
+    const samsungLineage = DEVICE_PROFILES.find((d) => d.id === 'samsung-s24-lineageos-aosp')!;
+
+    assert.equal(isSamsungOneUiDetected(pixelDevice), false);
+    assert.equal(isSamsungOneUiDetected(samsungLineage), false);
+    assert.equal(isSamsungOneUiDetected(samsungOneUi), true);
+
+    const privilege = resolvePrivilegeBackend(
+      'ROOT',
+      {
+        manager: 'MAGISK',
+        managerVersion: '28.1',
+        packageName: 'com.topjohnwu.magisk',
+        suAvailable: true,
+        rootGranted: true,
+      },
+      { installed: true, running: true, granted: true, version: '13.5.4' }
+    );
+
+    const configWithTweaks: PixelImsConfigState = {
+      syncBothSims: false,
+      enableVoLTE: true,
+      enableVoWiFi: true,
+      enableVT: true,
+      enableVoNR: true,
+      enableCrossSIM: true,
+      enableUT: true,
+      enable5GNR: true,
+      enable5GThreshold: true,
+      enable5GPlusIcon: true,
+      enableShow4GForLTE: true,
+      inflateSignalStrength: true,
+      forceLtePlusAggregation: true,
+      enableTikTokNetworkFix: false,
+      preferPersistent: false,
+      customCarrierName: '',
+      customCountryIso: '',
+    };
+
+    const aospApplied = applyPixelImsToSims({
+      sims: [createMockSim(0, 2)],
+      selectedSimIndex: 0,
+      config: configWithTweaks,
+      device: samsungLineage,
+      firmware: detectFirmwareProfile(samsungLineage),
+      privilege,
+    });
+    assert.equal(aospApplied.updatedSims[0].imsState.inflateSignalStrengthActive, true);
+    assert.equal(aospApplied.updatedSims[0].imsState.forceLtePlusAggregationActive, true);
+    assert.equal(aospApplied.updatedSims[0].imsState.show4GForLteActive, false);
+    assert.ok(aospApplied.diagnosticLog.includes('inflate_signal_strength_bool:true'));
+    assert.ok(aospApplied.diagnosticLog.includes('lte_plus_threshold_bandwidth_khz_int:0'));
+
+    const oneUiApplied = applyPixelImsToSims({
+      sims: [createMockSim(0, 2)],
+      selectedSimIndex: 0,
+      config: configWithTweaks,
+      device: samsungOneUi,
+      firmware: detectFirmwareProfile(samsungOneUi),
+      privilege,
+    });
+    assert.equal(oneUiApplied.updatedSims[0].imsState.inflateSignalStrengthActive, false);
+    assert.equal(oneUiApplied.updatedSims[0].imsState.forceLtePlusAggregationActive, false);
+    assert.ok(oneUiApplied.diagnosticLog.includes('aosp_carrier_tweaks=LOCKED'));
   });
 });

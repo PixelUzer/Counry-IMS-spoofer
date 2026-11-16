@@ -35,14 +35,58 @@ public final class CarrierConfigBridge {
     public static final String KEY_LTE_PLUS_THRESHOLD_BW_KHZ = "lte_plus_threshold_bandwidth_khz_int";
     public static final String KEY_SHOW_4G_FOR_LTE_DATA_ICON = "show_4g_for_lte_data_icon_bool";
 
+    public static final String KEY_SHOW_4G_FOR_3G_DATA_ICON = "show_4g_for_3g_data_icon_bool";
+    public static final String KEY_5G_ICON_CONFIGURATION = "5g_icon_configuration_string";
+    public static final String KEY_5G_ICON_DISPLAY_GRACE_PERIOD = "5g_icon_display_grace_period_string";
+    public static final String KEY_5G_ICON_DISPLAY_SECONDARY_GRACE_PERIOD =
+            "5g_icon_display_secondary_grace_period_string";
+    public static final String KEY_ADDITIONAL_NR_ADVANCED_BANDS =
+            "additional_nr_advanced_bands_int_array";
+    public static final String KEY_NR_ADVANCED_THRESHOLD_BW_KHZ =
+            "nr_advanced_threshold_bandwidth_khz_int";
+    public static final String KEY_INCLUDE_LTE_FOR_NR_ADVANCED_BW =
+            "include_lte_for_nr_advanced_threshold_bandwidth_bool";
+    public static final String KEY_NR_ADVANCED_CAPABLE_PCO_ID =
+            "nr_advanced_capable_pco_id_int";
+    public static final String KEY_LTE_RSRP_THRESHOLDS = "lte_rsrp_thresholds_int_array";
+    public static final String KEY_5G_NR_SSRSRP_THRESHOLDS = "5g_nr_ssrsrp_thresholds_int_array";
+    public static final String KEY_WCDMA_RSCP_THRESHOLDS = "wcdma_rscp_thresholds_int_array";
+    public static final String KEY_GSM_RSSI_THRESHOLDS = "gsm_rssi_thresholds_int_array";
+
+    /**
+     * 5G icon mapping:
+     * - Plain 5G or ULI-only advertisement from the base station ("not_restricted_rrc_idle" /
+     *   "not_restricted_rrc_con") shows "5G".
+     * - Physical connection to high-speed NR-Advanced bands (such as n79 in Moscow, n78, n77, n41,
+     *   or mmWave) triggers "connected_mmwave" -> "5G_Plus" ("5G+").
+     */
+    private static final String HONEST_5G_ICON_CONFIG =
+            "connected_mmwave:5G_Plus,connected:5G,connected_rrc_idle:5G,not_restricted_rrc_idle:5G,not_restricted_rrc_con:5G";
+
+    /** High-speed 5G NSA/SA bands treated as real 5G+ (includes n79 = 79 for Moscow, plus n38/n41/n77/n78 and mmWave). */
+    private static final int[] HONEST_NR_ADVANCED_BANDS =
+            new int[] {38, 41, 77, 78, 79, 257, 258, 260, 261};
+
+    /** Standard un-inflated 3GPP/AOSP signal bar thresholds (dBm). */
+    private static final int[] HONEST_LTE_RSRP_THRESHOLDS = new int[] {-128, -118, -108, -98};
+    private static final int[] HONEST_5G_SSRSRP_THRESHOLDS = new int[] {-125, -115, -105, -95};
+    private static final int[] HONEST_WCDMA_RSCP_THRESHOLDS = new int[] {-115, -105, -95, -85};
+    private static final int[] HONEST_GSM_RSSI_THRESHOLDS = new int[] {-107, -103, -97, -89};
+
     private static volatile boolean sInflateSignalStrength = false;
     private static volatile boolean sForceLtePlusAggregation = false;
+    private static volatile boolean sHonestNetworkAndSignal = false;
 
     private CarrierConfigBridge() {
     }
 
     public static void setAospTweaksState(boolean inflateSignalStrength,
             boolean forceLtePlusAggregation) {
+        setAospTweaksState(inflateSignalStrength, forceLtePlusAggregation, sHonestNetworkAndSignal);
+    }
+
+    public static void setAospTweaksState(boolean inflateSignalStrength,
+            boolean forceLtePlusAggregation, boolean honestNetworkAndSignal) {
         if (TelephonyBridge.isSamsungOneUi()) {
             sInflateSignalStrength = false;
             sForceLtePlusAggregation = false;
@@ -50,6 +94,7 @@ public final class CarrierConfigBridge {
             sInflateSignalStrength = inflateSignalStrength;
             sForceLtePlusAggregation = forceLtePlusAggregation;
         }
+        sHonestNetworkAndSignal = honestNetworkAndSignal;
     }
 
     public static boolean isInflateSignalStrengthEnabled() {
@@ -60,6 +105,10 @@ public final class CarrierConfigBridge {
         return !TelephonyBridge.isSamsungOneUi() && sForceLtePlusAggregation;
     }
 
+    public static boolean isHonestNetworkAndSignalEnabled() {
+        return sHonestNetworkAndSignal;
+    }
+
     /**
      * Populates the AOSP-only CarrierConfig switches into {@code bundle}.
      * On Samsung One UI firmware, these keys are never added under any circumstances.
@@ -68,17 +117,67 @@ public final class CarrierConfigBridge {
      */
     public static void populateAospTweaks(android.os.PersistableBundle bundle,
             boolean inflateSignalStrength, boolean forceLtePlusAggregation) {
-        if (bundle == null || TelephonyBridge.isSamsungOneUi()) {
+        populateAospTweaks(bundle, inflateSignalStrength, forceLtePlusAggregation,
+                sHonestNetworkAndSignal);
+    }
+
+    public static void populateAospTweaks(android.os.PersistableBundle bundle,
+            boolean inflateSignalStrength, boolean forceLtePlusAggregation,
+            boolean honestNetworkAndSignal) {
+        if (bundle == null) {
+            return;
+        }
+        if (honestNetworkAndSignal) {
+            populateHonestNetworkAndSignal(bundle, inflateSignalStrength, forceLtePlusAggregation);
+        }
+        if (TelephonyBridge.isSamsungOneUi()) {
             return;
         }
         if (inflateSignalStrength) {
             bundle.putBoolean(KEY_INFLATE_SIGNAL_STRENGTH, true);
+        } else if (honestNetworkAndSignal) {
+            bundle.putBoolean(KEY_INFLATE_SIGNAL_STRENGTH, false);
         }
         if (forceLtePlusAggregation) {
             bundle.putBoolean(KEY_HIDE_LTE_PLUS_DATA_ICON, false);
             bundle.putInt(KEY_LTE_PLUS_THRESHOLD_BW_KHZ, 0);
             bundle.putBoolean(KEY_SHOW_4G_FOR_LTE_DATA_ICON, false);
         }
+    }
+
+    /**
+     * Populates keys for "Честный индикатор сети и сигнала":
+     * 1. Disables carrier network icon spoofing (e.g. AT&T showing 4G on 3G/H+), enables 4G/4G+
+     *    display, and configures 5G vs 5G+ so marketing/ULI 5G shows "5G" while real high-speed
+     *    5G NSA/SA on bands like n79 (Moscow) / n78 / n77 / n41 shows "5G+".
+     * 2. Disables artificial signal bar inflation and restores honest 3GPP signal thresholds.
+     */
+    public static void populateHonestNetworkAndSignal(android.os.PersistableBundle bundle,
+            boolean inflateSignalStrength, boolean forceLtePlusAggregation) {
+        if (bundle == null) {
+            return;
+        }
+        // 1. Honest network type icons (2G, 3G, H+, 4G, 4G+, 5G, 5G+ on n79)
+        bundle.putBoolean(KEY_SHOW_4G_FOR_3G_DATA_ICON, false);
+        bundle.putBoolean(KEY_HIDE_LTE_PLUS_DATA_ICON, false);
+        if (!forceLtePlusAggregation) {
+            bundle.putBoolean(KEY_SHOW_4G_FOR_LTE_DATA_ICON, true);
+        }
+        bundle.putString(KEY_5G_ICON_CONFIGURATION, HONEST_5G_ICON_CONFIG);
+        bundle.putIntArray(KEY_ADDITIONAL_NR_ADVANCED_BANDS, HONEST_NR_ADVANCED_BANDS.clone());
+        bundle.putInt(KEY_NR_ADVANCED_THRESHOLD_BW_KHZ, 0);
+        bundle.putBoolean(KEY_INCLUDE_LTE_FOR_NR_ADVANCED_BW, false);
+        bundle.putInt(KEY_NR_ADVANCED_CAPABLE_PCO_ID, 0);
+        bundle.putString(KEY_5G_ICON_DISPLAY_GRACE_PERIOD, "");
+        bundle.putString(KEY_5G_ICON_DISPLAY_SECONDARY_GRACE_PERIOD, "");
+
+        // 2. Honest signal strength bars (disable +1 bar inflation & restore standard dBm thresholds)
+        bundle.putBoolean(KEY_INFLATE_SIGNAL_STRENGTH,
+                !TelephonyBridge.isSamsungOneUi() && inflateSignalStrength);
+        bundle.putIntArray(KEY_LTE_RSRP_THRESHOLDS, HONEST_LTE_RSRP_THRESHOLDS.clone());
+        bundle.putIntArray(KEY_5G_NR_SSRSRP_THRESHOLDS, HONEST_5G_SSRSRP_THRESHOLDS.clone());
+        bundle.putIntArray(KEY_WCDMA_RSCP_THRESHOLDS, HONEST_WCDMA_RSCP_THRESHOLDS.clone());
+        bundle.putIntArray(KEY_GSM_RSSI_THRESHOLDS, HONEST_GSM_RSSI_THRESHOLDS.clone());
     }
 
     public static String overrideValues(int subId, android.os.PersistableBundle values,
@@ -129,20 +228,29 @@ public final class CarrierConfigBridge {
     static String applyTransient(int subId, String countryIso, String carrierName,
             boolean overrideCarrierName) throws Exception {
         return applyTransient(subId, countryIso, carrierName, overrideCarrierName,
-                isInflateSignalStrengthEnabled(), isForceLtePlusAggregationEnabled());
+                isInflateSignalStrengthEnabled(), isForceLtePlusAggregationEnabled(),
+                isHonestNetworkAndSignalEnabled());
     }
 
     static String applyTransient(int subId, String countryIso, String carrierName,
             boolean overrideCarrierName, boolean inflateSignalStrength,
             boolean forceLtePlusAggregation) throws Exception {
+        return applyTransient(subId, countryIso, carrierName, overrideCarrierName,
+                inflateSignalStrength, forceLtePlusAggregation,
+                isHonestNetworkAndSignalEnabled());
+    }
+
+    static String applyTransient(int subId, String countryIso, String carrierName,
+            boolean overrideCarrierName, boolean inflateSignalStrength,
+            boolean forceLtePlusAggregation, boolean honestNetworkAndSignal) throws Exception {
         requireValidSubId(subId);
         boolean effectiveInflate = !TelephonyBridge.isSamsungOneUi() && inflateSignalStrength;
         boolean effectiveLtePlus = !TelephonyBridge.isSamsungOneUi() && forceLtePlusAggregation;
-        setAospTweaksState(effectiveInflate, effectiveLtePlus);
+        setAospTweaksState(effectiveInflate, effectiveLtePlus, honestNetworkAndSignal);
         if (android.os.Process.myUid() == 0 && !TelephonyBridge.isSamsungFirmware()) {
             try {
                 return applyDirectBinder(subId, countryIso, carrierName, overrideCarrierName,
-                        effectiveInflate, effectiveLtePlus);
+                        effectiveInflate, effectiveLtePlus, honestNetworkAndSignal);
             } catch (Throwable ignored) {
                 // Fall back to instrumentation path if direct ICarrierConfigLoader call fails
             }
@@ -161,25 +269,32 @@ public final class CarrierConfigBridge {
                 overrideCarrierName);
         arguments.putBoolean(CarrierConfigInstrumentation.ARG_INFLATE_SIGNAL, effectiveInflate);
         arguments.putBoolean(CarrierConfigInstrumentation.ARG_FORCE_LTE_PLUS, effectiveLtePlus);
+        arguments.putBoolean(CarrierConfigInstrumentation.ARG_HONEST_NET_SIGNAL,
+                honestNetworkAndSignal);
         return runInstrumentation(arguments);
     }
 
     /**
-     * Applies or updates the two AOSP CarrierConfig switches either on top of an active operator
-     * override ({@code countryIso} non-empty) or completely standalone when no operator profile
-     * is active ({@code countryIso} null/empty).
+     * Applies or updates the CarrierConfig signal/network switches either on top of an active
+     * operator override ({@code countryIso} non-empty) or completely standalone when no operator
+     * profile is active ({@code countryIso} null/empty).
      */
     public static String applyAospCarrierTweaks(int subId, String countryIso, String carrierName,
             boolean overrideCarrierName, boolean inflateSignalStrength,
             boolean forceLtePlusAggregation) throws Exception {
+        return applyAospCarrierTweaks(subId, countryIso, carrierName, overrideCarrierName,
+                inflateSignalStrength, forceLtePlusAggregation, isHonestNetworkAndSignalEnabled());
+    }
+
+    public static String applyAospCarrierTweaks(int subId, String countryIso, String carrierName,
+            boolean overrideCarrierName, boolean inflateSignalStrength,
+            boolean forceLtePlusAggregation, boolean honestNetworkAndSignal) throws Exception {
         requireValidSubId(subId);
-        if (TelephonyBridge.isSamsungOneUi()) {
-            setAospTweaksState(false, false);
-            return "Skipped AOSP CarrierConfig tweaks: not supported on Samsung One UI";
-        }
-        setAospTweaksState(inflateSignalStrength, forceLtePlusAggregation);
+        boolean effectiveInflate = !TelephonyBridge.isSamsungOneUi() && inflateSignalStrength;
+        boolean effectiveLtePlus = !TelephonyBridge.isSamsungOneUi() && forceLtePlusAggregation;
+        setAospTweaksState(effectiveInflate, effectiveLtePlus, honestNetworkAndSignal);
         return applyTransient(subId, countryIso, carrierName, overrideCarrierName,
-                inflateSignalStrength, forceLtePlusAggregation);
+                effectiveInflate, effectiveLtePlus, honestNetworkAndSignal);
     }
 
     static String clearTransient(int subId, String restoreCountryIso) throws Exception {
@@ -187,9 +302,13 @@ public final class CarrierConfigBridge {
         if (android.os.Process.myUid() == 0 && !TelephonyBridge.isSamsungFirmware()) {
             try {
                 String res = clearDirectBinder(subId, false);
-                if (isInflateSignalStrengthEnabled() || isForceLtePlusAggregationEnabled()) {
+                if (isInflateSignalStrengthEnabled()
+                        || isForceLtePlusAggregationEnabled()
+                        || isHonestNetworkAndSignalEnabled()) {
                     applyDirectBinder(subId, null, null, false,
-                            isInflateSignalStrengthEnabled(), isForceLtePlusAggregationEnabled());
+                            isInflateSignalStrengthEnabled(),
+                            isForceLtePlusAggregationEnabled(),
+                            isHonestNetworkAndSignalEnabled());
                 }
                 return res;
             } catch (Throwable ignored) {
@@ -207,6 +326,8 @@ public final class CarrierConfigBridge {
                 isInflateSignalStrengthEnabled());
         arguments.putBoolean(CarrierConfigInstrumentation.ARG_FORCE_LTE_PLUS,
                 isForceLtePlusAggregationEnabled());
+        arguments.putBoolean(CarrierConfigInstrumentation.ARG_HONEST_NET_SIGNAL,
+                isHonestNetworkAndSignalEnabled());
         return runInstrumentation(arguments);
     }
 
@@ -222,7 +343,7 @@ public final class CarrierConfigBridge {
 
     private static String applyDirectBinder(int subId, String countryIso, String carrierName,
             boolean overrideCarrierName, boolean inflateSignalStrength,
-            boolean forceLtePlusAggregation) throws Exception {
+            boolean forceLtePlusAggregation, boolean honestNetworkAndSignal) throws Exception {
         String iso = countryIso == null ? "" : countryIso.trim().toLowerCase(java.util.Locale.ROOT);
         boolean hasCountry = !iso.isEmpty() && !"-".equals(iso);
         if (hasCountry && !iso.matches("[a-z]{2}")) {
@@ -247,7 +368,8 @@ public final class CarrierConfigBridge {
                 values.putBoolean("carrier_name_override_bool", false);
             }
         }
-        populateAospTweaks(values, inflateSignalStrength, forceLtePlusAggregation);
+        populateAospTweaks(values, inflateSignalStrength, forceLtePlusAggregation,
+                honestNetworkAndSignal);
         // Clear existing transient bundle first so any turned-off switch key is removed from
         // CarrierConfigLoader's merged override bundle, then write the active keys if non-empty.
         try {
@@ -259,11 +381,13 @@ public final class CarrierConfigBridge {
         }
         return "App country: wrote a transient CarrierConfig override via root ICarrierConfigLoader"
                 + "\nsubId=" + subId
-                + (hasCountry ? ", ISO=" + iso : ", standalone AOSP tweaks")
+                + (hasCountry ? ", ISO=" + iso : ", standalone CarrierConfig tweaks")
                 + (hasCountry && overrideCarrierName ? ", displayName=" + carrierName : "")
+                + " [honestNetSignal=" + honestNetworkAndSignal
                 + (!TelephonyBridge.isSamsungOneUi()
-                ? " [inflate5Bars=" + inflateSignalStrength + ", forceLtePlus=" + forceLtePlusAggregation + "]"
-                : "");
+                ? ", inflate5Bars=" + inflateSignalStrength + ", forceLtePlus=" + forceLtePlusAggregation
+                : "")
+                + "]";
     }
 
     private static String clearDirectBinder(int subId, boolean persistent) throws Exception {

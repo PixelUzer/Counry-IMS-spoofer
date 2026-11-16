@@ -40,6 +40,7 @@ public final class CarrierConfigInstrumentation extends Instrumentation {
     static final String ARG_OVERRIDE_NAME = "override_name";
     static final String ARG_INFLATE_SIGNAL = "inflate_signal";
     static final String ARG_FORCE_LTE_PLUS = "force_lte_plus";
+    static final String ARG_HONEST_NET_SIGNAL = "honest_net_signal";
 
     static final String ACTION_PROBE = "probe";
     static final String ACTION_APPLY_TRANSIENT = "apply_transient";
@@ -94,7 +95,7 @@ public final class CarrierConfigInstrumentation extends Instrumentation {
                     String isoReported = values.getString(KEY_COUNTRY_ISO);
                     result.putString("message", "App country: wrote a transient CarrierConfig override"
                             + "\nsubId=" + subId
-                            + (isoReported != null ? ", ISO=" + isoReported : ", standalone AOSP tweaks")
+                            + (isoReported != null ? ", ISO=" + isoReported : ", standalone CarrierConfig tweaks")
                             + (values.getBoolean(KEY_OVERRIDE_NAME)
                             ? ", displayName=" + values.getString(KEY_CARRIER_NAME) : "")
                             + (settled ? ""
@@ -104,15 +105,14 @@ public final class CarrierConfigInstrumentation extends Instrumentation {
                     String restoredIso = restoreCountryCacheIfAvailable(
                             manager, subId, arguments);
                     boolean settled = writeAndAwaitReload(manager, subId, null, false);
-                    if (!TelephonyBridge.isSamsungOneUi()) {
-                        PersistableBundle standaloneTweaks = new PersistableBundle();
-                        boolean inflateSignal = resolveInflateSignal(getTargetContext(), arguments);
-                        boolean forceLtePlus = resolveForceLtePlus(getTargetContext(), arguments);
-                        CarrierConfigBridge.populateAospTweaks(
-                                standaloneTweaks, inflateSignal, forceLtePlus);
-                        if (!standaloneTweaks.isEmpty()) {
-                            writeAndAwaitReload(manager, subId, standaloneTweaks, false);
-                        }
+                    PersistableBundle standaloneTweaks = new PersistableBundle();
+                    boolean inflateSignal = resolveInflateSignal(getTargetContext(), arguments);
+                    boolean forceLtePlus = resolveForceLtePlus(getTargetContext(), arguments);
+                    boolean honestNetSignal = resolveHonestNetworkAndSignal(getTargetContext(), arguments);
+                    CarrierConfigBridge.populateAospTweaks(
+                            standaloneTweaks, inflateSignal, forceLtePlus, honestNetSignal);
+                    if (!standaloneTweaks.isEmpty()) {
+                        writeAndAwaitReload(manager, subId, standaloneTweaks, false);
                     }
                     result.putString("message", "App country: cleared the transient CarrierConfig override"
                             + (restoredIso == null ? ""
@@ -219,6 +219,20 @@ public final class CarrierConfigInstrumentation extends Instrumentation {
         return CarrierConfigBridge.isForceLtePlusAggregationEnabled();
     }
 
+    private static boolean resolveHonestNetworkAndSignal(Context context, Bundle arguments) {
+        if (arguments != null && arguments.containsKey(ARG_HONEST_NET_SIGNAL)) {
+            return booleanArgument(arguments.get(ARG_HONEST_NET_SIGNAL), false);
+        }
+        if (context != null) {
+            try {
+                return new com.riteldevelopment.carriertestoverride.data.OverrideStore(context)
+                        .honestNetworkAndSignal();
+            } catch (Throwable ignored) {
+            }
+        }
+        return CarrierConfigBridge.isHonestNetworkAndSignalEnabled();
+    }
+
     private static PersistableBundle buildOverrideBundle(Context context, Bundle arguments) {
         String iso = arguments.getString(ARG_COUNTRY_ISO, "")
                 .trim().toLowerCase(Locale.ROOT);
@@ -247,7 +261,8 @@ public final class CarrierConfigInstrumentation extends Instrumentation {
         }
         boolean inflateSignal = resolveInflateSignal(context, arguments);
         boolean forceLtePlus = resolveForceLtePlus(context, arguments);
-        CarrierConfigBridge.populateAospTweaks(values, inflateSignal, forceLtePlus);
+        boolean honestNetSignal = resolveHonestNetworkAndSignal(context, arguments);
+        CarrierConfigBridge.populateAospTweaks(values, inflateSignal, forceLtePlus, honestNetSignal);
         return values;
     }
 
@@ -335,6 +350,8 @@ public final class CarrierConfigInstrumentation extends Instrumentation {
                 if (!values.isEmpty()) {
                     invokeOverride(manager, subId, values, false);
                 }
+            } else if (values != null && values.isEmpty() && !persistent) {
+                invokeOverride(manager, subId, null, false);
             } else {
                 invokeOverride(manager, subId, values, persistent);
             }

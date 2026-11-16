@@ -388,6 +388,7 @@ private class RootCarrierOverrideService(context: Context) : ICarrierOverrideSer
     ): String {
         val inflateSignal = store.inflateSignalStrength()
         val forceLtePlus = store.forceLtePlusAggregation()
+        val honestNetSignal = store.honestNetworkAndSignal()
         return execProbe(
             "apply-full",
             subId.toString(),
@@ -400,6 +401,7 @@ private class RootCarrierOverrideService(context: Context) : ICarrierOverrideSer
             overrideCarrierName.toString(),
             inflateSignal.toString(),
             forceLtePlus.toString(),
+            honestNetSignal.toString(),
         )
     }
 
@@ -416,6 +418,7 @@ private class RootCarrierOverrideService(context: Context) : ICarrierOverrideSer
     ): String {
         val inflateSignal = store.inflateSignalStrength()
         val forceLtePlus = store.forceLtePlusAggregation()
+        val honestNetSignal = store.honestNetworkAndSignal()
         return execProbe(
             "restore-full",
             subId.toString(),
@@ -429,6 +432,7 @@ private class RootCarrierOverrideService(context: Context) : ICarrierOverrideSer
             clearAppCountry.toString(),
             inflateSignal.toString(),
             forceLtePlus.toString(),
+            honestNetSignal.toString(),
         )
     }
 
@@ -447,6 +451,7 @@ private class RootCarrierOverrideService(context: Context) : ICarrierOverrideSer
         overrideCarrierName: Boolean,
         inflateSignalStrength: Boolean,
         forceLtePlusAggregation: Boolean,
+        honestNetworkAndSignal: Boolean,
     ): String = execProbe(
         "aosp-tweaks",
         subId.toString(),
@@ -455,6 +460,7 @@ private class RootCarrierOverrideService(context: Context) : ICarrierOverrideSer
         overrideCarrierName.toString(),
         inflateSignalStrength.toString(),
         forceLtePlusAggregation.toString(),
+        honestNetworkAndSignal.toString(),
     )
 
     override fun readDisplayName(subId: Int): Array<String>? {

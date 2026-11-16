@@ -105,16 +105,18 @@ public final class CarrierOverrideUserService extends ICarrierOverrideService.St
             } catch (Throwable throwable) {
                 appendSection(result, failure(COUNTRY_LAYER_APPLY_FAILED, throwable));
             }
-        } else if (!TelephonyBridge.isSamsungOneUi()
+        } else if (CarrierConfigBridge.isHonestNetworkAndSignalEnabled()
+                || (!TelephonyBridge.isSamsungOneUi()
                 && (CarrierConfigBridge.isInflateSignalStrengthEnabled()
-                || CarrierConfigBridge.isForceLtePlusAggregationEnabled())) {
+                || CarrierConfigBridge.isForceLtePlusAggregationEnabled()))) {
             try {
                 appendSection(result, CarrierConfigBridge.applyAospCarrierTweaks(subId,
                         null, null, false,
                         CarrierConfigBridge.isInflateSignalStrengthEnabled(),
-                        CarrierConfigBridge.isForceLtePlusAggregationEnabled()));
+                        CarrierConfigBridge.isForceLtePlusAggregationEnabled(),
+                        CarrierConfigBridge.isHonestNetworkAndSignalEnabled()));
             } catch (Throwable throwable) {
-                Log.w(TAG, "Standalone AOSP tweaks apply failed", throwable);
+                Log.w(TAG, "Standalone CarrierConfig tweaks apply failed", throwable);
             }
         }
         if (overrideSimIdentity) {
@@ -137,7 +139,7 @@ public final class CarrierOverrideUserService extends ICarrierOverrideService.St
     @Override
     public String applyAospCarrierTweaks(int subId, String countryIso, String carrierName,
             boolean overrideCarrierName, boolean inflateSignalStrength,
-            boolean forceLtePlusAggregation) {
+            boolean forceLtePlusAggregation, boolean honestNetworkAndSignal) {
         try {
             return CarrierConfigBridge.applyAospCarrierTweaks(
                     subId,
@@ -145,9 +147,10 @@ public final class CarrierOverrideUserService extends ICarrierOverrideService.St
                     carrierName,
                     overrideCarrierName,
                     inflateSignalStrength,
-                    forceLtePlusAggregation);
+                    forceLtePlusAggregation,
+                    honestNetworkAndSignal);
         } catch (Throwable throwable) {
-            return failure("Applying AOSP CarrierConfig tweaks failed", throwable);
+            return failure("Applying CarrierConfig tweaks failed", throwable);
         }
     }
 

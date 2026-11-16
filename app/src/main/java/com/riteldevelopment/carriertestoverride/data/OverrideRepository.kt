@@ -170,6 +170,7 @@ class OverrideRepository(
         CarrierConfigBridge.setAospTweaksState(
             store.inflateSignalStrength(),
             store.forceLtePlusAggregation(),
+            store.honestNetworkAndSignal(),
         )
         onStage(Stage.RUNNING)
         return runOperation(
@@ -222,11 +223,12 @@ class OverrideRepository(
         sims: List<SimInfo>,
         inflateSignalStrength: Boolean,
         forceLtePlusAggregation: Boolean,
+        honestNetworkAndSignal: Boolean = store.honestNetworkAndSignal(),
         onStage: (Stage) -> Unit = {},
     ): OperationOutcome {
         val effectiveInflate = if (FirmwareProfile.isSamsungOneUi()) false else inflateSignalStrength
         val effectiveLtePlus = if (FirmwareProfile.isSamsungOneUi()) false else forceLtePlusAggregation
-        CarrierConfigBridge.setAospTweaksState(effectiveInflate, effectiveLtePlus)
+        CarrierConfigBridge.setAospTweaksState(effectiveInflate, effectiveLtePlus, honestNetworkAndSignal)
         val service = connect(onStage)
         onStage(Stage.RUNNING)
         val targetSims = sims.ifEmpty { return OperationOutcome(OperationKind.APPLY, -1, "No SIM", null, false, false, false) }
@@ -250,6 +252,7 @@ class OverrideRepository(
                     overrideCarrierName,
                     effectiveInflate,
                     effectiveLtePlus,
+                    honestNetworkAndSignal,
                 )
             }
         }
@@ -286,6 +289,7 @@ class OverrideRepository(
         CarrierConfigBridge.setAospTweaksState(
             store.inflateSignalStrength(),
             store.forceLtePlusAggregation(),
+            store.honestNetworkAndSignal(),
         )
         onStage(Stage.RUNNING)
         return runOperation(
@@ -371,6 +375,7 @@ class OverrideRepository(
         CarrierConfigBridge.setAospTweaksState(
             store.inflateSignalStrength(),
             store.forceLtePlusAggregation(),
+            store.honestNetworkAndSignal(),
         )
         onStage(Stage.RUNNING)
         return runOperation(

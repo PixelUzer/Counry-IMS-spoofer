@@ -56,6 +56,7 @@ object PixelImsInstrumentationBridge {
             bundle.putBoolean(CarrierConfigManager.KEY_CARRIER_VOLTE_AVAILABLE_BOOL, true)
             bundle.putBoolean(CarrierConfigManager.KEY_EDITABLE_ENHANCED_4G_LTE_BOOL, true)
             bundle.putBoolean(CarrierConfigManager.KEY_HIDE_ENHANCED_4G_LTE_BOOL, false)
+            bundle.putBoolean(CarrierConfigManager.KEY_HIDE_LTE_PLUS_DATA_ICON_BOOL, false)
         }
 
         // Show 4G for LTE
@@ -122,13 +123,12 @@ object PixelImsInstrumentationBridge {
             }
         }
 
-        // AOSP CarrierConfig switches (never added on Samsung One UI)
-        val inflateSignal = config.inflateSignalStrength || CarrierConfigBridge.isInflateSignalStrengthEnabled()
-        val forceLtePlus = config.forceLtePlusAggregation || CarrierConfigBridge.isForceLtePlusAggregationEnabled()
+        // CarrierConfig signal & network switches (including Honest Network & Signal Indicator)
         CarrierConfigBridge.populateAospTweaks(
             bundle,
-            inflateSignal,
-            forceLtePlus,
+            CarrierConfigBridge.isInflateSignalStrengthEnabled(),
+            CarrierConfigBridge.isForceLtePlusAggregationEnabled(),
+            CarrierConfigBridge.isHonestNetworkAndSignalEnabled(),
         )
 
         return bundle
@@ -149,10 +149,6 @@ object PixelImsInstrumentationBridge {
             }
             .toMap()
 
-        val inflateSignal = kv["inflate_signal"] == "true"
-        val forceLtePlus = kv["force_lte_plus"] == "true"
-        CarrierConfigBridge.setAospTweaksState(inflateSignal, forceLtePlus)
-
         val config = PixelImsConfig(
             enableVoLTE = kv["volte"] != "false",
             enableVoWiFi = kv["vowifi"] != "false",
@@ -164,8 +160,6 @@ object PixelImsInstrumentationBridge {
             enable5GThreshold = kv["5g_thresh"] != "false",
             enable5GPlusIcon = kv["5g_plus"] != "false",
             enableShow4GForLTE = kv["show_4g"] == "true",
-            inflateSignalStrength = inflateSignal,
-            forceLtePlusAggregation = forceLtePlus,
             enableTikTokNetworkFix = kv["tiktok_fix"] == "true",
             preferPersistent = kv["persistent"] == "true",
             customCarrierName = kv["carrier"].orEmpty(),
