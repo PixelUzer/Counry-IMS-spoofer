@@ -87,15 +87,22 @@ public final class CarrierOverrideUserService extends ICarrierOverrideService.St
         int attempted = 0;
         int succeeded = 0;
         Boolean imsBefore = readImsState(subId);
-        // App country goes first. This ordering lets CarrierConfig finish its asynchronous reload before
-        // the SIM identity is changed, but it is not an IMS fix. The fake Network MCC/MNC is the latent
-        // cause: Samsung later derives an IMS home domain from it, while a Country reload is one common
-        // event that tears down the existing data profile and forces that bad registration attempt.
-        //
-        // A Network-only apply can therefore look healthy for minutes: it preserves the old Chinese IMS
-        // session. A later signal loss, SIM cycle, airplane mode or CarrierConfig refresh can still make
-        // it register against the fake carrier and fail. The post-apply watch is only a point-in-time
-        // observation and is worded that way.
+        // 1. Apply the fast (<5ms) SIM identity override FIRST so gsm.sim.operator.numeric,
+        //    gsm.sim.operator.iso-country, and IMSI are masked immediately before CarrierConfig
+        //    spawns instrumentation and broadcasts ACTION_CARRIER_CONFIG_CHANGED.
+        boolean simAppliedEarly = false;
+        if (overrideSimIdentity) {
+            attempted++;
+            try {
+                appendSection(result, TelephonyBridge.applySimOverride(
+                        subId, mccMnc, imsi, carrierName));
+                succeeded++;
+                simAppliedEarly = true;
+            } catch (Throwable throwable) {
+                appendSection(result, failure(SIM_LAYER_APPLY_FAILED, throwable));
+            }
+        }
+        // 2. Apply CarrierConfig country ISO, carrier name, and AOSP signal/network switches.
         if (overrideAppCountry) {
             attempted++;
             try {
@@ -119,14 +126,12 @@ public final class CarrierOverrideUserService extends ICarrierOverrideService.St
                 Log.w(TAG, "Standalone CarrierConfig tweaks apply failed", throwable);
             }
         }
-        if (overrideSimIdentity) {
-            attempted++;
+        // 3. Re-assert SIM identity right after CarrierConfig reload so CarrierConfigLoader
+        //    cannot overwrite the spoofed SIM operator properties during reload.
+        if (simAppliedEarly && overrideAppCountry) {
             try {
-                appendSection(result, TelephonyBridge.applySimOverride(
-                        subId, mccMnc, imsi, carrierName));
-                succeeded++;
-            } catch (Throwable throwable) {
-                appendSection(result, failure(SIM_LAYER_APPLY_FAILED, throwable));
+                TelephonyBridge.applySimOverride(subId, mccMnc, imsi, carrierName);
+            } catch (Throwable ignored) {
             }
         }
         if (succeeded > 0) {
@@ -137,10 +142,71 @@ public final class CarrierOverrideUserService extends ICarrierOverrideService.St
     }
 
     @Override
+    public void syncCarrierTweaks(boolean inflateSignalStrength,
+            boolean forceLtePlusAggregation, boolean honestNetworkAndSignal) {
+        CarrierConfigBridge.setAospTweaksState(
+                inflateSignalStrength, forceLtePlusAggregation, honestNetworkAndSignal);
+    }
+
+    @Override
+    public String applySimIdentityFast(int subId, String mccMnc, String imsi, String carrierName) {
+        try {
+            return TelephonyBridge.applySimOverride(subId, mccMnc, imsi, carrierName);
+        } catch (Throwable throwable) {
+            return failure(SIM_LAYER_APPLY_FAILED, throwable);
+        }
+    }
+
+    @Override
+    public String applyPixelImsFlags(String subIdsCsv, String flagsSpec) {
+        try {
+            return com.riteldevelopment.carriertestoverride.ims.PixelImsInstrumentationBridge
+                    .applyFromCliArgs(subIdsCsv, flagsSpec);
+        } catch (Throwable throwable) {
+            return failure("Applying Pixel IMS flags failed", throwable);
+        }
+    }
+
+    @Override
+    public String setAirplaneModeShell(boolean enabled) {
+        try {
+            String cmd = enabled
+                    ? "cmd connectivity airplane-mode enable >/dev/null 2>&1; settings put global airplane_mode_on 1 >/dev/null 2>&1"
+                    : "cmd connectivity airplane-mode disable >/dev/null 2>&1; settings put global cell_on 1 >/dev/null 2>&1; settings put global airplane_mode_on 0 >/dev/null 2>&1";
+            Process proc = new ProcessBuilder("/system/bin/sh", "-c", cmd).start();
+            proc.waitFor();
+            return enabled ? "AIRPLANE_SHIZUKU_ON" : "AIRPLANE_SHIZUKU_OFF";
+        } catch (Throwable throwable) {
+            return "AIRPLANE_SHIZUKU_WARN: " + throwable.getMessage();
+        }
+    }
+
+    @Override
+    public String scrubGoogleServicesSimCache(String countryIso) {
+        try {
+            String cleanIso = countryIso == null ? "" : countryIso.trim().toLowerCase(java.util.Locale.ROOT);
+            StringBuilder script = new StringBuilder();
+            if (cleanIso.matches("[a-z]{2}") && !TelephonyBridge.isSamsungOneUi()) {
+                script.append("settings put global sim_country_iso_override ").append(cleanIso).append(" >/dev/null 2>&1; ");
+            }
+            script.append("am force-stop com.android.vending >/dev/null 2>&1; ");
+            script.append("am kill com.google.android.gms >/dev/null 2>&1; ");
+            script.append("cmd activity kill com.google.android.gms.unstable >/dev/null 2>&1; ");
+            Process proc = new ProcessBuilder("/system/bin/sh", "-c", script.toString()).start();
+            proc.waitFor();
+            return "GMS_SIM_CACHE_SCRUBBED";
+        } catch (Throwable throwable) {
+            return "GMS_SCRUB_WARN: " + throwable.getMessage();
+        }
+    }
+
+    @Override
     public String applyAospCarrierTweaks(int subId, String countryIso, String carrierName,
             boolean overrideCarrierName, boolean inflateSignalStrength,
             boolean forceLtePlusAggregation, boolean honestNetworkAndSignal) {
         try {
+            CarrierConfigBridge.setAospTweaksState(
+                    inflateSignalStrength, forceLtePlusAggregation, honestNetworkAndSignal);
             return CarrierConfigBridge.applyAospCarrierTweaks(
                     subId,
                     countryIso,
@@ -217,9 +283,9 @@ public final class CarrierOverrideUserService extends ICarrierOverrideService.St
         }
     }
 
-    /** Long enough to cover the delay measured between the override landing and IMS dropping. */
-    private static final int VOICE_WATCH_SAMPLES = 8;
-    private static final long VOICE_WATCH_INTERVAL_MILLIS = 1000L;
+    /** Quick post-apply IMS check so Dual-SIM and Shizuku boot restore never stall for 8s per SIM. */
+    private static final int VOICE_WATCH_SAMPLES = 1;
+    private static final long VOICE_WATCH_INTERVAL_MILLIS = 150L;
 
     @Override
     public String restoreTransient(int subId, String originalMccMnc, String originalSpn,

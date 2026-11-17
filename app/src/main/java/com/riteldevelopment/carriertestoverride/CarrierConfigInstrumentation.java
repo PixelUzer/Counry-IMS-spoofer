@@ -104,6 +104,12 @@ public final class CarrierConfigInstrumentation extends Instrumentation {
                 } else if (ACTION_CLEAR_TRANSIENT.equals(action)) {
                     String restoredIso = restoreCountryCacheIfAvailable(
                             manager, subId, arguments);
+                    if (!TelephonyBridge.isSamsungOneUi()) {
+                        try {
+                            invokeOverride(manager, subId, null, true);
+                        } catch (Throwable ignored) {
+                        }
+                    }
                     boolean settled = writeAndAwaitReload(manager, subId, null, false);
                     PersistableBundle standaloneTweaks = new PersistableBundle();
                     boolean inflateSignal = resolveInflateSignal(getTargetContext(), arguments);
@@ -189,15 +195,15 @@ public final class CarrierConfigInstrumentation extends Instrumentation {
         if (TelephonyBridge.isSamsungOneUi()) {
             return false;
         }
-        if (arguments != null && arguments.containsKey(ARG_INFLATE_SIGNAL)) {
-            return booleanArgument(arguments.get(ARG_INFLATE_SIGNAL), false);
-        }
         if (context != null) {
             try {
                 return new com.riteldevelopment.carriertestoverride.data.OverrideStore(context)
                         .inflateSignalStrength();
             } catch (Throwable ignored) {
             }
+        }
+        if (arguments != null && arguments.containsKey(ARG_INFLATE_SIGNAL)) {
+            return booleanArgument(arguments.get(ARG_INFLATE_SIGNAL), false);
         }
         return CarrierConfigBridge.isInflateSignalStrengthEnabled();
     }
@@ -206,9 +212,6 @@ public final class CarrierConfigInstrumentation extends Instrumentation {
         if (TelephonyBridge.isSamsungOneUi()) {
             return false;
         }
-        if (arguments != null && arguments.containsKey(ARG_FORCE_LTE_PLUS)) {
-            return booleanArgument(arguments.get(ARG_FORCE_LTE_PLUS), false);
-        }
         if (context != null) {
             try {
                 return new com.riteldevelopment.carriertestoverride.data.OverrideStore(context)
@@ -216,19 +219,22 @@ public final class CarrierConfigInstrumentation extends Instrumentation {
             } catch (Throwable ignored) {
             }
         }
+        if (arguments != null && arguments.containsKey(ARG_FORCE_LTE_PLUS)) {
+            return booleanArgument(arguments.get(ARG_FORCE_LTE_PLUS), false);
+        }
         return CarrierConfigBridge.isForceLtePlusAggregationEnabled();
     }
 
     private static boolean resolveHonestNetworkAndSignal(Context context, Bundle arguments) {
-        if (arguments != null && arguments.containsKey(ARG_HONEST_NET_SIGNAL)) {
-            return booleanArgument(arguments.get(ARG_HONEST_NET_SIGNAL), false);
-        }
         if (context != null) {
             try {
                 return new com.riteldevelopment.carriertestoverride.data.OverrideStore(context)
                         .honestNetworkAndSignal();
             } catch (Throwable ignored) {
             }
+        }
+        if (arguments != null && arguments.containsKey(ARG_HONEST_NET_SIGNAL)) {
+            return booleanArgument(arguments.get(ARG_HONEST_NET_SIGNAL), false);
         }
         return CarrierConfigBridge.isHonestNetworkAndSignalEnabled();
     }
@@ -344,13 +350,28 @@ public final class CarrierConfigInstrumentation extends Instrumentation {
                 new IntentFilter(CarrierConfigManager.ACTION_CARRIER_CONFIG_CHANGED));
         try {
             if (values != null && !persistent && !TelephonyBridge.isSamsungOneUi()) {
-                // Clear previous transient keys first so turning a switch OFF removes its keys
-                // from CarrierConfigLoader's merged override bundle.
+                // Clear previous persistent & transient keys first so turning a switch OFF removes
+                // its keys from CarrierConfigLoader's merged override bundle, then write both
+                // persistent (survives reboot & SIM_STATE_LOADED reload) and transient bundles.
+                try {
+                    invokeOverride(manager, subId, null, true);
+                } catch (Throwable ignored) {
+                }
                 invokeOverride(manager, subId, null, false);
                 if (!values.isEmpty()) {
+                    try {
+                        invokeOverride(manager, subId, values, true);
+                    } catch (Throwable ignored) {
+                    }
                     invokeOverride(manager, subId, values, false);
                 }
             } else if (values != null && values.isEmpty() && !persistent) {
+                if (!TelephonyBridge.isSamsungOneUi()) {
+                    try {
+                        invokeOverride(manager, subId, null, true);
+                    } catch (Throwable ignored) {
+                    }
+                }
                 invokeOverride(manager, subId, null, false);
             } else {
                 invokeOverride(manager, subId, values, persistent);

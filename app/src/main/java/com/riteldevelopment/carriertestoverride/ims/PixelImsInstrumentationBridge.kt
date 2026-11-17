@@ -124,11 +124,14 @@ object PixelImsInstrumentationBridge {
         }
 
         // CarrierConfig signal & network switches (including Honest Network & Signal Indicator)
+        val effectiveInflate = config.inflateSignalStrength || CarrierConfigBridge.isInflateSignalStrengthEnabled()
+        val effectiveLtePlus = config.forceLtePlusAggregation || CarrierConfigBridge.isForceLtePlusAggregationEnabled()
+        val effectiveHonest = config.honestNetworkAndSignal || CarrierConfigBridge.isHonestNetworkAndSignalEnabled()
         CarrierConfigBridge.populateAospTweaks(
             bundle,
-            CarrierConfigBridge.isInflateSignalStrengthEnabled(),
-            CarrierConfigBridge.isForceLtePlusAggregationEnabled(),
-            CarrierConfigBridge.isHonestNetworkAndSignalEnabled(),
+            effectiveInflate,
+            effectiveLtePlus,
+            effectiveHonest,
         )
 
         return bundle
@@ -149,6 +152,11 @@ object PixelImsInstrumentationBridge {
             }
             .toMap()
 
+        val inflateSignal = kv["inflate_signal"] == "true"
+        val forceLtePlus = kv["force_lte_plus"] == "true"
+        val honestNetSignal = kv["honest_net_signal"] == "true"
+        CarrierConfigBridge.setAospTweaksState(inflateSignal, forceLtePlus, honestNetSignal)
+
         val config = PixelImsConfig(
             enableVoLTE = kv["volte"] != "false",
             enableVoWiFi = kv["vowifi"] != "false",
@@ -160,6 +168,9 @@ object PixelImsInstrumentationBridge {
             enable5GThreshold = kv["5g_thresh"] != "false",
             enable5GPlusIcon = kv["5g_plus"] != "false",
             enableShow4GForLTE = kv["show_4g"] == "true",
+            inflateSignalStrength = inflateSignal,
+            forceLtePlusAggregation = forceLtePlus,
+            honestNetworkAndSignal = honestNetSignal,
             enableTikTokNetworkFix = kv["tiktok_fix"] == "true",
             preferPersistent = kv["persistent"] == "true",
             customCarrierName = kv["carrier"].orEmpty(),

@@ -43,14 +43,12 @@ class BootRestoreReceiver : BroadcastReceiver() {
             return
         }
         if (
-            action == Intent.ACTION_LOCKED_BOOT_COMPLETED &&
-            store.privilegeMode == com.riteldevelopment.carriertestoverride.data.PrivilegeMode.SHIZUKU
+            !store.isOverrideActive() &&
+            store.loadAllActiveDisguises().isEmpty() &&
+            store.loadPixelImsConfig() == null &&
+            !store.hasAnyAospCarrierTweakEnabled()
         ) {
-            Log.i(TAG, "Shizuku mode selected; deferring until ACTION_BOOT_COMPLETED (after unlock)")
-            return
-        }
-        if (!store.isOverrideActive() && store.loadAllActiveDisguises().isEmpty() && store.loadPixelImsConfig() == null) {
-            Log.i(TAG, "No active disguise saved; skipping $action")
+            Log.i(TAG, "No active disguise or CarrierConfig tweak saved; skipping $action")
             return
         }
 

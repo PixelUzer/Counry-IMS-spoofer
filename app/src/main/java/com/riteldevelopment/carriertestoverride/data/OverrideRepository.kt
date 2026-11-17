@@ -120,6 +120,20 @@ class OverrideRepository(
         onStage: (Stage) -> Unit,
     ): OperationOutcome {
         val service = connect(onStage)
+        if (sims.size >= 2 && layers.simIdentity) {
+            withContext(io) {
+                for (sim in sims) {
+                    runCatching {
+                        service.applySimIdentityFast(
+                            sim.subId,
+                            target.mccMnc,
+                            target.testImsi,
+                            target.carrierName,
+                        )
+                    }
+                }
+            }
+        }
         val outcomes = mutableListOf<OperationOutcome>()
         for (sim in sims) {
             outcomes += applyWithService(service, sim, target, layers, presetId, onStage)
@@ -167,11 +181,13 @@ class OverrideRepository(
         )
         if (replacedCard || !sim.flags.any) captureDisplayName(service, sim.subId)
         store.markApplyPending(sim.subId, layers.simIdentity, layers.appCountry)
-        CarrierConfigBridge.setAospTweaksState(
-            store.inflateSignalStrength(),
-            store.forceLtePlusAggregation(),
-            store.honestNetworkAndSignal(),
-        )
+        val inflate = store.inflateSignalStrength()
+        val ltePlus = store.forceLtePlusAggregation()
+        val honest = store.honestNetworkAndSignal()
+        CarrierConfigBridge.setAospTweaksState(inflate, ltePlus, honest)
+        withContext(io) {
+            runCatching { service.syncCarrierTweaks(inflate, ltePlus, honest) }
+        }
         onStage(Stage.RUNNING)
         return runOperation(
             kind = OperationKind.APPLY,
@@ -372,16 +388,19 @@ class OverrideRepository(
             carrierName = saved.carrierName,
         )
         store.markApplyPending(saved.subId, saved.simIdentity, saved.appCountry)
-        CarrierConfigBridge.setAospTweaksState(
-            store.inflateSignalStrength(),
-            store.forceLtePlusAggregation(),
-            store.honestNetworkAndSignal(),
-        )
+        val inflate = store.inflateSignalStrength()
+        val ltePlus = store.forceLtePlusAggregation()
+        val honest = store.honestNetworkAndSignal()
+        CarrierConfigBridge.setAospTweaksState(inflate, ltePlus, honest)
+        withContext(io) {
+            runCatching { service.syncCarrierTweaks(inflate, ltePlus, honest) }
+        }
         onStage(Stage.RUNNING)
         return runOperation(
             kind = OperationKind.APPLY,
             subId = saved.subId,
             service = service,
+            withProbe = false,
             reconcile = { outcome ->
                 if (outcome.reportedLayers) {
                     val simSucceeded = saved.simIdentity && !outcome.simLayerFailed
@@ -409,6 +428,59 @@ class OverrideRepository(
         }
     }
 
+    /**
+     * Immediately masks the in-memory SIM identity (`gsm.sim.operator.numeric`, `iso-country`, `alpha`, `IMSI`)
+     * on all saved SIMs in <10ms before the multi-second CarrierConfig instrumentation runs.
+     */
+    suspend fun fastPreMaskSimIdentity(savedDisguises: List<OverrideStore.SavedDisguiseConfig>) {
+        if (savedDisguises.isEmpty()) return
+        val service = runCatching { connect {} }.getOrNull() ?: return
+        withContext(io) {
+            for (saved in savedDisguises) {
+                if (!saved.simIdentity) continue
+                val target = RegionTarget(
+                    mccMnc = saved.mccMnc,
+                    countryIso = saved.countryIso,
+                    carrierName = saved.carrierName,
+                )
+                runCatching {
+                    service.applySimIdentityFast(
+                        saved.subId,
+                        target.mccMnc,
+                        target.testImsi,
+                        target.carrierName,
+                    )
+                }
+            }
+        }
+    }
+
+    suspend fun setAirplaneModeViaService(enabled: Boolean) {
+        val service = runCatching { connect {} }.getOrNull() ?: return
+        withContext(io) {
+            runCatching { service.setAirplaneModeShell(enabled) }
+        }
+    }
+
+    /**
+     * In Shizuku mode (non-root), Google Play Services / Play Store may have started during the
+     * lock-screen window before Shizuku became active. Stopping them right after the spoof lands
+     * forces them to drop any cached Russian SIM state and re-read the spoofed foreign SIM.
+     */
+    suspend fun refreshGoogleServicesAfterBootSpoof(countryIso: String = "") {
+        val service = runCatching { connect {} }.getOrNull() ?: return
+        withContext(io) {
+            runCatching { service.scrubGoogleServicesSimCache(countryIso) }
+            runCatching {
+                service.refreshTargetApps(
+                    arrayOf("com.android.vending", "com.google.android.gms"),
+                    com.riteldevelopment.carriertestoverride.TargetApps.WIPE_NONE,
+                    false,
+                )
+            }
+        }
+    }
+
     private suspend fun captureDisplayName(service: ICarrierOverrideService, subId: Int) {
         if (store.hasDisplayNameSnapshot(subId)) return
         val captured = withContext(io) {
@@ -423,12 +495,20 @@ class OverrideRepository(
 
     private suspend fun connect(onStage: (Stage) -> Unit): ICarrierOverrideService {
         val mode = store.privilegeMode()
+        val inflate = store.inflateSignalStrength()
+        val ltePlus = store.forceLtePlusAggregation()
+        val honest = store.honestNetworkAndSignal()
+        CarrierConfigBridge.setAospTweaksState(inflate, ltePlus, honest)
         if (root != null && (mode == PrivilegeMode.ROOT || mode == PrivilegeMode.AUTO)) {
             onStage(Stage.PERMISSION)
             val granted = root.requestRootAccess()
             if (granted) {
                 onStage(Stage.BINDING)
-                return root.bindRootService()
+                return root.bindRootService().also { svc ->
+                    withContext(io) {
+                        runCatching { svc.syncCarrierTweaks(inflate, ltePlus, honest) }
+                    }
+                }
             }
             if (mode == PrivilegeMode.ROOT) {
                 throw OverrideException(R.string.error_root_not_granted)
@@ -449,7 +529,11 @@ class OverrideRepository(
         }
 
         onStage(Stage.BINDING)
-        return shizuku.bindService()
+        return shizuku.bindService().also { svc ->
+            withContext(io) {
+                runCatching { svc.syncCarrierTweaks(inflate, ltePlus, honest) }
+            }
+        }
     }
 
     /**

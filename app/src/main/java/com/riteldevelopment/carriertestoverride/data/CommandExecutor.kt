@@ -39,6 +39,7 @@ data class PixelImsConfig(
     val enableShow4GForLTE: Boolean = false,
     val inflateSignalStrength: Boolean = false,
     val forceLtePlusAggregation: Boolean = false,
+    val honestNetworkAndSignal: Boolean = false,
     val enableTikTokNetworkFix: Boolean = false,
     val customCarrierName: String = "",
     val customCountryIso: String = "",
@@ -285,6 +286,10 @@ class RootSuCommandExecutor(
         subIds: IntArray,
         config: PixelImsConfig,
     ): String = withContext(ioDispatcher) {
+        val store = runCatching { OverrideStore(context) }.getOrNull()
+        val effectiveInflate = config.inflateSignalStrength || (store?.inflateSignalStrength() == true)
+        val effectiveLtePlus = config.forceLtePlusAggregation || (store?.forceLtePlusAggregation() == true)
+        val effectiveHonest = config.honestNetworkAndSignal || (store?.honestNetworkAndSignal() == true)
         val subListArg = subIds.joinToString(",")
         val flagsArg = listOf(
             "volte=${config.enableVoLTE}",
@@ -297,8 +302,9 @@ class RootSuCommandExecutor(
             "5g_thresh=${config.enable5GThreshold}",
             "5g_plus=${config.enable5GPlusIcon}",
             "show_4g=${config.enableShow4GForLTE}",
-            "inflate_signal=${config.inflateSignalStrength}",
-            "force_lte_plus=${config.forceLtePlusAggregation}",
+            "inflate_signal=$effectiveInflate",
+            "force_lte_plus=$effectiveLtePlus",
+            "honest_net_signal=$effectiveHonest",
             "tiktok_fix=${config.enableTikTokNetworkFix}",
             "persistent=${config.preferPersistent}",
             "carrier=${config.customCarrierName}",
@@ -465,11 +471,45 @@ class ShizukuCommandExecutor(
         subIds: IntArray,
         config: PixelImsConfig,
     ): String = withContext(ioDispatcher) {
-        com.riteldevelopment.carriertestoverride.ims.PixelImsInstrumentationBridge.applyViaContext(
-            context = context,
-            subIds = subIds,
-            config = config,
-        )
+        val store = runCatching { OverrideStore(context) }.getOrNull()
+        val effectiveInflate = config.inflateSignalStrength || (store?.inflateSignalStrength() == true)
+        val effectiveLtePlus = config.forceLtePlusAggregation || (store?.forceLtePlusAggregation() == true)
+        val effectiveHonest = config.honestNetworkAndSignal || (store?.honestNetworkAndSignal() == true)
+        val subListArg = subIds.joinToString(",")
+        val flagsArg = listOf(
+            "volte=${config.enableVoLTE}",
+            "vowifi=${config.enableVoWiFi}",
+            "vt=${config.enableVT}",
+            "vonr=${config.enableVoNR}",
+            "cross_sim=${config.enableCrossSIM}",
+            "ut=${config.enableUT}",
+            "5g_nr=${config.enable5GNR}",
+            "5g_thresh=${config.enable5GThreshold}",
+            "5g_plus=${config.enable5GPlusIcon}",
+            "show_4g=${config.enableShow4GForLTE}",
+            "inflate_signal=$effectiveInflate",
+            "force_lte_plus=$effectiveLtePlus",
+            "honest_net_signal=$effectiveHonest",
+            "tiktok_fix=${config.enableTikTokNetworkFix}",
+            "persistent=${config.preferPersistent}",
+            "carrier=${config.customCarrierName}",
+            "iso=${config.customCountryIso}",
+        ).joinToString(";")
+        runCatching {
+            val service = connectService()
+            service.syncCarrierTweaks(effectiveInflate, effectiveLtePlus, effectiveHonest)
+            service.applyPixelImsFlags(subListArg, flagsArg)
+        }.getOrElse {
+            com.riteldevelopment.carriertestoverride.ims.PixelImsInstrumentationBridge.applyViaContext(
+                context = context,
+                subIds = subIds,
+                config = config.copy(
+                    inflateSignalStrength = effectiveInflate,
+                    forceLtePlusAggregation = effectiveLtePlus,
+                    honestNetworkAndSignal = effectiveHonest,
+                ),
+            )
+        }
     }
 
     override suspend fun resetPixelImsFeatures(subIds: IntArray): String = withContext(ioDispatcher) {

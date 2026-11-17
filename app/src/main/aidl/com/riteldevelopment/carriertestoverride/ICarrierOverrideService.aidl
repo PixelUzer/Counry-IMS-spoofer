@@ -43,4 +43,10 @@ interface ICarrierOverrideService {
     String applyAospCarrierTweaks(int subId, String countryIso, String carrierName,
             boolean overrideCarrierName, boolean inflateSignalStrength,
             boolean forceLtePlusAggregation, boolean honestNetworkAndSignal) = 8;
+    void syncCarrierTweaks(boolean inflateSignalStrength, boolean forceLtePlusAggregation,
+            boolean honestNetworkAndSignal) = 9;
+    String applySimIdentityFast(int subId, String mccMnc, String imsi, String carrierName) = 10;
+    String applyPixelImsFlags(String subIdsCsv, String flagsSpec) = 11;
+    String setAirplaneModeShell(boolean enabled) = 12;
+    String scrubGoogleServicesSimCache(String countryIso) = 13;
 }

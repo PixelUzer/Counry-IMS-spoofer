@@ -156,8 +156,8 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
     }
 
     /**
-     * When Shizuku mode is selected, waits 15 seconds after launch and then automatically
-     * applies the saved/current region override so Shizuku and SIM state have time to settle.
+     * When Shizuku mode is selected, polls up to 15 seconds max for Shizuku readiness and SIM state,
+     * applying the saved/current region override the very instant Shizuku is ready (0s wait when already connected).
      */
     private fun scheduleShizukuAutoStartAfter15Seconds() {
         shizukuAutoStartJob?.cancel()
@@ -165,33 +165,54 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
             if (_state.value.privilegeMode != PrivilegeMode.SHIZUKU) return@launch
             if (!store.autoRestoreOnBoot()) return@launch
             val savedProfiles = store.loadAllActiveDisguises()
-            val shouldRun = savedProfiles.isNotEmpty() || store.isOverrideActive() || store.hasSavedEditorState()
+            val hasTweaks = store.hasAnyAospCarrierTweakEnabled()
+            val shouldRun = savedProfiles.isNotEmpty() || store.isOverrideActive() || store.hasSavedEditorState() || hasTweaks
             if (!shouldRun) return@launch
 
-            _state.update { current ->
-                if (current.sims.any { it.disguised } || current.isBusy) current
-                else current.copy(
-                    result = ResultState(
-                        headline = LocalizedText.Literal("Shizuku: ожидание 15 сек после запуска..."),
-                        detail = "Автозапуск с Shizuku: приложение ждёт 15 секунд после старта и затем автоматически применит подмену.",
-                        tone = ResultTone.IDLE,
-                    )
-                )
+            val deadline = SystemClock.elapsedRealtime() + 15_000L
+            while (SystemClock.elapsedRealtime() < deadline) {
+                if (_state.value.privilegeMode != PrivilegeMode.SHIZUKU) return@launch
+                refreshShizuku()
+                refreshSims()
+                val current = _state.value
+                if (current.sims.any { it.disguised } && !hasTweaks) return@launch
+                val shizukuReady = current.shizuku is com.riteldevelopment.carriertestoverride.data.ShizukuStatus.Connected &&
+                    current.shizuku.granted && current.shizuku.privileged
+                if (shizukuReady && current.sims.isNotEmpty() && !current.isBusy) {
+                    break
+                }
+                delay(250L)
             }
-
-            delay(15_000L)
 
             if (_state.value.privilegeMode != PrivilegeMode.SHIZUKU) return@launch
             refreshShizuku()
             refreshSims()
             val current = _state.value
-            if (current.isBusy || current.sims.any { it.disguised }) return@launch
+            if (current.isBusy) return@launch
+            if (current.sims.any { it.disguised }) {
+                if (hasTweaks) {
+                    applyAospTweaksImmediately(
+                        inflateSignalStrength = store.inflateSignalStrength(),
+                        forceLtePlusAggregation = store.forceLtePlusAggregation(),
+                        honestNetworkAndSignal = store.honestNetworkAndSignal(),
+                        allowOnOneUi = true,
+                    )
+                }
+                return@launch
+            }
 
             val activeSaved = store.loadAllActiveDisguises()
             if (activeSaved.size >= 2 && current.sims.size >= 2) {
                 requestApplyBothSims()
-            } else if (current.selectedSim != null) {
+            } else if (current.selectedSim != null && (activeSaved.isNotEmpty() || store.isOverrideActive() || store.hasSavedEditorState())) {
                 requestApply()
+            } else if (hasTweaks) {
+                applyAospTweaksImmediately(
+                    inflateSignalStrength = store.inflateSignalStrength(),
+                    forceLtePlusAggregation = store.forceLtePlusAggregation(),
+                    honestNetworkAndSignal = store.honestNetworkAndSignal(),
+                    allowOnOneUi = true,
+                )
             }
         }
     }
@@ -709,7 +730,25 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
             } else {
                 intArrayOf(current.selectedSim?.subId ?: 1)
             }
-            val detail = executor.applyPixelImsFeatures(targetSubIds, current.pixelImsConfig)
+            val savedDisguises = store.loadAllActiveDisguises()
+            val primaryDisguise = savedDisguises.firstOrNull()
+            val effectiveConfig = current.pixelImsConfig.copy(
+                inflateSignalStrength = store.inflateSignalStrength(),
+                forceLtePlusAggregation = store.forceLtePlusAggregation(),
+                honestNetworkAndSignal = store.honestNetworkAndSignal(),
+                customCarrierName = if (current.pixelImsConfig.customCarrierName.isBlank() && primaryDisguise != null && primaryDisguise.carrierNameOverride) {
+                    primaryDisguise.carrierName
+                } else {
+                    current.pixelImsConfig.customCarrierName
+                },
+                customCountryIso = if (current.pixelImsConfig.customCountryIso.isBlank() && primaryDisguise != null && primaryDisguise.appCountry) {
+                    primaryDisguise.countryIso
+                } else {
+                    current.pixelImsConfig.customCountryIso
+                },
+            )
+            store.savePixelImsConfig(effectiveConfig)
+            val detail = executor.applyPixelImsFeatures(targetSubIds, effectiveConfig)
             val isError = detail.startsWith("ERROR:")
             store.setImsActive(!isError)
             _state.update {

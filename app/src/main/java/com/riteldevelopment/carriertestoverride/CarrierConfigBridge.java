@@ -193,11 +193,21 @@ public final class CarrierConfigBridge {
             } else {
                 if (!TelephonyBridge.isSamsungOneUi()) {
                     try {
+                        invokeDirectCarrierConfig(subId, null, true);
+                    } catch (Throwable ignored) {
+                    }
+                    try {
                         invokeDirectCarrierConfig(subId, null, false);
                     } catch (Throwable ignored) {
                     }
                 }
                 if (values != null && !values.isEmpty()) {
+                    if (!TelephonyBridge.isSamsungOneUi()) {
+                        try {
+                            invokeDirectCarrierConfig(subId, values, true);
+                        } catch (Throwable ignored) {
+                        }
+                    }
                     invokeDirectCarrierConfig(subId, values, false);
                 }
                 return "overrideConfig(persistent=false) OK";
@@ -300,6 +310,10 @@ public final class CarrierConfigBridge {
         requireValidSubId(subId);
         if (android.os.Process.myUid() == 0 && !TelephonyBridge.isSamsungFirmware()) {
             try {
+                try {
+                    clearDirectBinder(subId, true);
+                } catch (Throwable ignored) {
+                }
                 String res = clearDirectBinder(subId, false);
                 if (isInflateSignalStrengthEnabled()
                         || isForceLtePlusAggregationEnabled()
@@ -369,13 +383,22 @@ public final class CarrierConfigBridge {
         }
         populateAospTweaks(values, inflateSignalStrength, forceLtePlusAggregation,
                 honestNetworkAndSignal);
-        // Clear existing transient bundle first so any turned-off switch key is removed from
-        // CarrierConfigLoader's merged override bundle, then write the active keys if non-empty.
+        // Clear existing persistent & transient bundles first so any turned-off switch key is removed
+        // from CarrierConfigLoader's merged override bundle, then write both persistent (survives
+        // reboot and SIM_STATE_LOADED reload) and transient bundles if non-empty.
+        try {
+            invokeDirectCarrierConfig(subId, null, true);
+        } catch (Throwable ignored) {
+        }
         try {
             invokeDirectCarrierConfig(subId, null, false);
         } catch (Throwable ignored) {
         }
         if (!values.isEmpty()) {
+            try {
+                invokeDirectCarrierConfig(subId, values, true);
+            } catch (Throwable ignored) {
+            }
             invokeDirectCarrierConfig(subId, values, false);
         }
         return "App country: wrote a transient CarrierConfig override via root ICarrierConfigLoader"
