@@ -50,6 +50,11 @@ public final class RuntimeProbe {
                     nullable(args[2]), nullable(args[3]), nullable(args[4])));
             return;
         }
+        if ("sim-fast".equals(command) && args.length == 5) {
+            System.out.println(new CarrierOverrideUserService().applySimIdentityFast(
+                    Integer.parseInt(args[1]), nullable(args[2]), nullable(args[3]), nullable(args[4])));
+            return;
+        }
         if ("sim-restore".equals(command) && args.length == 4) {
             System.out.println(TelephonyBridge.restoreOriginal(
                     Integer.parseInt(args[1]), nullable(args[2]), nullable(args[3])));

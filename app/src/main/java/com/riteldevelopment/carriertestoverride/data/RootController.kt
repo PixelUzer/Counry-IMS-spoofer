@@ -476,6 +476,68 @@ private class RootCarrierOverrideService(context: Context) : ICarrierOverrideSer
         return out.takeIf { it.isNotEmpty() && !it.startsWith("<") && !it.startsWith("ERROR:") }
     }
 
+    override fun syncCarrierTweaks(
+        inflateSignalStrength: Boolean,
+        forceLtePlusAggregation: Boolean,
+        honestNetworkAndSignal: Boolean,
+    ) {
+        com.riteldevelopment.carriertestoverride.CarrierConfigBridge.setAospTweaksState(
+            inflateSignalStrength,
+            forceLtePlusAggregation,
+            honestNetworkAndSignal,
+        )
+    }
+
+    override fun applySimIdentityFast(
+        subId: Int,
+        mccMnc: String?,
+        imsi: String?,
+        carrierName: String?,
+    ): String = execProbe(
+        "sim-fast",
+        subId.toString(),
+        argOrDash(mccMnc),
+        argOrDash(imsi),
+        argOrDash(carrierName),
+    )
+
+    override fun applyPixelImsFlags(
+        subIdsCsv: String?,
+        flagsSpec: String?,
+    ): String = execProbe(
+        "ims-apply",
+        argOrDash(subIdsCsv),
+        argOrDash(flagsSpec),
+    )
+
+    override fun setAirplaneModeShell(enabled: Boolean): String {
+        val flag = if (enabled) "1" else "0"
+        val mode = if (enabled) "enable" else "disable"
+        val boolStr = if (enabled) "true" else "false"
+        val cmd = "settings put global airplane_mode_on $flag; " +
+            "cmd connectivity airplane-mode $mode 2>/dev/null || " +
+            "am broadcast -a android.intent.action.AIRPLANE_MODE --ez state $boolStr >/dev/null 2>&1"
+        val res = RootController.execRootShell(cmd)
+        return if (res.isSuccess) "OK:airplane_mode=$enabled" else "WARN:airplane_mode=$enabled (${res.output})"
+    }
+
+    override fun scrubGoogleServicesSimCache(countryIso: String?): String {
+        val iso = countryIso?.trim()?.lowercase().orEmpty()
+        val sb = StringBuilder()
+        if (iso.length == 2 && iso.all { it in 'a'..'z' }) {
+            sb.append("setprop gsm.sim.operator.iso-country ").append(iso).append(',').append(iso).append("; ")
+            sb.append("setprop gsm.operator.iso-country ").append(iso).append(',').append(iso).append("; ")
+        }
+        sb.append(
+            "for pkg in com.google.android.gms com.android.vending com.google.android.gsf " +
+                "com.google.android.apps.safetyhub com.google.android.dialer com.google.android.apps.messaging; do " +
+                "am force-stop \"\$pkg\" >/dev/null 2>&1; " +
+                "done"
+        )
+        val res = RootController.execRootShell(sb.toString())
+        return if (res.isSuccess) "OK:gms_scrubbed($iso)" else "WARN:gms_scrub(${res.output})"
+    }
+
     private fun execProbe(vararg probeArgs: String): String {
         val apkPath = appContext.applicationInfo.sourceDir
         val escapedArgs = probeArgs.joinToString(" ") { shellEscape(it) }
