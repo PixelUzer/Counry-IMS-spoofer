@@ -82,7 +82,10 @@
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
                 <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+                <action android:name="android.telephony.action.CARRIER_CONFIG_CHANGED" />
                 <action android:name="com.ritelt.regionoverride.action.AUTO_RESTART_SPOOF" />
+                <action android:name="com.ritelt.regionoverride.action.WATCHDOG_CHECK" />
+                <action android:name="com.ritelt.regionoverride.action.WATCHDOG_RESTORE" />
             </intent-filter>
         </receiver>
 

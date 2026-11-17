@@ -401,6 +401,9 @@ class OverrideStore(context: Context) {
     val bootRadioHoldEnabled: Boolean
         get() = bootRadioHoldEnabled()
 
+    val spoofWatchdogEnabled: Boolean
+        get() = spoofWatchdogEnabled()
+
     fun privilegeMode(): PrivilegeMode {
         val raw = prefs.getString(PRIVILEGE_MODE, PrivilegeMode.ROOT.name).orEmpty()
         return runCatching { PrivilegeMode.valueOf(raw) }.getOrDefault(PrivilegeMode.ROOT)
@@ -420,6 +423,16 @@ class OverrideStore(context: Context) {
 
     fun setBootRadioHoldEnabled(enabled: Boolean) {
         prefs.edit(commit = true) { putBoolean(BOOT_RADIO_HOLD_ENABLED, enabled) }
+    }
+
+    /**
+     * Background watchdog that periodically verifies whether the SIM disguise is still active
+     * and automatically re-applies it if cellular signal loss, SIM reload, or modem reset caused it to drop.
+     */
+    fun spoofWatchdogEnabled(): Boolean = prefs.getBoolean(SPOOF_WATCHDOG_ENABLED, true)
+
+    fun setSpoofWatchdogEnabled(enabled: Boolean) {
+        prefs.edit(commit = true) { putBoolean(SPOOF_WATCHDOG_ENABLED, enabled) }
     }
 
     /** Delay in seconds after boot before spoofing is automatically restored (default 15s). */
@@ -731,6 +744,7 @@ class OverrideStore(context: Context) {
         private const val PRIVILEGE_MODE = "privilege_mode"
         private const val AUTO_RESTORE_ON_BOOT = "auto_restore_on_boot"
         private const val BOOT_RADIO_HOLD_ENABLED = "boot_radio_hold_enabled"
+        private const val SPOOF_WATCHDOG_ENABLED = "spoof_watchdog_enabled"
         private const val BOOT_RESTORE_DELAY_SECONDS = "boot_restore_delay_seconds"
         private const val AUTO_RESTART_INTERVAL_MINUTES = "auto_restart_interval_minutes"
 

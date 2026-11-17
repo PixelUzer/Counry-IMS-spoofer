@@ -290,6 +290,7 @@ export default function App() {
   // Boot Auto-Restore, Boot Radio Hold & Periodic Auto-Restart Settings
   const [autoRestoreOnBoot, setAutoRestoreOnBoot] = useState<boolean>(true);
   const [bootRadioHoldEnabled, setBootRadioHoldEnabled] = useState<boolean>(true);
+  const [spoofWatchdogEnabled, setSpoofWatchdogEnabled] = useState<boolean>(true);
   const [bootRestoreDelaySeconds, setBootRestoreDelaySeconds] = useState<number>(15);
   const [autoRestartIntervalMinutes, setAutoRestartIntervalMinutes] = useState<number>(30);
   const [savedBootConfig, setSavedBootConfig] = useState<SavedBootDisguiseConfig | null>({
@@ -1746,6 +1747,59 @@ export default function App() {
                     </div>
                   )}
                 </div>
+              </div>
+
+              {/* 5.5. Spoof Watchdog (Auto-Check & Auto-Heal on Signal Drop) */}
+              <div className="rounded-[24px] bg-[#171D1E] p-4 ring-1 ring-[#7BD69B]/25">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="text-base font-semibold text-[#DEE3E5]">
+                        {lang === 'ru'
+                          ? 'Автоконтроль и защита от слёта подмены'
+                          : 'Spoof Watchdog & Auto-Heal'}
+                      </h3>
+                      {spoofWatchdogEnabled && (
+                        <span className="rounded-md bg-[#005228] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#7BD69B] uppercase">
+                          WATCHDOG · 2m
+                        </span>
+                      )}
+                    </div>
+                    <p className="mt-0.5 text-xs text-[#BFC8CA]">
+                      {spoofWatchdogEnabled
+                        ? lang === 'ru'
+                          ? 'Активно · проверка каждые 2 мин и при переподключении сети (Root / Shizuku)'
+                          : 'Active · checks every 2 min & on network reconnect (Root / Shizuku)'
+                        : lang === 'ru'
+                        ? 'Выключено · фоновый контроль слёта отключён'
+                        : 'Disabled · background spoof monitoring is off'}
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={spoofWatchdogEnabled}
+                    onClick={() => setSpoofWatchdogEnabled((v) => !v)}
+                    className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
+                      spoofWatchdogEnabled ? 'bg-[#7BD69B]' : 'bg-[#303637]'
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-5 w-5 transform rounded-full transition-transform ${
+                        spoofWatchdogEnabled
+                          ? 'translate-x-6 bg-[#00391A]'
+                          : 'translate-x-1 bg-[#BFC8CA]'
+                      }`}
+                    />
+                  </button>
+                </div>
+
+                <p className="mt-3 border-t border-[#252B2C] pt-3 text-xs leading-relaxed text-[#BFC8CA]">
+                  {lang === 'ru'
+                    ? 'Автоматически проверяет каждые 2 минуты (а также сразу после потери и возврата сотовой связи, перерегистрации SIM-карты, смены вышки или выхода из авиарежима), действует ли подмена страны и оператора. Если подмена слетела — мгновенно восстанавливает её в фоне без открытия приложения как в режиме Root, так и в режиме Shizuku.'
+                    : 'Automatically checks every 2 minutes (and immediately after cellular signal loss/recovery, SIM reload, or airplane mode exit) whether the SIM country and operator disguise is still active, restoring it in the background for both Root and Shizuku.'}
+                </p>
               </div>
 
               {/* 6. Boot Auto-Restore, Boot Radio Hold & Manual Root (su) / Shizuku Card */}

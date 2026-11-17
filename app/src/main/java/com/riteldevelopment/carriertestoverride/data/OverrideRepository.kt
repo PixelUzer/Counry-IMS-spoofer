@@ -412,6 +412,9 @@ class OverrideRepository(
                         countryAttempted = saved.appCountry,
                         countrySucceeded = countrySucceeded,
                     )
+                    if (!outcome.isError && (simSucceeded || countrySucceeded)) {
+                        store.saveDisguiseConfig(saved)
+                    }
                 }
             },
         ) {

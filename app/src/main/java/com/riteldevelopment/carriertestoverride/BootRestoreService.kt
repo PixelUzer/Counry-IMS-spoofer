@@ -44,6 +44,9 @@ import java.util.concurrent.atomic.AtomicBoolean
 class BootRestoreService : Service() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val jobLock = Any()
+    @Volatile
+    private var activeRestoreJob: kotlinx.coroutines.Job? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -52,21 +55,40 @@ class BootRestoreService : Service() {
         val triggerAction = intent?.getStringExtra(EXTRA_TRIGGER_ACTION).orEmpty()
         startForegroundCompat()
 
-        serviceScope.launch {
-            try {
-                runBootRestoreSequence(triggerAction)
-            } catch (t: Throwable) {
-                Log.e(TAG, "BootRestoreService failed during $triggerAction", t)
-            } finally {
-                stopForeground(STOP_FOREGROUND_REMOVE)
-                stopSelf(startId)
+        val now = SystemClock.elapsedRealtime()
+        val requestedDeadline = now + SHIZUKU_BOOT_WAIT_MS
+        while (true) {
+            val current = shizukuWaitDeadlineMs.get()
+            if (requestedDeadline <= current || shizukuWaitDeadlineMs.compareAndSet(current, requestedDeadline)) {
+                break
+            }
+        }
+
+        synchronized(jobLock) {
+            if (activeRestoreJob?.isActive == true) {
+                Log.i(TAG, "BootRestoreService job already active; extended deadline on $triggerAction")
+                return START_NOT_STICKY
+            }
+            activeRestoreJob = serviceScope.launch {
+                serviceRunning.set(true)
+                try {
+                    runBootRestoreSequence(triggerAction)
+                } catch (t: Throwable) {
+                    Log.e(TAG, "BootRestoreService failed during $triggerAction", t)
+                } finally {
+                    serviceRunning.set(false)
+                    stopForeground(STOP_FOREGROUND_REMOVE)
+                    stopSelf()
+                }
             }
         }
         return START_NOT_STICKY
     }
 
     private suspend fun runBootRestoreSequence(triggerAction: String) {
-        val isBootEvent = triggerAction != BootRestoreReceiver.ACTION_AUTO_RESTART_SPOOF
+        val isBootEvent = triggerAction != BootRestoreReceiver.ACTION_AUTO_RESTART_SPOOF &&
+            triggerAction != BootRestoreReceiver.ACTION_SHIZUKU_BINDER_READY &&
+            triggerAction != BootRestoreReceiver.ACTION_WATCHDOG_RESTORE
         if (isBootEvent) {
             // Prevent running a second Airplane Mode cycle when the user unlocks the phone (BOOT_COMPLETED)
             // if LOCKED_BOOT_COMPLETED already ran (or is running) during this boot session.
@@ -93,11 +115,16 @@ class BootRestoreService : Service() {
                 store.forceLtePlusAggregation(),
                 store.honestNetworkAndSignal(),
             )
-            if (!store.autoRestoreOnBoot && triggerAction != BootRestoreReceiver.ACTION_AUTO_RESTART_SPOOF) {
+            if (
+                !store.autoRestoreOnBoot &&
+                triggerAction != BootRestoreReceiver.ACTION_AUTO_RESTART_SPOOF &&
+                triggerAction != BootRestoreReceiver.ACTION_SHIZUKU_BINDER_READY &&
+                triggerAction != BootRestoreReceiver.ACTION_WATCHDOG_RESTORE
+            ) {
                 return
             }
 
-            val savedDisguises = store.loadAllActiveDisguises()
+            val savedDisguises = resolveDisguisesForRestore(store)
             val savedIms = store.loadPixelImsConfig()
             val hasAospTweaks = store.hasAnyAospCarrierTweakEnabled()
             if (savedDisguises.isEmpty() && savedIms == null && !hasAospTweaks) {
@@ -126,14 +153,31 @@ class BootRestoreService : Service() {
                 val useRoot = !wantShizuku && isRootAvailable
 
                 if (useRoot) {
-                    Log.i(
-                        TAG,
-                        "Root active on $triggerAction (before unlock): enabling Airplane Mode (max 30s) for ${savedDisguises.size} SIM profile(s)..."
-                    )
-                    var succeeded = false
-                    rootExecutor.holdRadioDuringBootAndApply(MAX_AIRPLANE_HOLD_SECONDS) {
-                        awaitSimReadyDuringBoot(initialDelayMs = 1000L)
-                        succeeded = applyAllSavedProfiles(
+                    if (isBootEvent) {
+                        Log.i(
+                            TAG,
+                            "Root active on $triggerAction (before unlock): enabling Airplane Mode (max 30s) for ${savedDisguises.size} SIM profile(s)..."
+                        )
+                        var succeeded = false
+                        rootExecutor.holdRadioDuringBootAndApply(MAX_AIRPLANE_HOLD_SECONDS) {
+                            awaitSimReadyDuringBoot(initialDelayMs = 1000L)
+                            succeeded = applyAllSavedProfiles(
+                                store = store,
+                                savedDisguises = savedDisguises,
+                                savedIms = savedIms,
+                                useRoot = true,
+                                rootExecutor = rootExecutor,
+                                shizukuExecutor = shizukuExecutor,
+                                repository = repository,
+                            )
+                        }
+                        // After Airplane Mode is turned off and the modem powers up the SIM into SIM_STATE_LOADED,
+                        // CarrierConfigLoader reloads the base carrier XML. Re-assert the CarrierConfig overrides
+                        // (including 5 signal bars inflate_signal_strength_bool, LTE+, and honest indicator)
+                        // once the SIM has settled so the 5-bar signal scale never resets after boot.
+                        delay(2000L)
+                        awaitSimReadyDuringBoot(initialDelayMs = 250L)
+                        val postReleaseApplied = applyAllSavedProfiles(
                             store = store,
                             savedDisguises = savedDisguises,
                             savedIms = savedIms,
@@ -142,48 +186,57 @@ class BootRestoreService : Service() {
                             shizukuExecutor = shizukuExecutor,
                             repository = repository,
                         )
-                    }
-                    // After Airplane Mode is turned off and the modem powers up the SIM into SIM_STATE_LOADED,
-                    // CarrierConfigLoader reloads the base carrier XML. Re-assert the CarrierConfig overrides
-                    // (including 5 signal bars inflate_signal_strength_bool, LTE+, and honest indicator)
-                    // once the SIM has settled so the 5-bar signal scale never resets after boot.
-                    delay(2000L)
-                    awaitSimReadyDuringBoot(initialDelayMs = 250L)
-                    val postReleaseApplied = applyAllSavedProfiles(
-                        store = store,
-                        savedDisguises = savedDisguises,
-                        savedIms = savedIms,
-                        useRoot = true,
-                        rootExecutor = rootExecutor,
-                        shizukuExecutor = shizukuExecutor,
-                        repository = repository,
-                    )
-                    if ((succeeded || postReleaseApplied) && isBootEvent) {
-                        bootCompletedInSession.set(true)
+                        syncOngoingNotification(store)
+                        if (succeeded || postReleaseApplied) {
+                            bootCompletedInSession.set(true)
+                        }
+                    } else {
+                        Log.i(TAG, "Root active on $triggerAction (live watchdog/periodic): restoring ${savedDisguises.size} SIM profile(s) without Airplane Mode...")
+                        awaitSimReadyDuringBoot(initialDelayMs = 200L)
+                        applyAllSavedProfiles(
+                            store = store,
+                            savedDisguises = savedDisguises,
+                            savedIms = savedIms,
+                            useRoot = true,
+                            rootExecutor = rootExecutor,
+                            shizukuExecutor = shizukuExecutor,
+                            repository = repository,
+                        )
+                        syncOngoingNotification(store)
                     }
                 } else {
-                    // Shizuku mode: do NOT sleep blindly for 15s while Google Play Services reads the Russian SIM!
-                    // Instead, wait up to 30s max for Shizuku binder, proceeding the very millisecond it connects,
-                    // and retry inside the startup window until the spoof lands.
-                    Log.i(TAG, "Shizuku mode on $triggerAction: awaiting Shizuku binder & SIM readiness with zero artificial delay...")
-                    awaitSimReadyDuringBoot(initialDelayMs = 150L)
-                    val maxWaitMs = if (isBootEvent) 30_000L else 15_000L
-                    val deadline = SystemClock.elapsedRealtime() + maxWaitMs
+                    Log.i(TAG, "Shizuku mode on $triggerAction: awaiting Shizuku binder & SIM_STATE_READY in background...")
+                    val initialDeadline = SystemClock.elapsedRealtime() +
+                        (if (isBootEvent) SHIZUKU_BOOT_WAIT_MS else 30_000L)
+                    if (initialDeadline > shizukuWaitDeadlineMs.get()) {
+                        shizukuWaitDeadlineMs.set(initialDeadline)
+                    }
                     var succeeded = false
-                    while (SystemClock.elapsedRealtime() < deadline && !succeeded) {
-                        val binderReady = kotlinx.coroutines.withTimeoutOrNull(
-                            (deadline - SystemClock.elapsedRealtime()).coerceAtLeast(1000L)
-                        ) {
-                            shizukuController.awaitBinder()
-                            true
-                        } == true
+                    var sliceCount = 0
+                    while (SystemClock.elapsedRealtime() < shizukuWaitDeadlineMs.get() && !succeeded) {
+                        sliceCount++
+                        if (!rikka.shizuku.Shizuku.pingBinder()) {
+                            runCatching {
+                                rikka.shizuku.ShizukuProvider.requestBinderForNonProviderProcess(applicationContext)
+                            }
+                            if (sliceCount % 2 == 0) {
+                                nudgeForegroundServiceForShizuku()
+                            }
+                        }
+                        val binderReady = rikka.shizuku.Shizuku.pingBinder() ||
+                            kotlinx.coroutines.withTimeoutOrNull(1500L) {
+                                shizukuController.awaitBinder()
+                                true
+                            } == true
                         shizukuController.refreshStatus()
-                        if (binderReady) {
+                        if (binderReady && rikka.shizuku.Shizuku.pingBinder()) {
+                            awaitSimReadyForShizuku(maxWaitMs = 6_000L)
+                            val latestDisguises = resolveDisguisesForRestore(store).ifEmpty { savedDisguises }
                             succeeded = kotlinx.coroutines.withTimeoutOrNull(25_000L) {
                                 applyAllSavedProfiles(
                                     store = store,
-                                    savedDisguises = savedDisguises,
-                                    savedIms = savedIms,
+                                    savedDisguises = latestDisguises,
+                                    savedIms = store.loadPixelImsConfig() ?: savedIms,
                                     useRoot = false,
                                     rootExecutor = rootExecutor,
                                     shizukuExecutor = shizukuExecutor,
@@ -191,12 +244,45 @@ class BootRestoreService : Service() {
                                 )
                             } ?: false
                         }
-                        if (!succeeded && SystemClock.elapsedRealtime() < deadline) {
-                            delay(400L)
+                        if (!succeeded && SystemClock.elapsedRealtime() < shizukuWaitDeadlineMs.get()) {
+                            delay(450L)
                         }
                     }
-                    if (succeeded && isBootEvent) {
-                        bootCompletedInSession.set(true)
+
+                    if (succeeded) {
+                        syncOngoingNotification(store)
+                        // Guard against late post-boot SIM_STATE_LOADED / CarrierConfigLoader reloads
+                        // that can fire 1–4 seconds after initial SIM readiness on non-root phones.
+                        for (checkDelayMs in longArrayOf(2000L, 3500L)) {
+                            delay(checkDelayMs)
+                            val scanned = (com.riteldevelopment.carriertestoverride.data.SimRepository(applicationContext, store).scan()
+                                as? com.riteldevelopment.carriertestoverride.data.SimScan.Success)?.sims.orEmpty()
+                            val latestDisguises = resolveDisguisesForRestore(store).ifEmpty { savedDisguises }
+                            val needsReapply = latestDisguises.isNotEmpty() &&
+                                scanned.isNotEmpty() &&
+                                latestDisguises.any { d ->
+                                    val matchingSim = scanned.firstOrNull { it.slotIndex == d.slotIndex || it.subId == d.subId }
+                                    matchingSim != null && !matchingSim.disguised
+                                }
+                            if (needsReapply) {
+                                Log.i(TAG, "Shizuku post-boot settle guard: SIM disguise was reset by late boot reload; re-applying...")
+                                runCatching {
+                                    applyAllSavedProfiles(
+                                        store = store,
+                                        savedDisguises = latestDisguises,
+                                        savedIms = store.loadPixelImsConfig() ?: savedIms,
+                                        useRoot = false,
+                                        rootExecutor = rootExecutor,
+                                        shizukuExecutor = shizukuExecutor,
+                                        repository = repository,
+                                    )
+                                }
+                            }
+                            syncOngoingNotification(store)
+                        }
+                        if (isBootEvent) {
+                            bootCompletedInSession.set(true)
+                        }
                     }
                 }
             } finally {
@@ -208,9 +294,106 @@ class BootRestoreService : Service() {
             if (intervalMin > 0) {
                 BootRestoreReceiver.schedulePeriodicRestart(applicationContext, intervalMin)
             }
+            BootRestoreReceiver.scheduleWatchdogCheck(applicationContext, store.spoofWatchdogEnabled())
         } finally {
             if (isBootEvent) {
                 bootRunLock.set(false)
+            }
+        }
+    }
+
+    /**
+     * Resolves saved SIM disguises, or builds a fallback from saved editor state if the user
+     * configured Shizuku mode without an explicit per-slot entry yet.
+     */
+    private fun resolveDisguisesForRestore(store: OverrideStore): List<OverrideStore.SavedDisguiseConfig> {
+        val active = store.loadAllActiveDisguises()
+        if (active.isNotEmpty()) return active
+        if (!store.isOverrideActive() && !store.hasSavedEditorState()) return emptyList()
+        val preset = com.riteldevelopment.carriertestoverride.ui.RegionPresets.lastUsedOrDefault(store.recentPresetIds())
+        val mccMnc = store.editorMccMnc(preset.mccMnc).trim()
+        val countryIso = store.editorCountryIso(preset.countryIso).trim()
+        val carrierName = store.editorCarrierName(preset.carrier).trim()
+        val layers = store.editorLayers()
+        if (mccMnc.isBlank() && countryIso.isBlank()) return emptyList()
+        val scanned = (com.riteldevelopment.carriertestoverride.data.SimRepository(applicationContext, store).scan()
+            as? com.riteldevelopment.carriertestoverride.data.SimScan.Success)?.sims.orEmpty()
+        if (scanned.isEmpty()) {
+            return listOf(
+                OverrideStore.SavedDisguiseConfig(
+                    subId = 1,
+                    slotIndex = 0,
+                    mccMnc = mccMnc,
+                    countryIso = countryIso,
+                    carrierName = carrierName,
+                    presetId = store.editorPresetId(preset.id),
+                    simIdentity = layers.simIdentity,
+                    appCountry = layers.appCountry,
+                    carrierNameOverride = layers.carrierNameOverride,
+                )
+            )
+        }
+        return scanned.map { sim ->
+            OverrideStore.SavedDisguiseConfig(
+                subId = sim.subId,
+                slotIndex = sim.slotIndex,
+                mccMnc = mccMnc,
+                countryIso = countryIso,
+                carrierName = carrierName,
+                presetId = store.editorPresetId(preset.id),
+                simIdentity = layers.simIdentity,
+                appCountry = layers.appCountry,
+                carrierNameOverride = layers.carrierNameOverride,
+            )
+        }
+    }
+
+    /**
+     * Nudges ActivityManagerService to fire `IProcessObserver.onForegroundServicesChanged` so
+     * `shizuku_server`'s `BinderSender` notices our background service and sends its binder
+     * without waiting for `MainActivity` to be opened.
+     */
+    private suspend fun nudgeForegroundServiceForShizuku() {
+        runCatching {
+            stopForeground(STOP_FOREGROUND_DETACH)
+            delay(50L)
+            startForegroundCompat()
+        }
+    }
+
+    /**
+     * In Shizuku mode (where radio is ON), `PhoneInterfaceManager.setCarrierTestOverride` requires
+     * `phone.getIccRecords() != null`, which is only true once the SIM reaches `SIM_STATE_READY`.
+     */
+    private suspend fun awaitSimReadyForShizuku(maxWaitMs: Long = 6_000L) {
+        val tm = applicationContext.getSystemService(TelephonyManager::class.java)
+        val sm = applicationContext.getSystemService(SubscriptionManager::class.java)
+        val deadline = SystemClock.elapsedRealtime() + maxWaitMs
+        while (SystemClock.elapsedRealtime() < deadline) {
+            val ready = runCatching {
+                val s0 = tm?.getSimState(0) ?: TelephonyManager.SIM_STATE_UNKNOWN
+                val s1 = tm?.getSimState(1) ?: TelephonyManager.SIM_STATE_UNKNOWN
+                val simReady = s0 == TelephonyManager.SIM_STATE_READY || s1 == TelephonyManager.SIM_STATE_READY
+                val hasSub = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    SubscriptionManager.getSubscriptionId(0) != SubscriptionManager.INVALID_SUBSCRIPTION_ID ||
+                        SubscriptionManager.getSubscriptionId(1) != SubscriptionManager.INVALID_SUBSCRIPTION_ID
+                } else {
+                    @Suppress("DEPRECATION")
+                    (sm?.getSubscriptionIds(0)?.isNotEmpty() == true) ||
+                        (sm?.getSubscriptionIds(1)?.isNotEmpty() == true)
+                }
+                simReady && hasSub
+            }.getOrDefault(false)
+            if (ready) return
+            delay(250L)
+        }
+    }
+
+    private fun syncOngoingNotification(store: OverrideStore) {
+        runCatching {
+            val scan = com.riteldevelopment.carriertestoverride.data.SimRepository(applicationContext, store).scan()
+            if (scan is com.riteldevelopment.carriertestoverride.data.SimScan.Success) {
+                com.riteldevelopment.carriertestoverride.data.OverrideNotifier(applicationContext).sync(scan.sims)
             }
         }
     }
@@ -264,6 +447,11 @@ class BootRestoreService : Service() {
         val currentSims = (com.riteldevelopment.carriertestoverride.data.SimRepository(applicationContext, store).scan()
             as? com.riteldevelopment.carriertestoverride.data.SimScan.Success)?.sims.orEmpty()
 
+        if (!useRoot && savedDisguises.isNotEmpty() && currentSims.none { it.isReady }) {
+            // In Shizuku mode, IccRecords is null until at least one SIM reaches SIM_STATE_READY
+            return false
+        }
+
         CarrierConfigBridge.setAospTweaksState(
             store.inflateSignalStrength(),
             store.forceLtePlusAggregation(),
@@ -288,11 +476,16 @@ class BootRestoreService : Service() {
                     carrierName = first.carrierName,
                 )
             }
-            // Fast pre-mask SIM identity (<10ms) across all SIMs before running CarrierConfig instrumentation
-            if (!useRoot) {
-                runCatching { repository.setAirplaneModeViaService(true) }
-            }
             try {
+                if (!useRoot) {
+                    // Capture original SIM snapshots before spoofing if not yet recorded for this subId
+                    for (sim in currentSims) {
+                        store.captureSimSnapshot(sim.subId, sim.realOperatorNumeric, sim.realOperatorName)
+                        val realCountry = com.riteldevelopment.carriertestoverride.data.countryIsoForMccMnc(sim.realOperatorNumeric)
+                            .ifEmpty { sim.realCountryIso }
+                        store.captureCountrySnapshot(sim.subId, realCountry)
+                    }
+                }
                 runCatching { repository.fastPreMaskSimIdentity(effectiveDisguises) }
 
                 for (effectiveDisguise in effectiveDisguises) {
@@ -318,6 +511,7 @@ class BootRestoreService : Service() {
                             simIdentity = effectiveDisguise.simIdentity,
                             appCountry = effectiveDisguise.appCountry,
                         )
+                        store.saveDisguiseConfig(effectiveDisguise)
                     } else if (useRoot) {
                         anyApplied = true
                         store.setFlags(
@@ -328,13 +522,33 @@ class BootRestoreService : Service() {
                     }
                 }
             } finally {
-                if (!useRoot) {
+                if (!useRoot && anyApplied) {
+                    runCatching { repository.fastPreMaskSimIdentity(effectiveDisguises) }
                     val primaryIso = effectiveDisguises.firstOrNull()?.countryIso.orEmpty()
                     runCatching { repository.refreshGoogleServicesAfterBootSpoof(primaryIso) }
-                    runCatching { repository.setAirplaneModeViaService(false) }
-                    runCatching { repository.fastPreMaskSimIdentity(effectiveDisguises) }
                 }
             }
+
+            if (!useRoot && anyApplied) {
+                delay(200L)
+                val postScan = (com.riteldevelopment.carriertestoverride.data.SimRepository(applicationContext, store).scan()
+                    as? com.riteldevelopment.carriertestoverride.data.SimScan.Success)?.sims.orEmpty()
+                val verified = effectiveDisguises.all { d ->
+                    val sim = postScan.firstOrNull { it.subId == d.subId || it.slotIndex == d.slotIndex }
+                    if (sim == null) {
+                        false
+                    } else if (d.simIdentity && d.mccMnc.isNotBlank()) {
+                        sim.operatorNumeric.equals(d.mccMnc, ignoreCase = true) || sim.disguised
+                    } else {
+                        sim.disguised
+                    }
+                }
+                if (!verified) {
+                    Log.w(TAG, "Shizuku apply finished but TelephonyManager has not reflected spoofed MCC/MNC yet; will retry...")
+                    anyApplied = false
+                }
+            }
+
             if (anyApplied) {
                 store.setOverrideActive(active = true, timestampMillis = now)
             }
@@ -343,7 +557,7 @@ class BootRestoreService : Service() {
         // Always ensure AOSP CarrierConfig switches (including 5 signal bars inflate_signal_strength_bool,
         // forced LTE+, and honest network & signal indicator) are applied on boot across all active SIMs
         // so the 5-bar signal scale in Network Settings & Status Bar is always active after reboot.
-        if (store.hasAnyAospCarrierTweakEnabled() && currentSims.isNotEmpty()) {
+        if (store.hasAnyAospCarrierTweakEnabled() && currentSims.isNotEmpty() && (savedDisguises.isEmpty() || anyApplied)) {
             val outcome = runCatching {
                 repository.applyAospCarrierTweaks(
                     sims = currentSims,
@@ -357,7 +571,7 @@ class BootRestoreService : Service() {
             }
         }
 
-        if (savedIms != null) {
+        if (savedIms != null && (savedDisguises.isEmpty() || anyApplied)) {
             val targetSubIds = if (savedIms.syncBothSims) {
                 val fromCurrent = currentSims.map { it.subId }.distinct()
                 val fromSaved = savedDisguises.map { it.subId }.distinct()
@@ -437,10 +651,14 @@ class BootRestoreService : Service() {
         private const val NOTIFICATION_ID = 4201
         private const val EXTRA_TRIGGER_ACTION = "extra_trigger_action"
         private const val MAX_AIRPLANE_HOLD_SECONDS = 30
-        private const val SHIZUKU_STARTUP_DELAY_SECONDS = 15
+        private const val SHIZUKU_BOOT_WAIT_MS = 120_000L
 
         private val bootRunLock = AtomicBoolean(false)
         private val bootCompletedInSession = AtomicBoolean(false)
+        private val serviceRunning = AtomicBoolean(false)
+        private val shizukuWaitDeadlineMs = java.util.concurrent.atomic.AtomicLong(0L)
+
+        fun isRunning(): Boolean = serviceRunning.get()
 
         fun start(context: Context, triggerAction: String) {
             val intent = Intent(context, BootRestoreService::class.java).apply {

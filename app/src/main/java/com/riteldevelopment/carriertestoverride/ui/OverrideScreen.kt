@@ -156,6 +156,7 @@ data class OverrideActions(
     val onPrivilegeModeChange: (PrivilegeMode) -> Unit = {},
     val onAutoRestoreOnBootChange: (Boolean) -> Unit = {},
     val onBootRadioHoldChange: (Boolean) -> Unit = {},
+    val onSpoofWatchdogChange: (Boolean) -> Unit = {},
     val onBootRestoreDelayChange: (Int) -> Unit = {},
     val onAutoRestartIntervalChange: (Int) -> Unit = {},
     val onInflateSignalStrengthChange: (Boolean) -> Unit = {},
@@ -353,6 +354,9 @@ private fun CompactBody(
         item("layer-sim") {
             NetworkLayer(state = state, actions = actions, modifier = Modifier.animateItem())
         }
+        item("watchdog") {
+            WatchdogBlock(state = state, actions = actions, modifier = Modifier.animateItem())
+        }
         item("boot-root") {
             BootAndRootBlock(state = state, actions = actions, modifier = Modifier.animateItem())
         }
@@ -430,6 +434,11 @@ private fun WideBody(
                         modifier = Modifier.weight(1f),
                     )
                 }
+            }
+        }
+        item("wide-watchdog") {
+            WideContainer(modifier = Modifier.animateItem()) {
+                WatchdogBlock(state = state, actions = actions)
             }
         }
         item("wide-boot-root") {
@@ -1219,6 +1228,35 @@ private fun BusyBar(busy: BusyState, onCancel: () -> Unit) {
             modifier = Modifier.fillMaxWidth(),
             color = LocalContentColor.current,
             trackColor = LocalContentColor.current.copy(alpha = 0.24f),
+        )
+    }
+}
+
+@Composable
+private fun WatchdogBlock(
+    state: OverrideUiState,
+    actions: OverrideActions,
+    modifier: Modifier = Modifier,
+) {
+    LayerSection(
+        title = "Автоконтроль и защита от слёта подмены",
+        subtitle = if (state.spoofWatchdogEnabled) {
+            "Активно · проверка каждые 2 мин и при переподключении сети (Root / Shizuku)"
+        } else {
+            "Выключено · фоновый контроль слёта отключён"
+        },
+        enabled = state.spoofWatchdogEnabled,
+        applied = state.spoofWatchdogEnabled && state.selectedSim?.disguised == true,
+        accent = MaterialTheme.colorScheme.tertiary,
+        controlsEnabled = !state.isBusy,
+        onEnabledChange = actions.onSpoofWatchdogChange,
+        modifier = modifier,
+    ) {
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = "Автоматически проверяет каждые 2 минуты (а также сразу после потери и возврата сотовой связи, перерегистрации SIM-карты, смены вышки или выхода из авиарежима), действует ли подмена страны и оператора. Если подмена слетела — мгновенно восстанавливает её в фоне без открытия приложения как в режиме Root, так и в режиме Shizuku.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }

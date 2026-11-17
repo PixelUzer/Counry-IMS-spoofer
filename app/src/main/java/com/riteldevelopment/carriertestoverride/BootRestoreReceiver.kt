@@ -27,9 +27,13 @@ class BootRestoreReceiver : BroadcastReceiver() {
             action == Intent.ACTION_LOCKED_BOOT_COMPLETED ||
             action == "android.intent.action.QUICKBOOT_POWERON" ||
             action == "com.htc.intent.action.QUICKBOOT_POWERON"
-        val isPeriodicRestart = action == ACTION_AUTO_RESTART_SPOOF
+        val isPeriodicRestart = action == ACTION_AUTO_RESTART_SPOOF ||
+            action == ACTION_SHIZUKU_BINDER_READY ||
+            action == ACTION_WATCHDOG_RESTORE
+        val isWatchdogProbe = action == ACTION_WATCHDOG_CHECK ||
+            action == android.telephony.CarrierConfigManager.ACTION_CARRIER_CONFIG_CHANGED
 
-        if (!isBootEvent && !isPeriodicRestart) return
+        if (!isBootEvent && !isPeriodicRestart && !isWatchdogProbe) return
 
         RootController.ensureShellInitialized()
         val dpContext = runCatching {
@@ -38,6 +42,20 @@ class BootRestoreReceiver : BroadcastReceiver() {
         }.getOrDefault(context)
 
         val store = OverrideStore(dpContext)
+        if (store.spoofWatchdogEnabled()) {
+            scheduleWatchdogCheck(dpContext, true)
+        }
+
+        if (isWatchdogProbe) {
+            if (!store.spoofWatchdogEnabled()) return
+            if (action == android.telephony.CarrierConfigManager.ACTION_CARRIER_CONFIG_CHANGED) {
+                SpoofWatchdog.scheduleDebouncedCheck(dpContext, "manifest_carrier_config_changed")
+            } else {
+                SpoofWatchdog.checkAndHealIfNeeded(dpContext, "alarm_watchdog_check")
+            }
+            return
+        }
+
         if (isBootEvent && !store.autoRestoreOnBoot) {
             Log.i(TAG, "Auto-restore on boot is disabled; skipping $action")
             return
@@ -45,6 +63,7 @@ class BootRestoreReceiver : BroadcastReceiver() {
         if (
             !store.isOverrideActive() &&
             store.loadAllActiveDisguises().isEmpty() &&
+            !store.hasSavedEditorState() &&
             store.loadPixelImsConfig() == null &&
             !store.hasAnyAospCarrierTweakEnabled()
         ) {
@@ -60,7 +79,41 @@ class BootRestoreReceiver : BroadcastReceiver() {
         private const val TAG = "BootRestoreReceiver"
         const val ACTION_AUTO_RESTART_SPOOF =
             "com.ritelt.regionoverride.action.AUTO_RESTART_SPOOF"
+        const val ACTION_SHIZUKU_BINDER_READY =
+            "com.ritelt.regionoverride.action.SHIZUKU_BINDER_READY"
+        const val ACTION_WATCHDOG_CHECK =
+            "com.ritelt.regionoverride.action.WATCHDOG_CHECK"
+        const val ACTION_WATCHDOG_RESTORE =
+            "com.ritelt.regionoverride.action.WATCHDOG_RESTORE"
         private const val REQUEST_CODE_AUTO_RESTART = 7701
+        private const val REQUEST_CODE_WATCHDOG_CHECK = 7702
+
+        fun scheduleWatchdogCheck(context: Context, enabled: Boolean) {
+            val alarmManager = context.getSystemService(AlarmManager::class.java) ?: return
+            val intent = Intent(context, BootRestoreReceiver::class.java).apply {
+                action = ACTION_WATCHDOG_CHECK
+            }
+            val flags = PendingIntent.FLAG_UPDATE_CURRENT or
+                (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0)
+            val pendingIntent = PendingIntent.getBroadcast(
+                context,
+                REQUEST_CODE_WATCHDOG_CHECK,
+                intent,
+                flags
+            )
+            if (!enabled) {
+                alarmManager.cancel(pendingIntent)
+                return
+            }
+            val triggerAtMillis = SystemClock.elapsedRealtime() + SpoofWatchdog.WATCHDOG_ALARM_INTERVAL_MS
+            // Non-wakeup ELAPSED_REALTIME: never wakes the CPU from deep sleep (zero Doze battery drain);
+            // fires only when the device is already awake.
+            alarmManager.set(
+                AlarmManager.ELAPSED_REALTIME,
+                triggerAtMillis,
+                pendingIntent
+            )
+        }
 
         fun schedulePeriodicRestart(context: Context, intervalMinutes: Int) {
             val alarmManager = context.getSystemService(AlarmManager::class.java) ?: return

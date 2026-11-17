@@ -73,6 +73,7 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
             privilegeMode = store.privilegeMode(),
             autoRestoreOnBoot = store.autoRestoreOnBoot(),
             bootRadioHoldEnabled = store.bootRadioHoldEnabled(),
+            spoofWatchdogEnabled = store.spoofWatchdogEnabled(),
             bootRestoreDelaySeconds = store.bootRestoreDelaySeconds(),
             autoRestartIntervalMinutes = store.autoRestartIntervalMinutes(),
             inflateSignalStrength = if (detectedOneUiOnStartup) false else store.inflateSignalStrength(),
@@ -458,6 +459,12 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
     fun setBootRadioHoldEnabled(enabled: Boolean) {
         store.setBootRadioHoldEnabled(enabled)
         _state.update { it.copy(bootRadioHoldEnabled = enabled) }
+    }
+
+    fun setSpoofWatchdogEnabled(enabled: Boolean) {
+        store.setSpoofWatchdogEnabled(enabled)
+        _state.update { it.copy(spoofWatchdogEnabled = enabled) }
+        com.riteldevelopment.carriertestoverride.SpoofWatchdog.onToggleChanged(getApplication(), enabled)
     }
 
     fun setBootRestoreDelaySeconds(seconds: Int) {
@@ -961,6 +968,7 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
                             )
                         }
                         rememberApplied(presetId)
+                        com.riteldevelopment.carriertestoverride.SpoofWatchdog.onDisguiseApplied(getApplication())
                     }
                 }
         }
@@ -1064,6 +1072,7 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
                             }
                         )
                         rememberApplied(presetId)
+                        com.riteldevelopment.carriertestoverride.SpoofWatchdog.onDisguiseApplied(getApplication())
                     }
                 }
         }

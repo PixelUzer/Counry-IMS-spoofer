@@ -102,6 +102,7 @@ class MainActivity : ComponentActivity() {
                         onPrivilegeModeChange = viewModel::setPrivilegeMode,
                         onAutoRestoreOnBootChange = viewModel::setAutoRestoreOnBoot,
                         onBootRadioHoldChange = viewModel::setBootRadioHoldEnabled,
+                        onSpoofWatchdogChange = viewModel::setSpoofWatchdogEnabled,
                         onBootRestoreDelayChange = viewModel::setBootRestoreDelaySeconds,
                         onAutoRestartIntervalChange = viewModel::setAutoRestartIntervalMinutes,
                         onInflateSignalStrengthChange = viewModel::setInflateSignalStrength,
