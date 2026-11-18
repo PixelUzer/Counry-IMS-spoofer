@@ -37,21 +37,29 @@ public final class CarrierOverrideUserService extends ICarrierOverrideService.St
      * {@link ShizukuBootstrapActivity} silently from the background without BAL restrictions.
      */
     private static void ensureBackgroundLaunchPrivileges() {
-        new Thread(() -> {
-            try {
-                String pkg = BuildConfig.APPLICATION_ID;
-                String cmd = "cmd appops set " + pkg + " SYSTEM_ALERT_WINDOW allow >/dev/null 2>&1; "
-                        + "cmd appops set " + pkg + " USE_FULL_SCREEN_INTENT allow >/dev/null 2>&1; "
-                        + "cmd appops set " + pkg + " START_FOREGROUND allow >/dev/null 2>&1; "
-                        + "cmd appops set " + pkg + " RUN_IN_BACKGROUND allow >/dev/null 2>&1; "
-                        + "cmd appops set " + pkg + " RUN_ANY_IN_BACKGROUND allow >/dev/null 2>&1; "
-                        + "cmd appops set " + pkg + " SCHEDULE_EXACT_ALARM allow >/dev/null 2>&1; "
-                        + "cmd deviceidle whitelist +" + pkg + " >/dev/null 2>&1";
-                Process proc = new ProcessBuilder("/system/bin/sh", "-c", cmd).start();
-                proc.waitFor();
-            } catch (Throwable ignored) {
-            }
-        }, "shizuku-bg-privs").start();
+        new Thread(CarrierOverrideUserService::ensureBackgroundLaunchPrivilegesNow, "shizuku-bg-privs").start();
+    }
+
+    private static void ensureBackgroundLaunchPrivilegesNow() {
+        try {
+            String pkg = BuildConfig.APPLICATION_ID;
+            String cmd = "appops set " + pkg + " SYSTEM_ALERT_WINDOW allow >/dev/null 2>&1; "
+                    + "appops set --user 0 " + pkg + " SYSTEM_ALERT_WINDOW allow >/dev/null 2>&1; "
+                    + "cmd appops set " + pkg + " SYSTEM_ALERT_WINDOW allow >/dev/null 2>&1; "
+                    + "cmd appops set --user 0 " + pkg + " android:system_alert_window allow >/dev/null 2>&1; "
+                    + "appops set --uid " + pkg + " SYSTEM_ALERT_WINDOW allow >/dev/null 2>&1; "
+                    + "cmd appops set --user 0 --uid " + pkg + " SYSTEM_ALERT_WINDOW allow >/dev/null 2>&1; "
+                    + "cmd appops set " + pkg + " USE_FULL_SCREEN_INTENT allow >/dev/null 2>&1; "
+                    + "cmd appops set --user 0 " + pkg + " USE_FULL_SCREEN_INTENT allow >/dev/null 2>&1; "
+                    + "cmd appops set " + pkg + " START_FOREGROUND allow >/dev/null 2>&1; "
+                    + "cmd appops set " + pkg + " RUN_IN_BACKGROUND allow >/dev/null 2>&1; "
+                    + "cmd appops set " + pkg + " RUN_ANY_IN_BACKGROUND allow >/dev/null 2>&1; "
+                    + "cmd appops set " + pkg + " SCHEDULE_EXACT_ALARM allow >/dev/null 2>&1; "
+                    + "cmd deviceidle whitelist +" + pkg + " >/dev/null 2>&1";
+            Process proc = new ProcessBuilder("/system/bin/sh", "-c", cmd).start();
+            proc.waitFor();
+        } catch (Throwable ignored) {
+        }
     }
 
     @Override
@@ -172,6 +180,7 @@ public final class CarrierOverrideUserService extends ICarrierOverrideService.St
             boolean forceLtePlusAggregation, boolean honestNetworkAndSignal) {
         CarrierConfigBridge.setAospTweaksState(
                 inflateSignalStrength, forceLtePlusAggregation, honestNetworkAndSignal);
+        ensureBackgroundLaunchPrivilegesNow();
     }
 
     @Override

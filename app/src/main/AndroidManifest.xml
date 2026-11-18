@@ -67,6 +67,7 @@
             android:finishOnTaskLaunch="true"
             android:launchMode="singleInstance"
             android:noHistory="true"
+            android:process=":shizuku_poke"
             android:stateNotNeeded="true"
             android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />

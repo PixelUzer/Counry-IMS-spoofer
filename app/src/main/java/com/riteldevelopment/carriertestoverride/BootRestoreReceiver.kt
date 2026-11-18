@@ -85,15 +85,26 @@ class BootRestoreReceiver : BroadcastReceiver() {
                 scheduleShizukuRetryPulse(dpContext, 4_000L)
                 return
             }
+            val userUnlocked = runCatching {
+                dpContext.getSystemService(android.os.UserManager::class.java)?.isUserUnlocked ?: true
+            }.getOrDefault(true)
+            if (!userUnlocked) {
+                scheduleShizukuRetryPulse(dpContext, 4_000L)
+                return
+            }
             if (action == Intent.ACTION_USER_PRESENT || action == ACTION_SHIZUKU_RETRY_PULSE) {
                 val scanned = (com.riteldevelopment.carriertestoverride.data.SimRepository(dpContext, store).scan()
                     as? com.riteldevelopment.carriertestoverride.data.SimScan.Success)?.sims.orEmpty()
-                if (scanned.isNotEmpty() && scanned.all { it.disguised }) {
+                if (BootRestoreService.isBootCompletedInSession() && scanned.isNotEmpty() && scanned.all { it.disguised }) {
+                    MainActivity.cancelAutoLaunchNotification(dpContext)
                     cancelShizukuRetryPulse(dpContext)
                     return
                 }
             }
-            if (!rikka.shizuku.Shizuku.pingBinder()) {
+            if (!BootRestoreService.isBootCompletedInSession() && !MainActivity.isActivityVisible()) {
+                MainActivity.launchForShizukuAutoRestore(dpContext, action)
+                scheduleShizukuRetryPulse(dpContext, 5_000L)
+            } else if (!rikka.shizuku.Shizuku.pingBinder()) {
                 ShizukuBootstrapActivity.tryLaunch(dpContext, action)
             }
         } else if (action == Intent.ACTION_USER_PRESENT || action == ACTION_SHIZUKU_RETRY_PULSE) {

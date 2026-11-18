@@ -174,6 +174,7 @@ data class OverrideActions(
     val onRestartIms: () -> Unit = {},
     val onInjectApn: () -> Unit = {},
     val onCaptivePortalFix: (Boolean) -> Unit = {},
+    val onOpenOverlayPermission: () -> Unit = {},
 )
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -331,6 +332,14 @@ private fun CompactBody(
         contentPadding = contentPadding,
         verticalArrangement = Arrangement.spacedBy(BlockGap),
     ) {
+        if (state.shizukuBootAutoRestoreActive) {
+            item("shizuku-boot-banner") {
+                HazardNote(
+                    text = "Автовосстановление Shizuku после перезагрузки: ожидание запуска Shizuku и применение подмены (после завершения приложение автоматически свернётся в фон)...",
+                    modifier = Modifier.animateItem(),
+                )
+            }
+        }
         item("sims") {
             SimBlock(state = state, actions = actions, modifier = Modifier.animateItem())
         }
@@ -391,6 +400,15 @@ private fun WideBody(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(BlockGap),
     ) {
+        if (state.shizukuBootAutoRestoreActive) {
+            item("wide-shizuku-boot-banner") {
+                WideContainer(modifier = Modifier.animateItem()) {
+                    HazardNote(
+                        text = "Автовосстановление Shizuku после перезагрузки: ожидание запуска Shizuku и применение подмены (после завершения приложение автоматически свернётся в фон)...",
+                    )
+                }
+            }
+        }
         item("wide-primary") {
             WideContainer(modifier = Modifier.animateItem()) {
                 Row(
@@ -1328,6 +1346,37 @@ private fun BootAndRootBlock(
                     ) {
                         Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
+                }
+            }
+        }
+        if (state.privilegeMode == PrivilegeMode.SHIZUKU && state.autoRestoreOnBoot) {
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = if (state.overlayPermissionGranted) {
+                    "Автооткрытие и сворачивание после ребута (Shizuku): активно (приложение само откроется после перезагрузки, дождётся Shizuku, применит подмену и свернётся в фон)"
+                } else {
+                    "Для автооткрытия приложения после перезагрузки в режиме Shizuku разрешите «Поверх других окон» (или подключите Shizuku — право выдастся автоматически):"
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = if (state.overlayPermissionGranted) {
+                    LocalOverrideColors.current.success
+                } else {
+                    MaterialTheme.colorScheme.tertiary
+                },
+            )
+            if (!state.overlayPermissionGranted) {
+                Spacer(Modifier.height(6.dp))
+                OutlinedButton(
+                    onClick = actions.onOpenOverlayPermission,
+                    enabled = !state.isBusy,
+                    shapes = ButtonDefaults.shapes(),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = "Разрешить «Поверх других окон» (автостарт Shizuku)",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
         }

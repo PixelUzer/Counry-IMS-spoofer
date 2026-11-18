@@ -1,9 +1,21 @@
 package com.riteldevelopment.carriertestoverride
 
 import android.Manifest
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
 import android.content.Intent
+import android.graphics.PixelFormat
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
+import android.provider.Settings
+import android.util.Log
+import android.view.Gravity
+import android.view.View
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -68,6 +80,13 @@ class MainActivity : ComponentActivity() {
                     viewModel.markNotificationPromptShown()
                     notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
                 }
+                LaunchedEffect(state.shouldAutoMinimizeToBack) {
+                    if (!state.shouldAutoMinimizeToBack) return@LaunchedEffect
+                    viewModel.consumeAutoMinimizeToBack()
+                    runCatching {
+                        moveTaskToBack(true)
+                    }
+                }
                 OverrideScreen(
                     state = state,
                     actions = OverrideActions(
@@ -120,6 +139,7 @@ class MainActivity : ComponentActivity() {
                         onRestartIms = viewModel::restartImsRegistration,
                         onInjectApn = viewModel::injectDefaultApn,
                         onCaptivePortalFix = viewModel::applyCaptivePortalFix,
+                        onOpenOverlayPermission = viewModel::openOverlayPermissionSettings,
                     ),
                 )
             }
@@ -136,12 +156,15 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         activityVisible.set(true)
+        cancelAutoLaunchNotification(applicationContext)
         // Shizuku may have been started or revoked, a SIM swapped, or a target app installed or removed
         // while this screen was in the background.
+        viewModel.refreshOverlayPermission()
         viewModel.refreshShizuku()
         viewModel.refreshRoot()
         viewModel.refreshSims()
         viewModel.refreshTargetApps()
+        viewModel.ensureShizukuBootRestoreRunning()
     }
 
     override fun onPause() {
@@ -176,24 +199,170 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * The Restore button on the ongoing notification.
+     * Handles notification Restore actions and post-boot Shizuku auto-open/auto-minimize triggers.
      */
     private fun handleIntent(intent: Intent?) {
-        if (intent?.action != ACTION_RESTORE) return
-        val subId = intent.getIntExtra(EXTRA_SUB_ID, -1)
-        intent.action = Intent.ACTION_MAIN
-        viewModel.restoreFromNotification(subId)
+        when (intent?.action) {
+            ACTION_RESTORE -> {
+                val subId = intent.getIntExtra(EXTRA_SUB_ID, -1)
+                intent.action = Intent.ACTION_MAIN
+                viewModel.restoreFromNotification(subId)
+            }
+            ACTION_SHIZUKU_BOOT_AUTO_RESTORE -> {
+                intent.action = Intent.ACTION_MAIN
+                viewModel.onShizukuBootAutoRestoreLaunched()
+            }
+        }
     }
 
     companion object {
+        private const val TAG = "MainActivity"
+
         /** Set on the pending intent behind the notification's Restore action. */
         const val ACTION_RESTORE = "com.ritelt.regionoverride.action.RESTORE"
 
+        /** Set when auto-opening MainActivity after reboot in Shizuku mode so it minimizes after restore. */
+        const val ACTION_SHIZUKU_BOOT_AUTO_RESTORE =
+            "com.ritelt.regionoverride.action.SHIZUKU_BOOT_AUTO_RESTORE"
+
         const val EXTRA_SUB_ID = "com.ritelt.regionoverride.extra.SUB_ID"
+
+        private const val CHANNEL_ID_SHIZUKU_AUTOLAUNCH = "shizuku_boot_autolaunch"
+        private const val NOTIFICATION_ID_SHIZUKU_AUTOLAUNCH = 4202
 
         private val initialRootPromptAttempted = java.util.concurrent.atomic.AtomicBoolean(false)
         private val activityVisible = java.util.concurrent.atomic.AtomicBoolean(false)
 
         fun isActivityVisible(): Boolean = activityVisible.get()
+
+        fun createShizukuAutoRestoreIntent(context: Context): Intent =
+            Intent(context, MainActivity::class.java).apply {
+                action = ACTION_SHIZUKU_BOOT_AUTO_RESTORE
+                addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                        Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                        Intent.FLAG_ACTIVITY_NO_ANIMATION
+                )
+            }
+
+        fun cancelAutoLaunchNotification(context: Context) {
+            runCatching {
+                context.getSystemService(NotificationManager::class.java)
+                    ?.cancel(NOTIFICATION_ID_SHIZUKU_AUTOLAUNCH)
+            }
+        }
+
+        /**
+         * Opens [MainActivity] automatically after reboot in Shizuku mode so it receives the Shizuku
+         * binder, applies the saved spoof + tweaks, and minimizes itself via `moveTaskToBack(true)`.
+         *
+         * When `Settings.canDrawOverlays(context)` is granted (either automatically via Shizuku
+         * `appops` or by the user), briefly attaches a 1x1 transparent `TYPE_APPLICATION_OVERLAY`
+         * view to `WindowManager` right before `startActivity`, which elevates the process to a
+         * visible-window state and bypasses Android 12–16 BAL restrictions across all ROMs.
+         */
+        fun launchForShizukuAutoRestore(context: Context, triggerAction: String) {
+            if (activityVisible.get()) return
+            val appCtx = context.applicationContext ?: context
+            val pm = appCtx.getSystemService(PowerManager::class.java)
+            if (pm != null && !pm.isInteractive) {
+                return
+            }
+            val launchIntent = createShizukuAutoRestoreIntent(appCtx)
+            App.handler.post {
+                if (activityVisible.get()) return@post
+                var overlayView: View? = null
+                val wm = appCtx.getSystemService(WindowManager::class.java)
+                val canOverlay = Build.VERSION.SDK_INT < Build.VERSION_CODES.M ||
+                    Settings.canDrawOverlays(appCtx)
+                if (canOverlay && wm != null) {
+                    runCatching {
+                        val view = View(appCtx)
+                        val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                        } else {
+                            @Suppress("DEPRECATION")
+                            WindowManager.LayoutParams.TYPE_PHONE
+                        }
+                        val params = WindowManager.LayoutParams(
+                            1,
+                            1,
+                            type,
+                            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                            PixelFormat.TRANSLUCENT,
+                        ).apply {
+                            gravity = Gravity.TOP or Gravity.START
+                        }
+                        wm.addView(view, params)
+                        overlayView = view
+                    }
+                }
+
+                runCatching {
+                    appCtx.startActivity(launchIntent)
+                    Log.i(TAG, "Auto-opened MainActivity for Shizuku boot restore ($triggerAction)")
+                }.onFailure { t ->
+                    Log.w(TAG, "Direct MainActivity startActivity blocked ($triggerAction): ${t.message}")
+                }
+
+                if (overlayView != null && wm != null) {
+                    val viewToRemove = overlayView
+                    App.handler.postDelayed({
+                        runCatching { wm.removeViewImmediate(viewToRemove) }
+                    }, 450L)
+                }
+
+                App.handler.postDelayed({
+                    if (!activityVisible.get() && !BootRestoreService.isBootCompletedInSession()) {
+                        postFullScreenAutoRestoreNotification(appCtx)
+                    }
+                }, 550L)
+            }
+        }
+
+        private fun postFullScreenAutoRestoreNotification(context: Context) {
+            runCatching {
+                val nm = context.getSystemService(NotificationManager::class.java) ?: return
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    val channel = NotificationChannel(
+                        CHANNEL_ID_SHIZUKU_AUTOLAUNCH,
+                        "Автостарт Shizuku после перезагрузки",
+                        NotificationManager.IMPORTANCE_HIGH,
+                    ).apply {
+                        description = "Автоматическое открытие и сворачивание для подхвата Shizuku после ребута"
+                        setSound(null, null)
+                        enableVibration(false)
+                    }
+                    nm.createNotificationChannel(channel)
+                }
+                val flags = PendingIntent.FLAG_UPDATE_CURRENT or
+                    (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0)
+                val pendingIntent = PendingIntent.getActivity(
+                    context,
+                    4202,
+                    createShizukuAutoRestoreIntent(context),
+                    flags,
+                )
+                val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    Notification.Builder(context, CHANNEL_ID_SHIZUKU_AUTOLAUNCH)
+                } else {
+                    @Suppress("DEPRECATION")
+                    Notification.Builder(context)
+                }
+                val notification = builder
+                    .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
+                    .setContentTitle("Восстановление подмены через Shizuku")
+                    .setContentText("Нажмите, если приложение не открылось автоматически после перезагрузки")
+                    .setContentIntent(pendingIntent)
+                    .setFullScreenIntent(pendingIntent, true)
+                    .setAutoCancel(true)
+                    .setCategory(Notification.CATEGORY_CALL)
+                    .build()
+                nm.notify(NOTIFICATION_ID_SHIZUKU_AUTOLAUNCH, notification)
+            }
+        }
     }
 }

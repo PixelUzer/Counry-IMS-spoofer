@@ -103,7 +103,6 @@ class BootRestoreService : Service() {
             }
         }
 
-        var scheduleKillProcessForShizukuUidReset = false
         try {
             val dpContext = runCatching {
                 if (applicationContext.isDeviceProtectedStorage) applicationContext
@@ -212,23 +211,35 @@ class BootRestoreService : Service() {
                         syncOngoingNotification(store)
                     }
                 } else {
-                    Log.i(TAG, "Shizuku mode on $triggerAction: checking Shizuku binder & SIM_STATE_READY in background...")
+                    // Shizuku mode (Root branch above is completely untouched):
+                    // If MainActivity is already visible on screen, OverrideViewModel handles waiting
+                    // for Shizuku, pulsing :shizuku_poke, applying the spoof, and minimizing via moveTaskToBack(true).
+                    if (MainActivity.isActivityVisible() && !bootCompletedInSession.get()) {
+                        Log.i(TAG, "Shizuku mode on $triggerAction: MainActivity is active on screen and handling auto-restore + auto-minimize")
+                        return
+                    }
+
+                    Log.i(TAG, "Shizuku mode on $triggerAction: checking Shizuku binder & SIM_STATE_READY...")
                     if (!rikka.shizuku.Shizuku.pingBinder()) {
                         runCatching {
                             rikka.shizuku.ShizukuProvider.requestBinderForNonProviderProcess(applicationContext)
                         }
-                        ShizukuBootstrapActivity.tryLaunch(applicationContext, triggerAction)
+                        if (!bootCompletedInSession.get() && !MainActivity.isActivityVisible()) {
+                            MainActivity.launchForShizukuAutoRestore(applicationContext, triggerAction)
+                        } else {
+                            ShizukuBootstrapActivity.tryLaunch(applicationContext, triggerAction)
+                        }
                     }
 
-                    // Wait up to 2.5 seconds for Shizuku binder in this pulse.
-                    // Do NOT hold the Foreground Service open for 120s when Shizuku is not yet running,
-                    // because keeping our UID continuously active prevents shizuku_server's UidObserver
-                    // (onUidActive / onUidCachedChanged) from firing when shizuku_server starts up!
                     var binderReady = rikka.shizuku.Shizuku.pingBinder()
                     if (!binderReady) {
                         for (step in 0 until 5) {
+                            if (MainActivity.isActivityVisible() && !bootCompletedInSession.get()) {
+                                Log.i(TAG, "MainActivity opened for Shizuku boot auto-restore; handing off to OverrideViewModel")
+                                return
+                            }
                             binderReady = rikka.shizuku.Shizuku.pingBinder() ||
-                                kotlinx.coroutines.withTimeoutOrNull(500L) {
+                                kotlinx.coroutines.withTimeoutOrNull(450L) {
                                     shizukuController.awaitBinder()
                                     true
                                 } == true
@@ -241,7 +252,7 @@ class BootRestoreService : Service() {
                     shizukuController.refreshStatus()
 
                     var succeeded = false
-                    if (binderReady && rikka.shizuku.Shizuku.pingBinder()) {
+                    if (binderReady && rikka.shizuku.Shizuku.pingBinder() && !MainActivity.isActivityVisible()) {
                         updateForegroundText("Shizuku подключён — применение подмены SIM и IMS...")
                         awaitSimReadyForShizuku(maxWaitMs = 8_000L)
                         for (attempt in 1..3) {
@@ -263,6 +274,7 @@ class BootRestoreService : Service() {
                     }
 
                     if (succeeded) {
+                        MainActivity.cancelAutoLaunchNotification(applicationContext)
                         BootRestoreReceiver.cancelShizukuRetryPulse(applicationContext)
                         syncOngoingNotification(store)
                         // Guard against late post-boot SIM_STATE_LOADED / CarrierConfigLoader reloads
@@ -295,17 +307,13 @@ class BootRestoreService : Service() {
                             syncOngoingNotification(store)
                         }
                         bootCompletedInSession.set(true)
-                    } else {
-                        // Shizuku is not ready yet (or SIM is still initializing).
-                        // Schedule a pulse in 4s and let this process exit cleanly so ActivityManagerService
-                        // fires onProcessDied + onUidGone in shizuku_server, guaranteeing that the next wakeup
-                        // triggers onUidActive(uid) + onUidCachedChanged(uid, false) in shizuku_server!
+                    } else if (!bootCompletedInSession.get()) {
                         val attemptNum = shizukuPulseAttempts.incrementAndGet()
-                        val nextDelayMs = if (attemptNum <= 45) 4_000L else 12_000L
-                        Log.i(TAG, "Shizuku binder not ready yet (pulse #$attemptNum); scheduling next wakeup pulse in ${nextDelayMs}ms")
+                        val nextDelayMs = if (attemptNum <= 45) 5_000L else 12_000L
+                        Log.i(TAG, "Shizuku restore pending (pulse #$attemptNum); scheduling next check in ${nextDelayMs}ms")
                         BootRestoreReceiver.scheduleShizukuRetryPulse(applicationContext, nextDelayMs)
-                        if (!rikka.shizuku.Shizuku.pingBinder() && !MainActivity.isActivityVisible()) {
-                            scheduleKillProcessForShizukuUidReset = true
+                        if (!MainActivity.isActivityVisible()) {
+                            MainActivity.launchForShizukuAutoRestore(applicationContext, triggerAction)
                         }
                     }
                 }
@@ -322,17 +330,6 @@ class BootRestoreService : Service() {
         } finally {
             if (isBootEvent) {
                 bootRunLock.set(false)
-            }
-            if (scheduleKillProcessForShizukuUidReset && !MainActivity.isActivityVisible()) {
-                App.handler.postDelayed(
-                    {
-                        if (!MainActivity.isActivityVisible() && !rikka.shizuku.Shizuku.pingBinder()) {
-                            Log.i(TAG, "Exiting background process to reset UID state for Shizuku BinderSender.UidObserver")
-                            android.os.Process.killProcess(android.os.Process.myPid())
-                        }
-                    },
-                    250L,
-                )
             }
         }
     }
@@ -714,6 +711,12 @@ class BootRestoreService : Service() {
         private val shizukuPulseAttempts = java.util.concurrent.atomic.AtomicInteger(0)
 
         fun isRunning(): Boolean = serviceRunning.get()
+
+        fun isBootCompletedInSession(): Boolean = bootCompletedInSession.get()
+
+        fun markBootCompletedInSession() {
+            bootCompletedInSession.set(true)
+        }
 
         fun start(context: Context, triggerAction: String) {
             val intent = Intent(context, BootRestoreService::class.java).apply {

@@ -98,6 +98,7 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
                 )
             } ?: store.editorLayers(),
             recentPresetIds = initialRecentPresetIds,
+            overlayPermissionGranted = canDrawOverlays(),
         )
     )
     val state: StateFlow<OverrideUiState> = _state.asStateFlow()
@@ -105,6 +106,9 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
     private var operationJob: Job? = null
     private var refreshJob: Job? = null
     private var shizukuAutoStartJob: Job? = null
+    @Volatile
+    private var autoMinimizeAfterRestorePending: Boolean = false
+    private val shizukuBgPrivsGrantedInSession = AtomicBoolean(false)
     /** Null until the user chooses a card or a notification names the restore target. */
     private var explicitSelectedSubId: Int? = null
     @Volatile
@@ -126,7 +130,23 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
         // otherwise Magisk silently blocks the superuser dialog.
         root.refreshStatusPassive()
         viewModelScope.launch {
-            shizuku.status.collect { status -> _state.update { it.copy(shizuku = status) } }
+            shizuku.status.collect { status ->
+                _state.update { it.copy(shizuku = status, overlayPermissionGranted = canDrawOverlays()) }
+                if (status is com.riteldevelopment.carriertestoverride.data.ShizukuStatus.Connected &&
+                    status.granted && status.privileged
+                ) {
+                    ensureShizukuBackgroundPrivilegesGranted()
+                    if (_state.value.privilegeMode == PrivilegeMode.SHIZUKU &&
+                        store.autoRestoreOnBoot() &&
+                        !_state.value.sims.any { it.disguised }
+                    ) {
+                        scheduleShizukuAutoStartAfter15Seconds(
+                            autoMinimizeOnComplete = autoMinimizeAfterRestorePending ||
+                                !com.riteldevelopment.carriertestoverride.BootRestoreService.isBootCompletedInSession()
+                        )
+                    }
+                }
+            }
         }
         viewModelScope.launch {
             root.status.collect { status -> _state.update { it.copy(root = status) } }
@@ -134,7 +154,9 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
         refreshSims()
         refreshTargetApps()
         if (store.privilegeMode() == PrivilegeMode.SHIZUKU) {
-            scheduleShizukuAutoStartAfter15Seconds()
+            scheduleShizukuAutoStartAfter15Seconds(
+                autoMinimizeOnComplete = !com.riteldevelopment.carriertestoverride.BootRestoreService.isBootCompletedInSession()
+            )
         }
     }
 
@@ -156,11 +178,141 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
         host.release()
     }
 
+    private fun canDrawOverlays(): Boolean =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            Settings.canDrawOverlays(getApplication())
+        } else {
+            true
+        }
+
+    fun refreshOverlayPermission() {
+        val granted = canDrawOverlays()
+        _state.update { it.copy(overlayPermissionGranted = granted) }
+        if (!granted) {
+            ensureShizukuBackgroundPrivilegesGranted(force = true)
+        }
+    }
+
+    fun openOverlayPermissionSettings() {
+        val context = getApplication<Application>()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            val intent = Intent(
+                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                "package:${context.packageName}".toUri()
+            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            runCatching { context.startActivity(intent) }.onFailure {
+                val fallback = Intent(
+                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    "package:${context.packageName}".toUri()
+                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                runCatching { context.startActivity(fallback) }
+            }
+        }
+    }
+
     /**
-     * When Shizuku mode is selected, polls up to 15 seconds max for Shizuku readiness and SIM state,
-     * applying the saved/current region override the very instant Shizuku is ready (0s wait when already connected).
+     * Binds [CarrierOverrideUserService] via Shizuku and runs `syncCarrierTweaks` so that
+     * `ensureBackgroundLaunchPrivilegesNow()` executes `appops set SYSTEM_ALERT_WINDOW allow`
+     * under Shizuku's UID 2000 as soon as Shizuku is connected — even before any manual apply.
      */
-    private fun scheduleShizukuAutoStartAfter15Seconds() {
+    private fun ensureShizukuBackgroundPrivilegesGranted(force: Boolean = false) {
+        if (canDrawOverlays() && shizukuBgPrivsGrantedInSession.get() && !force) return
+        val status = _state.value.shizuku
+        if (status !is com.riteldevelopment.carriertestoverride.data.ShizukuStatus.Connected ||
+            !status.granted || !status.privileged
+        ) {
+            return
+        }
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                val svc = shizuku.bindService()
+                svc.syncCarrierTweaks(
+                    store.inflateSignalStrength(),
+                    store.forceLtePlusAggregation(),
+                    store.honestNetworkAndSignal(),
+                )
+                shizukuBgPrivsGrantedInSession.set(true)
+            }
+            val grantedAfter = canDrawOverlays()
+            _state.update { it.copy(overlayPermissionGranted = grantedAfter) }
+        }
+    }
+
+    /**
+     * Called when [com.riteldevelopment.carriertestoverride.MainActivity] is auto-opened after
+     * reboot in Shizuku mode (`ACTION_SHIZUKU_BOOT_AUTO_RESTORE`) or resumed before the post-boot
+     * Shizuku restore has completed. Waits for Shizuku to start, applies the saved spoof + tweaks,
+     * and automatically minimizes `MainActivity` to the background (`moveTaskToBack(true)`).
+     */
+    fun onShizukuBootAutoRestoreLaunched() {
+        if (store.privilegeMode() != PrivilegeMode.SHIZUKU) return
+        if (!store.autoRestoreOnBoot()) return
+        autoMinimizeAfterRestorePending = true
+        _state.update { it.copy(shizukuBootAutoRestoreActive = true) }
+        scheduleShizukuAutoStartAfter15Seconds(autoMinimizeOnComplete = true)
+    }
+
+    fun ensureShizukuBootRestoreRunning() {
+        if (store.privilegeMode() != PrivilegeMode.SHIZUKU) return
+        if (!store.autoRestoreOnBoot()) return
+        if (com.riteldevelopment.carriertestoverride.BootRestoreService.isBootCompletedInSession() &&
+            _state.value.sims.any { it.disguised }
+        ) {
+            return
+        }
+        if (shizukuAutoStartJob?.isActive == true) return
+        scheduleShizukuAutoStartAfter15Seconds(
+            autoMinimizeOnComplete = autoMinimizeAfterRestorePending ||
+                !com.riteldevelopment.carriertestoverride.BootRestoreService.isBootCompletedInSession()
+        )
+    }
+
+    fun consumeAutoMinimizeToBack() {
+        _state.update { it.copy(shouldAutoMinimizeToBack = false) }
+    }
+
+    private fun completeShizukuBootAutoRestoreIfPending() {
+        if (_state.value.privilegeMode != PrivilegeMode.SHIZUKU) return
+        val shouldMinimize = autoMinimizeAfterRestorePending ||
+            _state.value.shizukuBootAutoRestoreActive ||
+            !com.riteldevelopment.carriertestoverride.BootRestoreService.isBootCompletedInSession()
+        com.riteldevelopment.carriertestoverride.BootRestoreService.markBootCompletedInSession()
+        BootRestoreReceiver.cancelShizukuRetryPulse(getApplication())
+        if (!shouldMinimize) return
+        autoMinimizeAfterRestorePending = false
+        viewModelScope.launch {
+            if (store.isImsActive()) {
+                runCatching {
+                    val current = _state.value
+                    val targetSubIds = if (current.pixelImsConfig.syncBothSims) {
+                        current.sims.map { it.subId }.ifEmpty { listOf(1, 2) }.toIntArray()
+                    } else {
+                        intArrayOf(current.selectedSim?.subId ?: 1)
+                    }
+                    resolveExecutor().applyPixelImsFeatures(targetSubIds, current.pixelImsConfig)
+                }
+            }
+            delay(650L)
+            _state.update {
+                it.copy(
+                    shizukuBootAutoRestoreActive = false,
+                    shouldAutoMinimizeToBack = true,
+                )
+            }
+        }
+    }
+
+    /**
+     * When Shizuku mode is selected, polls up to 120 seconds for Shizuku readiness and SIM state
+     * (pulsing `:shizuku_poke` every 2.8s while `Shizuku.pingBinder()` is false so `shizuku_server`'s
+     * `ProcessObserver` sees a brand-new foreground PID and pushes its binder to `MainActivity`),
+     * applies the saved region override + CarrierConfig tweaks the instant Shizuku connects, and
+     * automatically minimizes `MainActivity` to the background when [autoMinimizeOnComplete] is true.
+     */
+    private fun scheduleShizukuAutoStartAfter15Seconds(autoMinimizeOnComplete: Boolean = false) {
+        if (autoMinimizeOnComplete) {
+            autoMinimizeAfterRestorePending = true
+        }
         shizukuAutoStartJob?.cancel()
         shizukuAutoStartJob = viewModelScope.launch {
             if (_state.value.privilegeMode != PrivilegeMode.SHIZUKU) return@launch
@@ -168,21 +320,40 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
             val savedProfiles = store.loadAllActiveDisguises()
             val hasTweaks = store.hasAnyAospCarrierTweakEnabled()
             val shouldRun = savedProfiles.isNotEmpty() || store.isOverrideActive() || store.hasSavedEditorState() || hasTweaks
-            if (!shouldRun) return@launch
+            if (!shouldRun) {
+                _state.update { it.copy(shizukuBootAutoRestoreActive = false) }
+                return@launch
+            }
 
-            val deadline = SystemClock.elapsedRealtime() + 15_000L
+            if (autoMinimizeAfterRestorePending) {
+                _state.update { it.copy(shizukuBootAutoRestoreActive = true) }
+            }
+
+            val deadline = SystemClock.elapsedRealtime() + 120_000L
+            var lastPokeElapsed = 0L
             while (SystemClock.elapsedRealtime() < deadline) {
                 if (_state.value.privilegeMode != PrivilegeMode.SHIZUKU) return@launch
+                val now = SystemClock.elapsedRealtime()
+                if (!rikka.shizuku.Shizuku.pingBinder() && now - lastPokeElapsed >= 2_800L) {
+                    lastPokeElapsed = now
+                    com.riteldevelopment.carriertestoverride.ShizukuBootstrapActivity.tryLaunch(
+                        getApplication(),
+                        "viewmodel_poke"
+                    )
+                }
                 refreshShizuku()
                 refreshSims()
                 val current = _state.value
-                if (current.sims.any { it.disguised } && !hasTweaks) return@launch
+                if (current.sims.any { it.disguised } && !hasTweaks) {
+                    completeShizukuBootAutoRestoreIfPending()
+                    return@launch
+                }
                 val shizukuReady = current.shizuku is com.riteldevelopment.carriertestoverride.data.ShizukuStatus.Connected &&
                     current.shizuku.granted && current.shizuku.privileged
                 if (shizukuReady && current.sims.isNotEmpty() && !current.isBusy) {
                     break
                 }
-                delay(250L)
+                delay(300L)
             }
 
             if (_state.value.privilegeMode != PrivilegeMode.SHIZUKU) return@launch
@@ -198,6 +369,8 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
                         honestNetworkAndSignal = store.honestNetworkAndSignal(),
                         allowOnOneUi = true,
                     )
+                } else {
+                    completeShizukuBootAutoRestoreIfPending()
                 }
                 return@launch
             }
@@ -438,11 +611,12 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
         store.setPrivilegeMode(mode)
         root.refreshStatus()
         shizuku.refreshStatus()
-        _state.update { it.copy(privilegeMode = mode) }
+        _state.update { it.copy(privilegeMode = mode, overlayPermissionGranted = canDrawOverlays()) }
         if (mode == PrivilegeMode.ROOT && !RootController.nativeRootGranted) {
             shizukuAutoStartJob?.cancel()
             requestRootPermissionInteractive()
         } else if (mode == PrivilegeMode.SHIZUKU) {
+            ensureShizukuBackgroundPrivilegesGranted(force = true)
             scheduleShizukuAutoStartAfter15Seconds()
         }
     }
@@ -453,7 +627,10 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
 
     fun setAutoRestoreOnBoot(enabled: Boolean) {
         store.setAutoRestoreOnBoot(enabled)
-        _state.update { it.copy(autoRestoreOnBoot = enabled) }
+        _state.update { it.copy(autoRestoreOnBoot = enabled, overlayPermissionGranted = canDrawOverlays()) }
+        if (enabled && _state.value.privilegeMode == PrivilegeMode.SHIZUKU) {
+            ensureShizukuBackgroundPrivilegesGranted(force = true)
+        }
     }
 
     fun setBootRadioHoldEnabled(enabled: Boolean) {
@@ -610,7 +787,11 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
                 forceLtePlusAggregation = forceLtePlusAggregation,
                 honestNetworkAndSignal = honestNetworkAndSignal,
                 onStage = ::reportStage,
-            )
+            ).also { outcome ->
+                if (!outcome.isError) {
+                    completeShizukuBootAutoRestoreIfPending()
+                }
+            }
         }
     }
 
@@ -969,6 +1150,7 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
                         }
                         rememberApplied(presetId)
                         com.riteldevelopment.carriertestoverride.SpoofWatchdog.onDisguiseApplied(getApplication())
+                        completeShizukuBootAutoRestoreIfPending()
                     }
                 }
         }
@@ -1073,6 +1255,7 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
                         )
                         rememberApplied(presetId)
                         com.riteldevelopment.carriertestoverride.SpoofWatchdog.onDisguiseApplied(getApplication())
+                        completeShizukuBootAutoRestoreIfPending()
                     }
                 }
         }
