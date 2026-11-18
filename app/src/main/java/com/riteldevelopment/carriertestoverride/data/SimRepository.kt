@@ -228,12 +228,14 @@ class SimRepository(context: Context, private val store: OverrideStore) {
             !effectiveFlags.simIdentity && effectiveFlags.appCountry &&
                 savedDisguise != null && savedDisguise.countryIso.isNotBlank() ->
                 countryIsoForMccMnc(savedDisguise.mccMnc).ifEmpty { savedDisguise.countryIso }
-            activeMccCountryIso.isNotBlank() ->
+            propOrTmMatchesSim && activeMccCountryIso.isNotBlank() ->
                 activeMccCountryIso
             propOrTmMatchesCountry && savedDisguise != null && savedDisguise.countryIso.isNotBlank() ->
                 savedDisguise.countryIso
             effectiveFlags.appCountry && savedDisguise != null && savedDisguise.countryIso.isNotBlank() ->
                 savedDisguise.countryIso
+            activeMccCountryIso.isNotBlank() ->
+                activeMccCountryIso
             realMccCountryIso.isNotBlank() ->
                 realMccCountryIso
             tmIso.isNotBlank() -> tmIso

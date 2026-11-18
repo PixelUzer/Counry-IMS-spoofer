@@ -256,7 +256,8 @@ public final class CarrierConfigBridge {
         boolean effectiveInflate = !TelephonyBridge.isSamsungOneUi() && inflateSignalStrength;
         boolean effectiveLtePlus = !TelephonyBridge.isSamsungOneUi() && forceLtePlusAggregation;
         setAospTweaksState(effectiveInflate, effectiveLtePlus, honestNetworkAndSignal);
-        if (android.os.Process.myUid() == 0 && !TelephonyBridge.isSamsungFirmware()) {
+        if ((android.os.Process.myUid() == 0 || android.os.Process.myUid() == 2000)
+                && !TelephonyBridge.isSamsungFirmware()) {
             try {
                 return applyDirectBinder(subId, countryIso, carrierName, overrideCarrierName,
                         effectiveInflate, effectiveLtePlus, honestNetworkAndSignal);
@@ -308,7 +309,8 @@ public final class CarrierConfigBridge {
 
     static String clearTransient(int subId, String restoreCountryIso) throws Exception {
         requireValidSubId(subId);
-        if (android.os.Process.myUid() == 0 && !TelephonyBridge.isSamsungFirmware()) {
+        if ((android.os.Process.myUid() == 0 || android.os.Process.myUid() == 2000)
+                && !TelephonyBridge.isSamsungFirmware()) {
             try {
                 try {
                     clearDirectBinder(subId, true);
@@ -345,7 +347,8 @@ public final class CarrierConfigBridge {
     }
 
     static String clearAll(int subId) throws Exception {
-        if (android.os.Process.myUid() == 0 && !TelephonyBridge.isSamsungFirmware()) {
+        if ((android.os.Process.myUid() == 0 || android.os.Process.myUid() == 2000)
+                && !TelephonyBridge.isSamsungFirmware()) {
             try {
                 return clearDirectBinder(subId, true);
             } catch (Throwable ignored) {

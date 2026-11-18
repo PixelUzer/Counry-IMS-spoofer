@@ -135,12 +135,23 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        activityVisible.set(true)
         // Shizuku may have been started or revoked, a SIM swapped, or a target app installed or removed
         // while this screen was in the background.
         viewModel.refreshShizuku()
         viewModel.refreshRoot()
         viewModel.refreshSims()
         viewModel.refreshTargetApps()
+    }
+
+    override fun onPause() {
+        activityVisible.set(false)
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        activityVisible.set(false)
+        super.onDestroy()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -181,5 +192,8 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_SUB_ID = "com.ritelt.regionoverride.extra.SUB_ID"
 
         private val initialRootPromptAttempted = java.util.concurrent.atomic.AtomicBoolean(false)
+        private val activityVisible = java.util.concurrent.atomic.AtomicBoolean(false)
+
+        fun isActivityVisible(): Boolean = activityVisible.get()
     }
 }

@@ -88,6 +88,7 @@ class BootRestoreService : Service() {
     private suspend fun runBootRestoreSequence(triggerAction: String) {
         val isBootEvent = triggerAction != BootRestoreReceiver.ACTION_AUTO_RESTART_SPOOF &&
             triggerAction != BootRestoreReceiver.ACTION_SHIZUKU_BINDER_READY &&
+            triggerAction != BootRestoreReceiver.ACTION_SHIZUKU_RETRY_PULSE &&
             triggerAction != BootRestoreReceiver.ACTION_WATCHDOG_RESTORE
         if (isBootEvent) {
             // Prevent running a second Airplane Mode cycle when the user unlocks the phone (BOOT_COMPLETED)
@@ -102,6 +103,7 @@ class BootRestoreService : Service() {
             }
         }
 
+        var scheduleKillProcessForShizukuUidReset = false
         try {
             val dpContext = runCatching {
                 if (applicationContext.isDeviceProtectedStorage) applicationContext
@@ -119,6 +121,7 @@ class BootRestoreService : Service() {
                 !store.autoRestoreOnBoot &&
                 triggerAction != BootRestoreReceiver.ACTION_AUTO_RESTART_SPOOF &&
                 triggerAction != BootRestoreReceiver.ACTION_SHIZUKU_BINDER_READY &&
+                triggerAction != BootRestoreReceiver.ACTION_SHIZUKU_RETRY_PULSE &&
                 triggerAction != BootRestoreReceiver.ACTION_WATCHDOG_RESTORE
             ) {
                 return
@@ -140,18 +143,22 @@ class BootRestoreService : Service() {
                 applicationContext,
                 shizukuController,
             )
-            val repository = OverrideRepository(shizukuController, host, store, rootController)
+            val wantShizuku = store.privilegeMode == PrivilegeMode.SHIZUKU
+            val isRootAvailable = if (!wantShizuku) {
+                rootExecutor.isReady()
+            } else {
+                false
+            }
+            val useRoot = !wantShizuku && isRootAvailable
+            val repository = OverrideRepository(
+                shizukuController,
+                host,
+                store,
+                if (useRoot) rootController else null,
+            )
 
             shizukuController.start()
             try {
-                val wantShizuku = store.privilegeMode == PrivilegeMode.SHIZUKU
-                val isRootAvailable = if (!wantShizuku) {
-                    rootExecutor.isReady()
-                } else {
-                    false
-                }
-                val useRoot = !wantShizuku && isRootAvailable
-
                 if (useRoot) {
                     if (isBootEvent) {
                         Log.i(
@@ -205,32 +212,39 @@ class BootRestoreService : Service() {
                         syncOngoingNotification(store)
                     }
                 } else {
-                    Log.i(TAG, "Shizuku mode on $triggerAction: awaiting Shizuku binder & SIM_STATE_READY in background...")
-                    val initialDeadline = SystemClock.elapsedRealtime() +
-                        (if (isBootEvent) SHIZUKU_BOOT_WAIT_MS else 30_000L)
-                    if (initialDeadline > shizukuWaitDeadlineMs.get()) {
-                        shizukuWaitDeadlineMs.set(initialDeadline)
+                    Log.i(TAG, "Shizuku mode on $triggerAction: checking Shizuku binder & SIM_STATE_READY in background...")
+                    if (!rikka.shizuku.Shizuku.pingBinder()) {
+                        runCatching {
+                            rikka.shizuku.ShizukuProvider.requestBinderForNonProviderProcess(applicationContext)
+                        }
+                        ShizukuBootstrapActivity.tryLaunch(applicationContext, triggerAction)
                     }
-                    var succeeded = false
-                    var sliceCount = 0
-                    while (SystemClock.elapsedRealtime() < shizukuWaitDeadlineMs.get() && !succeeded) {
-                        sliceCount++
-                        if (!rikka.shizuku.Shizuku.pingBinder()) {
-                            runCatching {
-                                rikka.shizuku.ShizukuProvider.requestBinderForNonProviderProcess(applicationContext)
-                            }
-                            if (sliceCount % 2 == 0) {
-                                nudgeForegroundServiceForShizuku()
+
+                    // Wait up to 2.5 seconds for Shizuku binder in this pulse.
+                    // Do NOT hold the Foreground Service open for 120s when Shizuku is not yet running,
+                    // because keeping our UID continuously active prevents shizuku_server's UidObserver
+                    // (onUidActive / onUidCachedChanged) from firing when shizuku_server starts up!
+                    var binderReady = rikka.shizuku.Shizuku.pingBinder()
+                    if (!binderReady) {
+                        for (step in 0 until 5) {
+                            binderReady = rikka.shizuku.Shizuku.pingBinder() ||
+                                kotlinx.coroutines.withTimeoutOrNull(500L) {
+                                    shizukuController.awaitBinder()
+                                    true
+                                } == true
+                            if (binderReady) break
+                            if (step == 2) {
+                                ShizukuBootstrapActivity.tryLaunch(applicationContext, triggerAction)
                             }
                         }
-                        val binderReady = rikka.shizuku.Shizuku.pingBinder() ||
-                            kotlinx.coroutines.withTimeoutOrNull(1500L) {
-                                shizukuController.awaitBinder()
-                                true
-                            } == true
-                        shizukuController.refreshStatus()
-                        if (binderReady && rikka.shizuku.Shizuku.pingBinder()) {
-                            awaitSimReadyForShizuku(maxWaitMs = 6_000L)
+                    }
+                    shizukuController.refreshStatus()
+
+                    var succeeded = false
+                    if (binderReady && rikka.shizuku.Shizuku.pingBinder()) {
+                        updateForegroundText("Shizuku подключён — применение подмены SIM и IMS...")
+                        awaitSimReadyForShizuku(maxWaitMs = 8_000L)
+                        for (attempt in 1..3) {
                             val latestDisguises = resolveDisguisesForRestore(store).ifEmpty { savedDisguises }
                             succeeded = kotlinx.coroutines.withTimeoutOrNull(25_000L) {
                                 applyAllSavedProfiles(
@@ -243,13 +257,13 @@ class BootRestoreService : Service() {
                                     repository = repository,
                                 )
                             } ?: false
-                        }
-                        if (!succeeded && SystemClock.elapsedRealtime() < shizukuWaitDeadlineMs.get()) {
-                            delay(450L)
+                            if (succeeded) break
+                            delay(1000L)
                         }
                     }
 
                     if (succeeded) {
+                        BootRestoreReceiver.cancelShizukuRetryPulse(applicationContext)
                         syncOngoingNotification(store)
                         // Guard against late post-boot SIM_STATE_LOADED / CarrierConfigLoader reloads
                         // that can fire 1–4 seconds after initial SIM readiness on non-root phones.
@@ -280,8 +294,18 @@ class BootRestoreService : Service() {
                             }
                             syncOngoingNotification(store)
                         }
-                        if (isBootEvent) {
-                            bootCompletedInSession.set(true)
+                        bootCompletedInSession.set(true)
+                    } else {
+                        // Shizuku is not ready yet (or SIM is still initializing).
+                        // Schedule a pulse in 4s and let this process exit cleanly so ActivityManagerService
+                        // fires onProcessDied + onUidGone in shizuku_server, guaranteeing that the next wakeup
+                        // triggers onUidActive(uid) + onUidCachedChanged(uid, false) in shizuku_server!
+                        val attemptNum = shizukuPulseAttempts.incrementAndGet()
+                        val nextDelayMs = if (attemptNum <= 45) 4_000L else 12_000L
+                        Log.i(TAG, "Shizuku binder not ready yet (pulse #$attemptNum); scheduling next wakeup pulse in ${nextDelayMs}ms")
+                        BootRestoreReceiver.scheduleShizukuRetryPulse(applicationContext, nextDelayMs)
+                        if (!rikka.shizuku.Shizuku.pingBinder() && !MainActivity.isActivityVisible()) {
+                            scheduleKillProcessForShizukuUidReset = true
                         }
                     }
                 }
@@ -298,6 +322,17 @@ class BootRestoreService : Service() {
         } finally {
             if (isBootEvent) {
                 bootRunLock.set(false)
+            }
+            if (scheduleKillProcessForShizukuUidReset && !MainActivity.isActivityVisible()) {
+                App.handler.postDelayed(
+                    {
+                        if (!MainActivity.isActivityVisible() && !rikka.shizuku.Shizuku.pingBinder()) {
+                            Log.i(TAG, "Exiting background process to reset UID state for Shizuku BinderSender.UidObserver")
+                            android.os.Process.killProcess(android.os.Process.myPid())
+                        }
+                    },
+                    250L,
+                )
             }
         }
     }
@@ -530,22 +565,29 @@ class BootRestoreService : Service() {
             }
 
             if (!useRoot && anyApplied) {
-                delay(200L)
-                val postScan = (com.riteldevelopment.carriertestoverride.data.SimRepository(applicationContext, store).scan()
-                    as? com.riteldevelopment.carriertestoverride.data.SimScan.Success)?.sims.orEmpty()
-                val verified = effectiveDisguises.all { d ->
-                    val sim = postScan.firstOrNull { it.subId == d.subId || it.slotIndex == d.slotIndex }
-                    if (sim == null) {
-                        false
-                    } else if (d.simIdentity && d.mccMnc.isNotBlank()) {
-                        sim.operatorNumeric.equals(d.mccMnc, ignoreCase = true) || sim.disguised
-                    } else {
-                        sim.disguised
+                // Poll up to ~2.4s for TelephonyManager / SIMRecords to reflect the spoofed MCC/MNC
+                // asynchronously (mirrors OverrideViewModel.refreshSimsUntilSettled) without resetting anyApplied.
+                for (poll in 0 until 7) {
+                    delay(350L)
+                    val postScan = (com.riteldevelopment.carriertestoverride.data.SimRepository(applicationContext, store).scan()
+                        as? com.riteldevelopment.carriertestoverride.data.SimScan.Success)?.sims.orEmpty()
+                    val matchingDisguises = effectiveDisguises.filter { d ->
+                        postScan.any { it.subId == d.subId || it.slotIndex == d.slotIndex }
                     }
-                }
-                if (!verified) {
-                    Log.w(TAG, "Shizuku apply finished but TelephonyManager has not reflected spoofed MCC/MNC yet; will retry...")
-                    anyApplied = false
+                    val verified = matchingDisguises.isNotEmpty() && matchingDisguises.all { d ->
+                        val sim = postScan.firstOrNull { it.subId == d.subId || it.slotIndex == d.slotIndex }
+                        if (sim == null) {
+                            true
+                        } else if (d.simIdentity && d.mccMnc.isNotBlank()) {
+                            sim.operatorNumeric.equals(d.mccMnc, ignoreCase = true) || sim.disguised
+                        } else {
+                            sim.disguised
+                        }
+                    }
+                    if (verified) break
+                    if (poll == 2) {
+                        runCatching { repository.fastPreMaskSimIdentity(effectiveDisguises) }
+                    }
                 }
             }
 
@@ -612,7 +654,7 @@ class BootRestoreService : Service() {
         return anyApplied
     }
 
-    private fun startForegroundCompat() {
+    private fun buildForegroundNotification(text: String): Notification {
         val manager = getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
@@ -622,13 +664,25 @@ class BootRestoreService : Service() {
             )
             manager?.createNotificationChannel(channel)
         }
-        val notification: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
+        return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(getString(R.string.app_name))
-            .setContentText("Автовосстановление подмены региона и IMS после запуска...")
+            .setContentText(text)
             .setOngoing(true)
             .build()
+    }
 
+    private fun updateForegroundText(text: String) {
+        runCatching {
+            val manager = getSystemService(NotificationManager::class.java)
+            manager?.notify(NOTIFICATION_ID, buildForegroundNotification(text))
+        }
+    }
+
+    private fun startForegroundCompat() {
+        val notification = buildForegroundNotification(
+            "Автовосстановление подмены региона и IMS после запуска..."
+        )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(
                 NOTIFICATION_ID,
@@ -657,6 +711,7 @@ class BootRestoreService : Service() {
         private val bootCompletedInSession = AtomicBoolean(false)
         private val serviceRunning = AtomicBoolean(false)
         private val shizukuWaitDeadlineMs = java.util.concurrent.atomic.AtomicLong(0L)
+        private val shizukuPulseAttempts = java.util.concurrent.atomic.AtomicInteger(0)
 
         fun isRunning(): Boolean = serviceRunning.get()
 

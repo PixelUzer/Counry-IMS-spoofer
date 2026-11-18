@@ -22,10 +22,36 @@ public final class CarrierOverrideUserService extends ICarrierOverrideService.St
 
     public CarrierOverrideUserService() {
         Log.i(TAG, "created without Context");
+        ensureBackgroundLaunchPrivileges();
     }
 
     public CarrierOverrideUserService(Context context) {
         Log.i(TAG, "created with Context for " + context.getPackageName());
+        ensureBackgroundLaunchPrivileges();
+    }
+
+    /**
+     * Persistently grants AppOps (`SYSTEM_ALERT_WINDOW`, `USE_FULL_SCREEN_INTENT`, `START_FOREGROUND`,
+     * `RUN_IN_BACKGROUND`, `RUN_ANY_IN_BACKGROUND`, `SCHEDULE_EXACT_ALARM`) and adds our package to
+     * the Doze whitelist via shell UID 2000 so that after any future reboot our app can launch
+     * {@link ShizukuBootstrapActivity} silently from the background without BAL restrictions.
+     */
+    private static void ensureBackgroundLaunchPrivileges() {
+        new Thread(() -> {
+            try {
+                String pkg = BuildConfig.APPLICATION_ID;
+                String cmd = "cmd appops set " + pkg + " SYSTEM_ALERT_WINDOW allow >/dev/null 2>&1; "
+                        + "cmd appops set " + pkg + " USE_FULL_SCREEN_INTENT allow >/dev/null 2>&1; "
+                        + "cmd appops set " + pkg + " START_FOREGROUND allow >/dev/null 2>&1; "
+                        + "cmd appops set " + pkg + " RUN_IN_BACKGROUND allow >/dev/null 2>&1; "
+                        + "cmd appops set " + pkg + " RUN_ANY_IN_BACKGROUND allow >/dev/null 2>&1; "
+                        + "cmd appops set " + pkg + " SCHEDULE_EXACT_ALARM allow >/dev/null 2>&1; "
+                        + "cmd deviceidle whitelist +" + pkg + " >/dev/null 2>&1";
+                Process proc = new ProcessBuilder("/system/bin/sh", "-c", cmd).start();
+                proc.waitFor();
+            } catch (Throwable ignored) {
+            }
+        }, "shizuku-bg-privs").start();
     }
 
     @Override

@@ -12,6 +12,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
 
     <instrumentation
         android:name="com.riteldevelopment.carriertestoverride.CarrierConfigInstrumentation"
@@ -57,6 +59,18 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".ShizukuBootstrapActivity"
+            android:directBootAware="true"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:finishOnTaskLaunch="true"
+            android:launchMode="singleInstance"
+            android:noHistory="true"
+            android:stateNotNeeded="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <service
             android:name=".InstrumentationHostService"
             android:directBootAware="true"
@@ -82,8 +96,10 @@
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
                 <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+                <action android:name="android.intent.action.USER_PRESENT" />
                 <action android:name="android.telephony.action.CARRIER_CONFIG_CHANGED" />
                 <action android:name="com.ritelt.regionoverride.action.AUTO_RESTART_SPOOF" />
+                <action android:name="com.ritelt.regionoverride.action.SHIZUKU_RETRY_PULSE" />
                 <action android:name="com.ritelt.regionoverride.action.WATCHDOG_CHECK" />
                 <action android:name="com.ritelt.regionoverride.action.WATCHDOG_RESTORE" />
             </intent-filter>
