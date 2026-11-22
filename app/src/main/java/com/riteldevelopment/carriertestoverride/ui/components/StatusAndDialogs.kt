@@ -1,14 +1,31 @@
 package com.riteldevelopment.carriertestoverride.ui.components
 
 import android.icu.text.ListFormatter
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.riteldevelopment.carriertestoverride.R
 import com.riteldevelopment.carriertestoverride.data.SimInfo
 import com.riteldevelopment.carriertestoverride.data.TargetApp
@@ -37,6 +54,10 @@ fun OverrideDialogs(
     onToggleTargetApp: (String) -> Unit,
     onConfirmTargetApps: (DialogRequest.ChooseTargetApps) -> Unit,
     onResetTargetApps: () -> Unit,
+    onRefreshLogs: () -> Unit = {},
+    onCopyLogs: () -> Unit = {},
+    onShareLogs: () -> Unit = {},
+    onClearLogs: () -> Unit = {},
 ) {
     when (dialog) {
         null -> Unit
@@ -50,6 +71,80 @@ fun OverrideDialogs(
             onReset = onResetTargetApps,
             onDismiss = onDismiss,
         )
+
+        is DialogRequest.ViewLogs -> {
+            val scrollState = rememberScrollState()
+            AlertDialog(
+                onDismissRequest = onDismiss,
+                title = { Text("Журнал событий (Логи)") },
+                text = {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            text = dialog.summary,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Surface(
+                            shape = MaterialTheme.shapes.medium,
+                            color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 160.dp, max = 360.dp),
+                        ) {
+                            SelectionContainer {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .verticalScroll(scrollState)
+                                        .padding(10.dp),
+                                ) {
+                                    Text(
+                                        text = dialog.content,
+                                        fontFamily = FontFamily.Monospace,
+                                        fontSize = 11.sp,
+                                        lineHeight = 15.sp,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        HorizontalDivider()
+                        Spacer(Modifier.height(4.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            ElasticTextButton(onClick = onRefreshLogs) {
+                                Text("Обновить")
+                            }
+                            ElasticTextButton(onClick = onClearLogs) {
+                                Text(
+                                    text = "Очистить",
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        ElasticTextButton(onClick = onCopyLogs) {
+                            Text("Скопировать")
+                        }
+                        ElasticTextButton(onClick = onShareLogs) {
+                            Text("Поделиться")
+                        }
+                    }
+                },
+                dismissButton = {
+                    ElasticTextButton(onClick = onDismiss) {
+                        Text("Закрыть")
+                    }
+                },
+            )
+        }
 
         is DialogRequest.RestoreWithoutMarkers -> {
             val sim = dialog.sim

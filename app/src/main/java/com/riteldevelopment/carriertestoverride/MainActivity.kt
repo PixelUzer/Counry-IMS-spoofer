@@ -140,6 +140,11 @@ class MainActivity : ComponentActivity() {
                         onInjectApn = viewModel::injectDefaultApn,
                         onCaptivePortalFix = viewModel::applyCaptivePortalFix,
                         onOpenOverlayPermission = viewModel::openOverlayPermissionSettings,
+                        onOpenLogs = viewModel::openLogsDialog,
+                        onRefreshLogs = viewModel::refreshLogsDialog,
+                        onCopyLogs = viewModel::copyLogsToClipboard,
+                        onShareLogs = viewModel::shareLogs,
+                        onClearLogs = viewModel::clearLogs,
                     ),
                 )
             }

@@ -1,5 +1,6 @@
 package com.riteldevelopment.carriertestoverride.data
 
+import com.riteldevelopment.carriertestoverride.AppLogger
 import com.riteldevelopment.carriertestoverride.CarrierConfigBridge
 import com.riteldevelopment.carriertestoverride.CarrierOverrideUserService
 import com.riteldevelopment.carriertestoverride.ICarrierOverrideService
@@ -251,10 +252,15 @@ class OverrideRepository(
         val outcomes = mutableListOf<OperationOutcome>()
         for (sim in targetSims) {
             val savedDisguise = store.savedDisguiseForSlotOrSub(sim.slotIndex, sim.subId)
-            val keepCountryLayer = sim.countryLayerLive && savedDisguise != null && savedDisguise.appCountry
+            val keepCountryLayer = savedDisguise != null && savedDisguise.appCountry &&
+                (sim.countryLayerLive || store.flags(sim.subId).appCountry || store.isOverrideActive())
             val countryIso = if (keepCountryLayer) savedDisguise?.countryIso?.lowercase(Locale.ROOT) else null
             val carrierName = if (keepCountryLayer) savedDisguise?.carrierName else null
             val overrideCarrierName = keepCountryLayer && (savedDisguise?.carrierNameOverride == true)
+            AppLogger.i(
+                "OverrideRepo",
+                "applyAospCarrierTweaks subId=${sim.subId} slot=${sim.slotIndex} keepCountry=$keepCountryLayer iso=$countryIso carrier=$carrierName inflate5Bars=$effectiveInflate ltePlus=$effectiveLtePlus honestNet=$honestNetworkAndSignal"
+            )
             outcomes += runOperation(
                 kind = OperationKind.APPLY,
                 subId = sim.subId,
@@ -446,14 +452,18 @@ class OverrideRepository(
                     countryIso = saved.countryIso,
                     carrierName = saved.carrierName,
                 )
-                runCatching {
+                val fastOut = runCatching {
                     service.applySimIdentityFast(
                         saved.subId,
                         target.mccMnc,
                         target.testImsi,
                         target.carrierName,
                     )
-                }
+                }.getOrElse { "ERR:${it.javaClass.simpleName}:${it.message}" }
+                AppLogger.i(
+                    "OverrideRepo",
+                    "fastPreMaskSimIdentity subId=${saved.subId} slot=${saved.slotIndex} mccMnc=${target.mccMnc} -> ${fastOut.take(120)}"
+                )
             }
         }
     }
@@ -582,6 +592,12 @@ class OverrideRepository(
             ),
         )
         reconcile(outcome)
+        val logMsg = "op=$kind subId=$subId isError=${outcome.isError} simFail=${outcome.simLayerFailed} countryFail=${outcome.countryLayerFailed} msg=${outcome.message.take(240)}"
+        if (outcome.isError) {
+            AppLogger.w("OverrideRepo", logMsg)
+        } else {
+            AppLogger.i("OverrideRepo", logMsg)
+        }
         outcome
     }
 

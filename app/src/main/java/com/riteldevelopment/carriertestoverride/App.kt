@@ -42,11 +42,11 @@ class App : Application() {
                 val sims = (SimRepository(this, store).scan() as? SimScan.Success)?.sims.orEmpty()
                 val allDisguised = sims.isNotEmpty() && sims.all { it.disguised }
                 if (!allDisguised) {
-                    Log.i(TAG, "Shizuku binder received in background -> starting BootRestoreService")
+                    AppLogger.i(TAG, "Shizuku binder received in background -> starting BootRestoreService")
                     BootRestoreService.start(dpContext, BootRestoreReceiver.ACTION_SHIZUKU_BINDER_READY)
                 }
             }.onFailure { t ->
-                Log.w(TAG, "Failed to auto-trigger Shizuku restore on binder received", t)
+                AppLogger.w(TAG, "Failed to auto-trigger Shizuku restore on binder received", t)
             }
         }
     }
@@ -54,6 +54,15 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         instance = this
+        AppLogger.init(this)
+        runCatching {
+            val dpCtx = if (isDeviceProtectedStorage) this else (createDeviceProtectedStorageContext() ?: this)
+            val store = OverrideStore(dpCtx)
+            AppLogger.i(
+                TAG,
+                "App.onCreate v${BuildConfig.VERSION_NAME} mode=${store.privilegeMode()} bootRestore=${store.autoRestoreOnBoot()} watchdog=${store.spoofWatchdogEnabled()} inflate5Bars=${store.inflateSignalStrength()} ltePlus=${store.forceLtePlusAggregation()} honestNet=${store.honestNetworkAndSignal()}"
+            )
+        }
         Shell.enableVerboseLogging = BuildConfig.DEBUG
         Shell.setDefaultBuilder(
             Shell.Builder.create()

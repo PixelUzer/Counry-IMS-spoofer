@@ -1,6 +1,7 @@
 package com.riteldevelopment.carriertestoverride.data
 
 import android.content.Context
+import com.riteldevelopment.carriertestoverride.AppLogger
 import com.riteldevelopment.carriertestoverride.BuildConfig
 import com.riteldevelopment.carriertestoverride.ICarrierOverrideService
 import com.riteldevelopment.carriertestoverride.R
@@ -146,6 +147,18 @@ class RootSuCommandExecutor(
         val cleanIso = countryIso.trim().lowercase()
         val cleanMccMnc = mccMnc.trim()
         val cleanCarrier = carrierName.trim().ifEmpty { cleanMccMnc }
+        val safeSlot = slotIndex.coerceIn(0, 1)
+
+        // Read current multi-SIM comma-separated properties so Dual-SIM Pixel devices preserve
+        // the other slot's entry instead of collapsing "310410,310410" into a single-slot value.
+        val existingNumeric = readProp("gsm.sim.operator.numeric")
+        val existingIso = readProp("gsm.sim.operator.iso-country")
+        val existingAlpha = readProp("gsm.sim.operator.alpha")
+
+        val mergedNumeric = mergeSlotPropValue(existingNumeric, safeSlot, cleanMccMnc)
+        val mergedIso = mergeSlotPropValue(existingIso, safeSlot, cleanIso)
+        val mergedAlpha = mergeSlotPropValue(existingAlpha, safeSlot, cleanCarrier)
+
         val script = buildString {
             // Remove any persistent sim_country_iso_override so uninstalling the app never leaves
             // the SIM stuck on a foreign region. Do NOT write cell_on=1 here because during boot
@@ -156,18 +169,23 @@ class RootSuCommandExecutor(
             // Only spoof gsm.sim.operator.* (SIM identity properties). Never overwrite gsm.operator.*
             // (live cell tower registration PLMN), otherwise the modem fails cellular attach after boot!
             append("(command -v resetprop >/dev/null 2>&1 && { ")
-            append("resetprop gsm.sim.operator.numeric ").append(shellEscape(cleanMccMnc)).append("; ")
-            append("resetprop gsm.sim.operator.iso-country ").append(shellEscape(cleanIso)).append("; ")
-            append("resetprop gsm.sim.operator.alpha ").append(shellEscape(cleanCarrier)).append("; ")
+            append("resetprop gsm.sim.operator.numeric ").append(shellEscape(mergedNumeric)).append("; ")
+            append("resetprop gsm.sim.operator.iso-country ").append(shellEscape(mergedIso)).append("; ")
+            append("resetprop gsm.sim.operator.alpha ").append(shellEscape(mergedAlpha)).append("; ")
             append("}) || { ")
-            append("setprop gsm.sim.operator.numeric ").append(shellEscape(cleanMccMnc)).append("; ")
-            append("setprop gsm.sim.operator.iso-country ").append(shellEscape(cleanIso)).append("; ")
-            append("setprop gsm.sim.operator.alpha ").append(shellEscape(cleanCarrier)).append("; ")
+            append("setprop gsm.sim.operator.numeric ").append(shellEscape(mergedNumeric)).append("; ")
+            append("setprop gsm.sim.operator.iso-country ").append(shellEscape(mergedIso)).append("; ")
+            append("setprop gsm.sim.operator.alpha ").append(shellEscape(mergedAlpha)).append("; ")
             append("}; ")
             append("echo PROP_OK")
         }
         val out = execSuCommand(script)
-        out.contains("PROP_OK")
+        val ok = out.contains("PROP_OK")
+        AppLogger.i(
+            "RootExecutor",
+            "applyAospPixelSystemProps subId=$subId slot=$safeSlot -> numeric=[$mergedNumeric] iso=[$mergedIso] alpha=[$mergedAlpha] ok=$ok"
+        )
+        ok
     }
 
     override suspend fun applyAospPixelSystemPropsDualSim(
@@ -194,7 +212,12 @@ class RootSuCommandExecutor(
             append("}; ")
             append("echo DUAL_PROP_OK")
         }
-        execSuCommand(script).contains("DUAL_PROP_OK")
+        val ok = execSuCommand(script).contains("DUAL_PROP_OK")
+        AppLogger.i(
+            "RootExecutor",
+            "applyAospPixelSystemPropsDualSim -> numeric=[$dualNumeric] iso=[$dualIso] alpha=[$dualCarrier] ok=$ok"
+        )
+        ok
     }
 
     override suspend fun clearAospPixelSystemProps(
@@ -204,18 +227,46 @@ class RootSuCommandExecutor(
         realCountryIso: String,
         realCarrierName: String,
     ): Boolean = withContext(ioDispatcher) {
+        val safeSlot = slotIndex.coerceIn(0, 1)
+        val mergedNumeric = mergeSlotPropValue(readProp("gsm.sim.operator.numeric"), safeSlot, realMccMnc)
+        val mergedIso = mergeSlotPropValue(readProp("gsm.sim.operator.iso-country"), safeSlot, realCountryIso)
+        val mergedAlpha = mergeSlotPropValue(readProp("gsm.sim.operator.alpha"), safeSlot, realCarrierName)
         val script = buildString {
             append("(command -v resetprop >/dev/null 2>&1 && { ")
-            append("resetprop gsm.sim.operator.numeric ").append(shellEscape(realMccMnc)).append("; ")
-            append("resetprop gsm.sim.operator.iso-country ").append(shellEscape(realCountryIso)).append("; ")
-            append("resetprop gsm.sim.operator.alpha ").append(shellEscape(realCarrierName)).append("; ")
+            append("resetprop gsm.sim.operator.numeric ").append(shellEscape(mergedNumeric)).append("; ")
+            append("resetprop gsm.sim.operator.iso-country ").append(shellEscape(mergedIso)).append("; ")
+            append("resetprop gsm.sim.operator.alpha ").append(shellEscape(mergedAlpha)).append("; ")
             append("}); ")
             append("settings delete global sim_country_iso_override >/dev/null 2>&1; ")
             append("settings put global cell_on 1 >/dev/null 2>&1; ")
             append("rm -f /data/user_de/0/com.android.phone/files/carrierconfig-override*.xml >/dev/null 2>&1; ")
             append("echo PROP_RESTORED")
         }
-        execSuCommand(script).contains("PROP_RESTORED")
+        val ok = execSuCommand(script).contains("PROP_RESTORED")
+        AppLogger.i(
+            "RootExecutor",
+            "clearAospPixelSystemProps subId=$subId slot=$safeSlot -> numeric=[$mergedNumeric] iso=[$mergedIso] ok=$ok"
+        )
+        ok
+    }
+
+    private fun readProp(key: String): String = runCatching {
+        val sp = Class.forName("android.os.SystemProperties")
+        val get = sp.getMethod("get", String::class.java, String::class.java)
+        (get.invoke(null, key, "") as? String).orEmpty().trim()
+    }.getOrDefault("")
+
+    private fun mergeSlotPropValue(existing: String, slotIndex: Int, value: String): String {
+        val trimmed = existing.trim()
+        if (trimmed.contains(',') || slotIndex > 0) {
+            val parts = trimmed.split(',').map { it.trim() }.toMutableList()
+            while (parts.size <= slotIndex) {
+                parts.add("")
+            }
+            parts[slotIndex] = value
+            return parts.joinToString(",")
+        }
+        return value
     }
 
     /**
@@ -231,7 +282,8 @@ class RootSuCommandExecutor(
         onApplyWhileRadioHeld: suspend () -> Unit,
     ): Boolean = withContext(ioDispatcher) {
         val maxTimeoutSeconds = 30
-        execSuCommand(
+        AppLogger.i("RootExecutor", "holdRadioDuringBootAndApply: enabling boot Airplane Mode (max=${maxTimeoutSeconds}s)")
+        val enableOut = execSuCommand(
             "settings put global enable_cellular_on_boot 1 >/dev/null 2>&1; " +
                 "cmd connectivity airplane-mode enable >/dev/null 2>&1; " +
                 "sleep 1; " +
@@ -251,10 +303,13 @@ class RootSuCommandExecutor(
                 "fi) </dev/null >/dev/null 2>&1 & " +
                 "echo AIRPLANE_MODE_ENABLED"
         )
+        AppLogger.i("RootExecutor", "holdRadioDuringBootAndApply: airplane enable result=$enableOut")
         try {
             withTimeoutOrNull(maxTimeoutSeconds * 1000L) {
                 runCatching {
                     onApplyWhileRadioHeld()
+                }.onFailure { t ->
+                    AppLogger.w("RootExecutor", "onApplyWhileRadioHeld threw", t)
                 }
                 delay(1500L)
             }
@@ -276,7 +331,8 @@ class RootSuCommandExecutor(
                         "am broadcast -a android.intent.action.AIRPLANE_MODE --ez state false >/dev/null 2>&1; " +
                         "fi; " +
                         "echo AIRPLANE_MODE_DISABLED"
-                execSuCommand(releaseScript)
+                val releaseOut = execSuCommand(releaseScript)
+                AppLogger.i("RootExecutor", "holdRadioDuringBootAndApply: airplane release result=$releaseOut")
             }
         }
         true
@@ -310,11 +366,16 @@ class RootSuCommandExecutor(
             "carrier=${config.customCarrierName}",
             "iso=${config.customCountryIso}",
         ).joinToString(";")
-        invokeRuntimeProbe(
+        val out = invokeRuntimeProbe(
             "ims-apply",
             subListArg,
             flagsArg,
         )
+        AppLogger.i(
+            "RootExecutor",
+            "applyPixelImsFeatures subIds=[$subListArg] inflate5Bars=$effectiveInflate forceLtePlus=$effectiveLtePlus honestNet=$effectiveHonest iso=${config.customCountryIso} carrier=${config.customCarrierName} -> ${out.take(200)}"
+        )
+        out
     }
 
     override suspend fun resetPixelImsFeatures(subIds: IntArray): String = withContext(ioDispatcher) {
@@ -373,7 +434,9 @@ class RootSuCommandExecutor(
             killall com.android.phone >/dev/null 2>&1 || pkill -f com.android.phone >/dev/null 2>&1
             echo MODEM_AND_SIM_REPAIRED_OK
         """.trimIndent()
-        execSuCommand(repairScript)
+        val out = execSuCommand(repairScript)
+        AppLogger.i("RootExecutor", "emergencyRepairModemAndSimState subIds=[$subListArg] -> ${out.take(200)}")
+        out
     }
 
     private fun invokeRuntimeProbe(vararg args: String): String {
@@ -495,7 +558,7 @@ class ShizukuCommandExecutor(
             "carrier=${config.customCarrierName}",
             "iso=${config.customCountryIso}",
         ).joinToString(";")
-        runCatching {
+        val out = runCatching {
             val service = connectService()
             service.syncCarrierTweaks(effectiveInflate, effectiveLtePlus, effectiveHonest)
             service.applyPixelImsFlags(subListArg, flagsArg)
@@ -510,6 +573,11 @@ class ShizukuCommandExecutor(
                 ),
             )
         }
+        AppLogger.i(
+            "ShizukuExecutor",
+            "applyPixelImsFeatures subIds=[$subListArg] inflate5Bars=$effectiveInflate forceLtePlus=$effectiveLtePlus honestNet=$effectiveHonest -> ${out.take(200)}"
+        )
+        out
     }
 
     override suspend fun resetPixelImsFeatures(subIds: IntArray): String = withContext(ioDispatcher) {

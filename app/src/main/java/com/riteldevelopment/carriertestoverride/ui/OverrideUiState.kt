@@ -114,6 +114,12 @@ sealed interface DialogRequest {
         val selected: Set<String>,
         val loading: Boolean,
     ) : DialogRequest
+
+    /** Shows persistent background event logs with copy, share, refresh and clear actions. */
+    data class ViewLogs(
+        val content: String,
+        val summary: String,
+    ) : DialogRequest
 }
 
 /**

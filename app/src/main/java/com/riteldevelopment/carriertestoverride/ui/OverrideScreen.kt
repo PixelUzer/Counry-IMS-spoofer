@@ -175,6 +175,11 @@ data class OverrideActions(
     val onInjectApn: () -> Unit = {},
     val onCaptivePortalFix: (Boolean) -> Unit = {},
     val onOpenOverlayPermission: () -> Unit = {},
+    val onOpenLogs: () -> Unit = {},
+    val onRefreshLogs: () -> Unit = {},
+    val onCopyLogs: () -> Unit = {},
+    val onShareLogs: () -> Unit = {},
+    val onClearLogs: () -> Unit = {},
 )
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -255,6 +260,10 @@ fun OverrideScreen(
         onToggleTargetApp = actions.onToggleTargetApp,
         onConfirmTargetApps = actions.onConfirmTargetApps,
         onResetTargetApps = actions.onResetTargetApps,
+        onRefreshLogs = actions.onRefreshLogs,
+        onCopyLogs = actions.onCopyLogs,
+        onShareLogs = actions.onShareLogs,
+        onClearLogs = actions.onClearLogs,
     )
 }
 
@@ -688,6 +697,17 @@ private fun OverflowMenu(state: OverrideUiState, actions: OverrideActions) {
             modifier = itemModifier,
             leadingIcon = { Icon(Icons.Filled.Refresh, contentDescription = null) },
             enabled = !state.isBusy,
+            colors = MenuDefaults.itemColors(),
+        )
+        DropdownMenuItem(
+            onClick = {
+                expanded = false
+                actions.onOpenLogs()
+            },
+            text = { Text("Журнал событий (Логи)") },
+            shape = itemShape,
+            modifier = itemModifier,
+            leadingIcon = { Icon(Icons.Filled.Settings, contentDescription = null) },
             colors = MenuDefaults.itemColors(),
         )
         DropdownMenuItem(
@@ -1486,6 +1506,24 @@ private fun BootAndRootBlock(
             )
         }
         Spacer(Modifier.height(10.dp))
+        OutlinedButton(
+            onClick = actions.onOpenLogs,
+            shapes = ButtonDefaults.shapes(),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Settings,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = "Журнал фоновых событий (Открыть / Отправить логи)",
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.height(8.dp))
         OutlinedButton(
             onClick = actions.onEmergencyRepairModem,
             enabled = !state.isBusy,

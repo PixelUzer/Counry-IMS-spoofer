@@ -60,7 +60,7 @@ public final class CarrierConfigBridge {
      * - Physical connection to high-speed NR-Advanced bands (such as n79 in Moscow, n78, n77, n41,
      *   or mmWave) triggers "connected_mmwave" -> "5G_Plus" ("5G+").
      */
-    private static final String HONEST_5G_ICON_CONFIG =
+    public static final String HONEST_5G_ICON_CONFIG =
             "connected_mmwave:5G_Plus,connected:5G,connected_rrc_idle:5G,not_restricted_rrc_idle:5G,not_restricted_rrc_con:5G";
 
     /** High-speed 5G NSA/SA bands treated as real 5G+ (includes n79 = 79 for Moscow, plus n38/n41/n77/n78 and mmWave). */
@@ -182,34 +182,34 @@ public final class CarrierConfigBridge {
     public static String overrideValues(int subId, android.os.PersistableBundle values,
             boolean preferPersistent) {
         try {
-            if (preferPersistent) {
+            if (values == null || values.isEmpty()) {
+                try {
+                    invokeDirectCarrierConfig(subId, null, true);
+                } catch (Throwable ignored) {
+                }
+                invokeDirectCarrierConfig(subId, null, false);
+                return "overrideConfig(clear) OK";
+            }
+            if (preferPersistent || !TelephonyBridge.isSamsungOneUi()) {
+                boolean persistentOk = false;
                 try {
                     invokeDirectCarrierConfig(subId, values, true);
-                    return "overrideConfig(persistent=true) OK";
-                } catch (Throwable fallback) {
+                    persistentOk = true;
+                } catch (Throwable ignored) {
+                }
+                try {
                     invokeDirectCarrierConfig(subId, values, false);
-                    return "overrideConfig(persistent=false fallback) OK";
+                    return persistentOk
+                            ? "overrideConfig(persistent+transient) OK"
+                            : "overrideConfig(persistent=false fallback) OK";
+                } catch (Throwable transientErr) {
+                    if (persistentOk) {
+                        return "overrideConfig(persistent=true) OK";
+                    }
+                    throw transientErr;
                 }
             } else {
-                if (!TelephonyBridge.isSamsungOneUi()) {
-                    try {
-                        invokeDirectCarrierConfig(subId, null, true);
-                    } catch (Throwable ignored) {
-                    }
-                    try {
-                        invokeDirectCarrierConfig(subId, null, false);
-                    } catch (Throwable ignored) {
-                    }
-                }
-                if (values != null && !values.isEmpty()) {
-                    if (!TelephonyBridge.isSamsungOneUi()) {
-                        try {
-                            invokeDirectCarrierConfig(subId, values, true);
-                        } catch (Throwable ignored) {
-                        }
-                    }
-                    invokeDirectCarrierConfig(subId, values, false);
-                }
+                invokeDirectCarrierConfig(subId, values, false);
                 return "overrideConfig(persistent=false) OK";
             }
         } catch (Throwable error) {
@@ -386,25 +386,34 @@ public final class CarrierConfigBridge {
         }
         populateAospTweaks(values, inflateSignalStrength, forceLtePlusAggregation,
                 honestNetworkAndSignal);
-        // Clear existing persistent & transient bundles first so any turned-off switch key is removed
-        // from CarrierConfigLoader's merged override bundle, then write both persistent (survives
-        // reboot and SIM_STATE_LOADED reload) and transient bundles if non-empty.
-        try {
-            invokeDirectCarrierConfig(subId, null, true);
-        } catch (Throwable ignored) {
-        }
-        try {
-            invokeDirectCarrierConfig(subId, null, false);
-        } catch (Throwable ignored) {
-        }
-        if (!values.isEmpty()) {
+        // Replace the override bundle atomically without flashing an empty null config first.
+        // In AOSP CarrierConfigLoader, passing a non-null PersistableBundle replaces the previous
+        // override bundle completely; flashing null first triggered redundant ACTION_CARRIER_CONFIG_CHANGED
+        // broadcasts that raced on Pixel Android 15/16 and dropped 5-bar / honest-network keys.
+        if (values.isEmpty()) {
             try {
-                invokeDirectCarrierConfig(subId, values, true);
+                invokeDirectCarrierConfig(subId, null, true);
             } catch (Throwable ignored) {
             }
-            invokeDirectCarrierConfig(subId, values, false);
+            invokeDirectCarrierConfig(subId, null, false);
+        } else {
+            boolean persistentOk = false;
+            if (!TelephonyBridge.isSamsungOneUi()) {
+                try {
+                    invokeDirectCarrierConfig(subId, values, true);
+                    persistentOk = true;
+                } catch (Throwable ignored) {
+                }
+            }
+            try {
+                invokeDirectCarrierConfig(subId, values, false);
+            } catch (Throwable transientErr) {
+                if (!persistentOk) {
+                    throw transientErr;
+                }
+            }
         }
-        return "App country: wrote a transient CarrierConfig override via root ICarrierConfigLoader"
+        return "App country: wrote CarrierConfig override via direct ICarrierConfigLoader"
                 + "\nsubId=" + subId
                 + (hasCountry ? ", ISO=" + iso : ", standalone CarrierConfig tweaks")
                 + (hasCountry && overrideCarrierName ? ", displayName=" + carrierName : "")

@@ -1,6 +1,8 @@
 package com.riteldevelopment.carriertestoverride.ui
 
 import android.app.Application
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.os.Build
 import android.os.Handler
@@ -11,6 +13,7 @@ import androidx.annotation.StringRes
 import androidx.core.net.toUri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.riteldevelopment.carriertestoverride.AppLogger
 import com.riteldevelopment.carriertestoverride.BootRestoreReceiver
 import com.riteldevelopment.carriertestoverride.BuildConfig
 import com.riteldevelopment.carriertestoverride.CarrierConfigBridge
@@ -608,6 +611,7 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
     fun setRelaunchApps(enabled: Boolean) = _state.update { it.copy(relaunchApps = enabled) }
 
     fun setPrivilegeMode(mode: PrivilegeMode) {
+        AppLogger.i("ViewModel", "setPrivilegeMode -> $mode")
         store.setPrivilegeMode(mode)
         root.refreshStatus()
         shizuku.refreshStatus()
@@ -675,6 +679,7 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
             CarrierConfigBridge.setAospTweaksState(false, false, store.honestNetworkAndSignal())
             return
         }
+        AppLogger.i("ViewModel", "setInflateSignalStrength -> $enabled")
         store.setInflateSignalStrength(enabled)
         val forceLtePlus = store.forceLtePlusAggregation()
         val honestNetSignal = store.honestNetworkAndSignal()
@@ -707,6 +712,7 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
             CarrierConfigBridge.setAospTweaksState(false, false, store.honestNetworkAndSignal())
             return
         }
+        AppLogger.i("ViewModel", "setForceLtePlusAggregation -> $enabled")
         store.setForceLtePlusAggregation(enabled)
         val inflateSignal = store.inflateSignalStrength()
         val honestNetSignal = store.honestNetworkAndSignal()
@@ -726,16 +732,12 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
      * 1. Отключает операторские подмены значков сети (3G/H+ → 4G) и отображает реальный тип сети
      *    (2G, 3G, H+, 4G, 4G+, 5G), а также различает маркетинговый 5G (`5G`) и настоящий
      *    высокоскоростной 5G NSA/SA на бэндах n79 (в Москве) / n78 / n77 / n41 (`5G+`).
-     * 2. Отключает искусственное завышение уровня сигнала (`inflate_signal_strength_bool = false`)
-     *    и возвращает стандартные пороги расчёта делений (на 5 делений в AOSP или 4 деления в One UI).
-     * 3. Сохраняется в SharedPreferences, применяется на обе SIM при синхронизации и автоматически
-     *    восстанавливается после перезагрузки телефона.
+     * 2. Совместим с переключателем «5 полосок сигнала» — оба параметра сохраняются независимо
+     *    в SharedPreferences, применяются на обе SIM и автоматически восстанавливаются после ребута.
      */
     fun setHonestNetworkAndSignal(enabled: Boolean) {
+        AppLogger.i("ViewModel", "setHonestNetworkAndSignal -> $enabled (inflate5Bars=${store.inflateSignalStrength()})")
         store.setHonestNetworkAndSignal(enabled)
-        if (enabled && store.inflateSignalStrength()) {
-            store.setInflateSignalStrength(false)
-        }
         val inflateSignal = store.inflateSignalStrength()
         val forceLtePlus = store.forceLtePlusAggregation()
         CarrierConfigBridge.setAospTweaksState(inflateSignal, forceLtePlus, enabled)
@@ -789,7 +791,39 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
                 onStage = ::reportStage,
             ).also { outcome ->
                 if (!outcome.isError) {
+                    reassertActiveSimIdentityAfterCarrierConfigReload(activeDisguises)
                     completeShizukuBootAutoRestoreIfPending()
+                }
+            }
+        }
+    }
+
+    private suspend fun reassertActiveSimIdentityAfterCarrierConfigReload(
+        activeDisguises: List<OverrideStore.SavedDisguiseConfig>,
+    ) {
+        if (activeDisguises.isEmpty()) return
+        runCatching { repository.fastPreMaskSimIdentity(activeDisguises) }
+        if (_state.value.usingRoot) {
+            val executor = resolveExecutor()
+            val first = activeDisguises.first()
+            if (activeDisguises.size >= 2 &&
+                activeDisguises.all { it.mccMnc == first.mccMnc && it.countryIso == first.countryIso }
+            ) {
+                executor.applyAospPixelSystemPropsDualSim(
+                    mccMnc = first.mccMnc,
+                    countryIso = first.countryIso,
+                    carrierName = first.carrierName,
+                )
+            } else {
+                for (d in activeDisguises) {
+                    if (!d.simIdentity) continue
+                    executor.applyAospPixelSystemProps(
+                        subId = d.subId,
+                        slotIndex = d.slotIndex,
+                        mccMnc = d.mccMnc,
+                        countryIso = d.countryIso,
+                        carrierName = d.carrierName,
+                    )
                 }
             }
         }
@@ -936,9 +970,13 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
                 },
             )
             store.savePixelImsConfig(effectiveConfig)
+            AppLogger.i("ViewModel", "applyPixelIms subIds=${targetSubIds.joinToString(",")} inflate5Bars=${effectiveConfig.inflateSignalStrength} ltePlus=${effectiveConfig.forceLtePlusAggregation} honestNet=${effectiveConfig.honestNetworkAndSignal}")
             val detail = executor.applyPixelImsFeatures(targetSubIds, effectiveConfig)
             val isError = detail.startsWith("ERROR:")
             store.setImsActive(!isError)
+            if (!isError) {
+                reassertActiveSimIdentityAfterCarrierConfigReload(savedDisguises)
+            }
             _state.update {
                 it.copy(
                     imsRegistered = !isError,
@@ -1127,6 +1165,7 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
 
         val presetId = current.presetId
         val target = RegionTarget(mccMnc, iso, name)
+        AppLogger.i("ViewModel", "requestApply subId=${sim.subId} slot=${sim.slotIndex} target=$mccMnc/$iso/$name layers=$layers usingRoot=${current.usingRoot}")
         persistEditorState(current)
         runOperation(
             DiagnosticContext(
@@ -1387,6 +1426,79 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun dismissDialog() = _state.update { it.copy(dialog = null) }
+
+    // ---------------------------------------------------------------- background logs
+
+    fun openLogsDialog() {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val app = getApplication<Application>()
+            val stats = AppLogger.stats(app)
+            val report = AppLogger.buildFullReport(app)
+            val kb = String.format(Locale.US, "%.1f", stats.fileSizeBytes / 1024.0)
+            val summary = "Записей: ${stats.lineCount} · Размер: $kb КБ (сохраняется в фоне и переживает перезагрузку)"
+            _state.update {
+                it.copy(dialog = DialogRequest.ViewLogs(content = report, summary = summary))
+            }
+        }
+    }
+
+    fun refreshLogsDialog() {
+        openLogsDialog()
+    }
+
+    fun copyLogsToClipboard() {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val app = getApplication<Application>()
+            val report = AppLogger.buildFullReport(app)
+            mainHandler.post {
+                runCatching {
+                    val cm = app.getSystemService(ClipboardManager::class.java)
+                    cm?.setPrimaryClip(ClipData.newPlainText("Country IMS Diagnostic Log", report))
+                }
+                _state.update {
+                    it.copy(
+                        result = ResultState(
+                            headline = LocalizedText.Literal("Журнал событий скопирован в буфер обмена"),
+                            detail = "Вставьте лог в сообщение — он уже содержит снимок SIM/CarrierConfig и всю историю фоновых событий.",
+                            tone = ResultTone.SUCCESS,
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    fun shareLogs() {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val app = getApplication<Application>()
+            val report = AppLogger.buildFullReport(app)
+            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_SUBJECT, "Country IMS Diagnostic Log")
+                putExtra(Intent.EXTRA_TEXT, report)
+            }
+            val chooser = Intent.createChooser(shareIntent, "Отправить журнал событий").apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            mainHandler.post {
+                runCatching { app.startActivity(chooser) }
+            }
+        }
+    }
+
+    fun clearLogs() {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val app = getApplication<Application>()
+            AppLogger.clear(app)
+            val stats = AppLogger.stats(app)
+            val report = AppLogger.buildFullReport(app)
+            val kb = String.format(Locale.US, "%.1f", stats.fileSizeBytes / 1024.0)
+            val summary = "Записей: ${stats.lineCount} · Размер: $kb КБ (журнал очищен)"
+            _state.update {
+                it.copy(dialog = DialogRequest.ViewLogs(content = report, summary = summary))
+            }
+        }
+    }
 
     /**
      * Only reports a cancellation that actually happened.

@@ -51,8 +51,10 @@ class BootRestoreService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        AppLogger.init(applicationContext)
         RootController.ensureShellInitialized()
         val triggerAction = intent?.getStringExtra(EXTRA_TRIGGER_ACTION).orEmpty()
+        AppLogger.i(TAG, "onStartCommand trigger=$triggerAction bootCompleted=${bootCompletedInSession.get()}")
         startForegroundCompat()
 
         val now = SystemClock.elapsedRealtime()
@@ -66,7 +68,7 @@ class BootRestoreService : Service() {
 
         synchronized(jobLock) {
             if (activeRestoreJob?.isActive == true) {
-                Log.i(TAG, "BootRestoreService job already active; extended deadline on $triggerAction")
+                AppLogger.i(TAG, "BootRestoreService job already active; extended deadline on $triggerAction")
                 return START_NOT_STICKY
             }
             activeRestoreJob = serviceScope.launch {
@@ -74,7 +76,7 @@ class BootRestoreService : Service() {
                 try {
                     runBootRestoreSequence(triggerAction)
                 } catch (t: Throwable) {
-                    Log.e(TAG, "BootRestoreService failed during $triggerAction", t)
+                    AppLogger.e(TAG, "BootRestoreService failed during $triggerAction", t)
                 } finally {
                     serviceRunning.set(false)
                     stopForeground(STOP_FOREGROUND_REMOVE)
@@ -90,15 +92,36 @@ class BootRestoreService : Service() {
             triggerAction != BootRestoreReceiver.ACTION_SHIZUKU_BINDER_READY &&
             triggerAction != BootRestoreReceiver.ACTION_SHIZUKU_RETRY_PULSE &&
             triggerAction != BootRestoreReceiver.ACTION_WATCHDOG_RESTORE
+        var rootPostUnlockVerifyOnly = false
         if (isBootEvent) {
             // Prevent running a second Airplane Mode cycle when the user unlocks the phone (BOOT_COMPLETED)
-            // if LOCKED_BOOT_COMPLETED already ran (or is running) during this boot session.
+            // if LOCKED_BOOT_COMPLETED already ran during this boot session.
+            // However, in Root mode on stock Pixel, the modem can finish a late SIM_STATE_LOADED reload
+            // right around unlock — so run a silent post-unlock verification & heal without Airplane Mode!
             if (bootCompletedInSession.get()) {
-                Log.i(TAG, "Boot restore already completed before unlock in this boot session; skipping $triggerAction")
-                return
+                val dpCheck = runCatching {
+                    if (applicationContext.isDeviceProtectedStorage) applicationContext
+                    else applicationContext.createDeviceProtectedStorageContext() ?: applicationContext
+                }.getOrDefault(applicationContext)
+                val checkStore = OverrideStore(dpCheck)
+                if (triggerAction == Intent.ACTION_BOOT_COMPLETED && checkStore.privilegeMode() != PrivilegeMode.SHIZUKU) {
+                    val dropped = SpoofWatchdog.detectDroppedReasons(applicationContext, checkStore)
+                    if (dropped.isEmpty()) {
+                        AppLogger.i(TAG, "Post-unlock Root verification on $triggerAction: all disguises & tweaks intact; skipping")
+                        return
+                    }
+                    AppLogger.w(
+                        TAG,
+                        "Post-unlock Root verification on $triggerAction detected drift: ${dropped.joinToString("; ")} -> healing without Airplane Mode"
+                    )
+                    rootPostUnlockVerifyOnly = true
+                } else {
+                    AppLogger.i(TAG, "Boot restore already completed before unlock in this boot session; skipping $triggerAction")
+                    return
+                }
             }
             if (!bootRunLock.compareAndSet(false, true)) {
-                Log.i(TAG, "Boot restore already in progress; skipping duplicate $triggerAction")
+                AppLogger.i(TAG, "Boot restore already in progress; skipping duplicate $triggerAction")
                 return
             }
         }
@@ -123,6 +146,7 @@ class BootRestoreService : Service() {
                 triggerAction != BootRestoreReceiver.ACTION_SHIZUKU_RETRY_PULSE &&
                 triggerAction != BootRestoreReceiver.ACTION_WATCHDOG_RESTORE
             ) {
+                AppLogger.i(TAG, "autoRestoreOnBoot=false; skipping $triggerAction")
                 return
             }
 
@@ -130,7 +154,7 @@ class BootRestoreService : Service() {
             val savedIms = store.loadPixelImsConfig()
             val hasAospTweaks = store.hasAnyAospCarrierTweakEnabled()
             if (savedDisguises.isEmpty() && savedIms == null && !hasAospTweaks) {
-                Log.i(TAG, "No saved SIM disguise, AOSP CarrierConfig tweak, or Pixel IMS config to restore on $triggerAction")
+                AppLogger.i(TAG, "No saved SIM disguise, AOSP CarrierConfig tweak, or Pixel IMS config to restore on $triggerAction")
                 return
             }
 
@@ -149,6 +173,10 @@ class BootRestoreService : Service() {
                 false
             }
             val useRoot = !wantShizuku && isRootAvailable
+            AppLogger.i(
+                TAG,
+                "runBootRestoreSequence trigger=$triggerAction useRoot=$useRoot wantShizuku=$wantShizuku disguises=${savedDisguises.size} hasIms=${savedIms != null} inflate5Bars=${store.inflateSignalStrength()} ltePlus=${store.forceLtePlusAggregation()} honestNet=${store.honestNetworkAndSignal()}"
+            )
             val repository = OverrideRepository(
                 shizukuController,
                 host,
@@ -159,10 +187,10 @@ class BootRestoreService : Service() {
             shizukuController.start()
             try {
                 if (useRoot) {
-                    if (isBootEvent) {
-                        Log.i(
+                    if (isBootEvent && !rootPostUnlockVerifyOnly) {
+                        AppLogger.i(
                             TAG,
-                            "Root active on $triggerAction (before unlock): enabling Airplane Mode (max 30s) for ${savedDisguises.size} SIM profile(s)..."
+                            "Root active on $triggerAction: enabling Airplane Mode (max 30s) for ${savedDisguises.size} SIM profile(s)..."
                         )
                         var succeeded = false
                         rootExecutor.holdRadioDuringBootAndApply(MAX_AIRPLANE_HOLD_SECONDS) {
@@ -177,12 +205,11 @@ class BootRestoreService : Service() {
                                 repository = repository,
                             )
                         }
-                        // After Airplane Mode is turned off and the modem powers up the SIM into SIM_STATE_LOADED,
-                        // CarrierConfigLoader reloads the base carrier XML. Re-assert the CarrierConfig overrides
-                        // (including 5 signal bars inflate_signal_strength_bool, LTE+, and honest indicator)
-                        // once the SIM has settled so the 5-bar signal scale never resets after boot.
-                        delay(2000L)
-                        awaitSimReadyDuringBoot(initialDelayMs = 250L)
+                        // After Airplane Mode is turned off, wait for SIM_STATE_READY (not just cardPresent!)
+                        // so Pixel 10's modem finishes SIM_STATE_LOADED and its base CarrierConfig XML load
+                        // BEFORE we re-apply CarrierConfig (5 bars / honest net / country) & SIM MCC/MNC.
+                        awaitSimReadyForShizuku(maxWaitMs = 12_000L)
+                        delay(1500L)
                         val postReleaseApplied = applyAllSavedProfiles(
                             store = store,
                             savedDisguises = savedDisguises,
@@ -192,13 +219,34 @@ class BootRestoreService : Service() {
                             shizukuExecutor = shizukuExecutor,
                             repository = repository,
                         )
+                        // Second settle verification pass: on stock Pixel Android 15/16, a late
+                        // CarrierConfigLoader / SIMRecords reload can occur 2-4s after radio attach
+                        // and overwrite gsm.sim.operator.numeric or drop 5-bar / honest-network keys.
+                        delay(4000L)
+                        val lateDrops = SpoofWatchdog.detectDroppedReasons(applicationContext, store)
+                        if (lateDrops.isNotEmpty()) {
+                            AppLogger.w(
+                                TAG,
+                                "Root post-boot settle guard detected late drift: ${lateDrops.joinToString("; ")} -> re-applying..."
+                            )
+                            applyAllSavedProfiles(
+                                store = store,
+                                savedDisguises = savedDisguises,
+                                savedIms = savedIms,
+                                useRoot = true,
+                                rootExecutor = rootExecutor,
+                                shizukuExecutor = shizukuExecutor,
+                                repository = repository,
+                            )
+                        }
                         syncOngoingNotification(store)
+                        AppLogger.i(TAG, "Root boot sequence finished:\n${AppLogger.readLiveTelephonySnapshot(applicationContext)}")
                         if (succeeded || postReleaseApplied) {
                             bootCompletedInSession.set(true)
                         }
                     } else {
-                        Log.i(TAG, "Root active on $triggerAction (live watchdog/periodic): restoring ${savedDisguises.size} SIM profile(s) without Airplane Mode...")
-                        awaitSimReadyDuringBoot(initialDelayMs = 200L)
+                        AppLogger.i(TAG, "Root active on $triggerAction (live/watchdog/post-unlock): restoring ${savedDisguises.size} SIM profile(s) without Airplane Mode...")
+                        awaitSimReadyForShizuku(maxWaitMs = 4_000L)
                         applyAllSavedProfiles(
                             store = store,
                             savedDisguises = savedDisguises,
@@ -208,7 +256,25 @@ class BootRestoreService : Service() {
                             shizukuExecutor = shizukuExecutor,
                             repository = repository,
                         )
+                        delay(1800L)
+                        val postHealDrops = SpoofWatchdog.detectDroppedReasons(applicationContext, store)
+                        if (postHealDrops.isNotEmpty()) {
+                            AppLogger.w(
+                                TAG,
+                                "Root live heal verification still sees drift: ${postHealDrops.joinToString("; ")} -> running one confirmation pass"
+                            )
+                            applyAllSavedProfiles(
+                                store = store,
+                                savedDisguises = savedDisguises,
+                                savedIms = savedIms,
+                                useRoot = true,
+                                rootExecutor = rootExecutor,
+                                shizukuExecutor = shizukuExecutor,
+                                repository = repository,
+                            )
+                        }
                         syncOngoingNotification(store)
+                        AppLogger.i(TAG, "Root live restore finished:\n${AppLogger.readLiveTelephonySnapshot(applicationContext)}")
                     }
                 } else {
                     // Shizuku mode (Root branch above is completely untouched):
@@ -490,8 +556,11 @@ class BootRestoreService : Service() {
             store.honestNetworkAndSignal(),
         )
 
+        var effectiveDisguises: List<OverrideStore.SavedDisguiseConfig> = emptyList()
+        val coveredByDisguiseCarrierConfig = mutableSetOf<Int>()
+
         if (savedDisguises.isNotEmpty()) {
-            val effectiveDisguises = savedDisguises.map { disguise ->
+            effectiveDisguises = savedDisguises.map { disguise ->
                 val matchedSim = currentSims.firstOrNull { it.slotIndex == disguise.slotIndex }
                     ?: currentSims.firstOrNull { it.subId == disguise.subId }
                 if (matchedSim != null && matchedSim.subId != disguise.subId) {
@@ -502,11 +571,13 @@ class BootRestoreService : Service() {
             }
             if (useRoot && effectiveDisguises.size >= 2) {
                 val first = effectiveDisguises.first()
-                rootExecutor.applyAospPixelSystemPropsDualSim(
-                    mccMnc = first.mccMnc,
-                    countryIso = first.countryIso,
-                    carrierName = first.carrierName,
-                )
+                if (effectiveDisguises.all { it.mccMnc == first.mccMnc && it.countryIso == first.countryIso }) {
+                    rootExecutor.applyAospPixelSystemPropsDualSim(
+                        mccMnc = first.mccMnc,
+                        countryIso = first.countryIso,
+                        carrierName = first.carrierName,
+                    )
+                }
             }
             try {
                 if (!useRoot) {
@@ -533,11 +604,14 @@ class BootRestoreService : Service() {
                     val outcome = runCatching {
                         repository.restoreSavedDisguiseAfterBoot(effectiveDisguise)
                     }.onFailure { t ->
-                        Log.e(TAG, "Failed restoring disguise for subId=${effectiveDisguise.subId}", t)
+                        AppLogger.e(TAG, "Failed restoring disguise for subId=${effectiveDisguise.subId}", t)
                     }.getOrNull()
 
                     if (outcome != null && !outcome.isError) {
                         anyApplied = true
+                        if (effectiveDisguise.appCountry && !outcome.countryLayerFailed) {
+                            coveredByDisguiseCarrierConfig.add(effectiveDisguise.subId)
+                        }
                         store.setFlags(
                             subId = effectiveDisguise.subId,
                             simIdentity = effectiveDisguise.simIdentity,
@@ -593,17 +667,20 @@ class BootRestoreService : Service() {
             }
         }
 
-        // Always ensure AOSP CarrierConfig switches (including 5 signal bars inflate_signal_strength_bool,
-        // forced LTE+, and honest network & signal indicator) are applied on boot across all active SIMs
-        // so the 5-bar signal scale in Network Settings & Status Bar is always active after reboot.
-        if (store.hasAnyAospCarrierTweakEnabled() && currentSims.isNotEmpty() && (savedDisguises.isEmpty() || anyApplied)) {
+        // Apply AOSP CarrierConfig switches (5 signal bars inflate_signal_strength_bool, forced LTE+,
+        // and honest network & signal indicator) for any active SIMs that were NOT already written
+        // inside restoreSavedDisguiseAfterBoot above, preventing redundant or racing CarrierConfig reloads.
+        val remainingSimsForTweaks = currentSims.filterNot { it.subId in coveredByDisguiseCarrierConfig }
+        if (store.hasAnyAospCarrierTweakEnabled() && remainingSimsForTweaks.isNotEmpty() && (savedDisguises.isEmpty() || anyApplied)) {
             val outcome = runCatching {
                 repository.applyAospCarrierTweaks(
-                    sims = currentSims,
+                    sims = remainingSimsForTweaks,
                     inflateSignalStrength = store.inflateSignalStrength(),
                     forceLtePlusAggregation = store.forceLtePlusAggregation(),
                     honestNetworkAndSignal = store.honestNetworkAndSignal(),
                 )
+            }.onFailure { t ->
+                AppLogger.w(TAG, "applyAospCarrierTweaks failed", t)
             }.getOrNull()
             if (outcome != null && !outcome.isError) {
                 anyApplied = true
@@ -613,39 +690,90 @@ class BootRestoreService : Service() {
         if (savedIms != null && (savedDisguises.isEmpty() || anyApplied)) {
             val targetSubIds = if (savedIms.syncBothSims) {
                 val fromCurrent = currentSims.map { it.subId }.distinct()
-                val fromSaved = savedDisguises.map { it.subId }.distinct()
+                val fromSaved = effectiveDisguises.ifEmpty { savedDisguises }.map { it.subId }.distinct()
                 when {
                     fromCurrent.size >= 2 -> fromCurrent.toIntArray()
                     fromSaved.size >= 2 -> fromSaved.toIntArray()
                     else -> intArrayOf(1, 2)
                 }
             } else {
-                intArrayOf(currentSims.firstOrNull()?.subId ?: savedDisguises.firstOrNull()?.subId ?: 1)
+                intArrayOf(currentSims.firstOrNull()?.subId ?: effectiveDisguises.firstOrNull()?.subId ?: savedDisguises.firstOrNull()?.subId ?: 1)
             }
-            val effectiveIms = savedIms.copy(
-                inflateSignalStrength = store.inflateSignalStrength(),
-                forceLtePlusAggregation = store.forceLtePlusAggregation(),
-                honestNetworkAndSignal = store.honestNetworkAndSignal(),
-                customCarrierName = if (savedIms.customCarrierName.isBlank() && savedDisguises.isNotEmpty()) {
-                    val primary = savedDisguises.first()
-                    if (primary.carrierNameOverride) primary.carrierName else ""
-                } else {
-                    savedIms.customCarrierName
-                },
-                customCountryIso = if (savedIms.customCountryIso.isBlank() && savedDisguises.isNotEmpty()) {
-                    val primary = savedDisguises.first()
-                    if (primary.appCountry) primary.countryIso else ""
-                } else {
-                    savedIms.customCountryIso
-                },
-            )
-            if (useRoot) {
-                rootExecutor.applyPixelImsFeatures(targetSubIds, effectiveIms)
+            val disguisesRef = effectiveDisguises.ifEmpty { savedDisguises }
+            val hasPerSubDisguiseDiff = disguisesRef.size >= 2 &&
+                disguisesRef.map { "${it.countryIso}:${it.carrierName}:${it.carrierNameOverride}" }.distinct().size > 1
+            if (hasPerSubDisguiseDiff) {
+                for (subId in targetSubIds) {
+                    val d = disguisesRef.firstOrNull { it.subId == subId } ?: disguisesRef.firstOrNull()
+                    val perSubIms = savedIms.copy(
+                        inflateSignalStrength = store.inflateSignalStrength(),
+                        forceLtePlusAggregation = store.forceLtePlusAggregation(),
+                        honestNetworkAndSignal = store.honestNetworkAndSignal(),
+                        customCarrierName = if (savedIms.customCarrierName.isBlank() && d != null && d.carrierNameOverride) d.carrierName else savedIms.customCarrierName,
+                        customCountryIso = if (savedIms.customCountryIso.isBlank() && d != null && d.appCountry) d.countryIso else savedIms.customCountryIso,
+                    )
+                    if (useRoot) {
+                        rootExecutor.applyPixelImsFeatures(intArrayOf(subId), perSubIms)
+                    } else {
+                        runCatching { shizukuExecutor.applyPixelImsFeatures(intArrayOf(subId), perSubIms) }
+                    }
+                }
             } else {
-                runCatching { shizukuExecutor.applyPixelImsFeatures(targetSubIds, effectiveIms) }
+                val primary = disguisesRef.firstOrNull()
+                val effectiveIms = savedIms.copy(
+                    inflateSignalStrength = store.inflateSignalStrength(),
+                    forceLtePlusAggregation = store.forceLtePlusAggregation(),
+                    honestNetworkAndSignal = store.honestNetworkAndSignal(),
+                    customCarrierName = if (savedIms.customCarrierName.isBlank() && primary != null && primary.carrierNameOverride) {
+                        primary.carrierName
+                    } else {
+                        savedIms.customCarrierName
+                    },
+                    customCountryIso = if (savedIms.customCountryIso.isBlank() && primary != null && primary.appCountry) {
+                        primary.countryIso
+                    } else {
+                        savedIms.customCountryIso
+                    },
+                )
+                if (useRoot) {
+                    rootExecutor.applyPixelImsFeatures(targetSubIds, effectiveIms)
+                } else {
+                    runCatching { shizukuExecutor.applyPixelImsFeatures(targetSubIds, effectiveIms) }
+                }
             }
             store.setImsActive(active = true, timestampMillis = now)
             anyApplied = true
+        }
+
+        // CRITICAL: Re-assert SIM MCC/MNC identity (`setCarrierTestOverride` + slot-aware `resetprop`)
+        // AFTER all CarrierConfig tweaks and Pixel IMS overrides have completed. On stock Pixel 10,
+        // CarrierConfig reloads can cause `com.android.phone` to revert `gsm.sim.operator.numeric`
+        // back to the real Russian SIM MCC/MNC (e.g. 25011) while leaving AT&T / US in CarrierConfig.
+        if (effectiveDisguises.isNotEmpty() && anyApplied) {
+            runCatching { repository.fastPreMaskSimIdentity(effectiveDisguises) }
+            if (useRoot) {
+                if (effectiveDisguises.size >= 2 &&
+                    effectiveDisguises.all { it.mccMnc == effectiveDisguises.first().mccMnc && it.countryIso == effectiveDisguises.first().countryIso }
+                ) {
+                    val first = effectiveDisguises.first()
+                    rootExecutor.applyAospPixelSystemPropsDualSim(
+                        mccMnc = first.mccMnc,
+                        countryIso = first.countryIso,
+                        carrierName = first.carrierName,
+                    )
+                } else {
+                    for (d in effectiveDisguises) {
+                        if (!d.simIdentity) continue
+                        rootExecutor.applyAospPixelSystemProps(
+                            subId = d.subId,
+                            slotIndex = d.slotIndex,
+                            mccMnc = d.mccMnc,
+                            countryIso = d.countryIso,
+                            carrierName = d.carrierName,
+                        )
+                    }
+                }
+            }
         }
 
         return anyApplied

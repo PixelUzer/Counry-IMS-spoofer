@@ -37,6 +37,7 @@ class BootRestoreReceiver : BroadcastReceiver() {
 
         if (!isBootEvent && !isPeriodicRestart && !isWatchdogProbe) return
 
+        AppLogger.init(context)
         RootController.ensureShellInitialized()
         val dpContext = runCatching {
             if (context.isDeviceProtectedStorage) context
@@ -44,6 +45,10 @@ class BootRestoreReceiver : BroadcastReceiver() {
         }.getOrDefault(context)
 
         val store = OverrideStore(dpContext)
+        AppLogger.i(
+            TAG,
+            "onReceive action=$action mode=${store.privilegeMode()} autoBoot=${store.autoRestoreOnBoot} watchdog=${store.spoofWatchdogEnabled()}"
+        )
         if (store.spoofWatchdogEnabled()) {
             scheduleWatchdogCheck(dpContext, true)
         }
@@ -59,7 +64,7 @@ class BootRestoreReceiver : BroadcastReceiver() {
         }
 
         if (isBootEvent && !store.autoRestoreOnBoot) {
-            Log.i(TAG, "Auto-restore on boot is disabled; skipping $action")
+            AppLogger.i(TAG, "Auto-restore on boot is disabled; skipping $action")
             return
         }
         if (
@@ -69,7 +74,7 @@ class BootRestoreReceiver : BroadcastReceiver() {
             store.loadPixelImsConfig() == null &&
             !store.hasAnyAospCarrierTweakEnabled()
         ) {
-            Log.i(TAG, "No active disguise or CarrierConfig tweak saved; skipping $action")
+            AppLogger.i(TAG, "No active disguise or CarrierConfig tweak saved; skipping $action")
             return
         }
 
@@ -81,7 +86,7 @@ class BootRestoreReceiver : BroadcastReceiver() {
         //    in this boot session and all SIMs are already disguised, skip starting the service again.
         if (store.privilegeMode() == com.riteldevelopment.carriertestoverride.data.PrivilegeMode.SHIZUKU) {
             if (action == Intent.ACTION_LOCKED_BOOT_COMPLETED) {
-                Log.i(TAG, "Shizuku mode on LOCKED_BOOT_COMPLETED: deferring until unlock / retry pulse")
+                AppLogger.i(TAG, "Shizuku mode on LOCKED_BOOT_COMPLETED: deferring until unlock / retry pulse")
                 scheduleShizukuRetryPulse(dpContext, 4_000L)
                 return
             }
@@ -112,7 +117,7 @@ class BootRestoreReceiver : BroadcastReceiver() {
             return
         }
 
-        Log.i(TAG, "Received $action -> starting BootRestoreService")
+        AppLogger.i(TAG, "Received $action -> starting BootRestoreService")
         BootRestoreService.start(dpContext, action)
     }
 

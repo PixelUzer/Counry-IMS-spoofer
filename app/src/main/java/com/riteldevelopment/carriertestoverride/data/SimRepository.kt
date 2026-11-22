@@ -196,14 +196,20 @@ class SimRepository(context: Context, private val store: OverrideStore) {
 
         val propOrTmMatchesSim = savedDisguise != null && savedDisguise.simIdentity &&
             savedDisguise.mccMnc.isNotBlank() && (
-                tmNumeric.equals(savedDisguise.mccMnc, ignoreCase = true) ||
+                if (tmNumeric.isNotBlank()) {
+                    tmNumeric.equals(savedDisguise.mccMnc, ignoreCase = true)
+                } else {
                     propNumeric.equals(savedDisguise.mccMnc, ignoreCase = true)
-                )
+                }
+            )
         val propOrTmMatchesCountry = savedDisguise != null && savedDisguise.appCountry &&
             savedDisguise.countryIso.isNotBlank() && (
-                tmIso.equals(savedDisguise.countryIso, ignoreCase = true) ||
+                if (tmIso.isNotBlank()) {
+                    tmIso.equals(savedDisguise.countryIso, ignoreCase = true)
+                } else {
                     propIso.equals(savedDisguise.countryIso, ignoreCase = true)
-                )
+                }
+            )
 
         val storedFlags = store.flags(subId)
         val effectiveFlags = OverrideStore.Flags(
@@ -214,9 +220,9 @@ class SimRepository(context: Context, private val store: OverrideStore) {
         )
 
         val effectiveNumeric = when {
+            tmNumeric.isNotBlank() -> tmNumeric
             propOrTmMatchesSim && savedDisguise != null && savedDisguise.mccMnc.isNotBlank() ->
                 savedDisguise.mccMnc
-            tmNumeric.isNotBlank() -> tmNumeric
             else -> propNumeric
         }
         val rawHardwareNumeric = store.snapshot(subId).mccMnc?.takeIf { it.isNotBlank() }
