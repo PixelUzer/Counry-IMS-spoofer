@@ -123,8 +123,6 @@ class MainActivity : ComponentActivity() {
                         onBootRadioHoldChange = viewModel::setBootRadioHoldEnabled,
                         onSpoofWatchdogChange = viewModel::setSpoofWatchdogEnabled,
                         onPreserveApnModeChange = viewModel::setPreserveApnMode,
-                        onApplyPreserveApn = viewModel::requestApplyPreserveApn,
-                        onApplyBothSimsPreserveApn = viewModel::requestApplyBothSimsPreserveApn,
                         onBootRestoreDelayChange = viewModel::setBootRestoreDelaySeconds,
                         onAutoRestartIntervalChange = viewModel::setAutoRestartIntervalMinutes,
                         onInflateSignalStrengthChange = viewModel::setInflateSignalStrength,

@@ -102,6 +102,25 @@ class OverrideStore(context: Context) {
             .commitOrThrow("SIM identity snapshot")
     }
 
+    /**
+     * Records each hardware slot's original MCC/MNC independently (slot 0 vs slot 1) so Root APN
+     * preservation always knows SIM 1's and SIM 2's real operators separately even if Android
+     * reassigns a subscription ID across reboots.
+     */
+    fun captureSlotOriginalMccMnc(slotIndex: Int, mccMnc: String, overwriteIfDifferent: Boolean = false) {
+        if (slotIndex < 0 || !mccMnc.matches(MCC_MNC)) return
+        val key = slotOriginalNumericKey(slotIndex)
+        if (!overwriteIfDifferent && prefs.contains(key)) return
+        prefs.edit(commit = true) { putString(key, mccMnc) }
+    }
+
+    fun slotOriginalMccMnc(slotIndex: Int): String? {
+        if (slotIndex < 0) return null
+        return prefs.getString(slotOriginalNumericKey(slotIndex), null)
+            ?.trim()
+            ?.takeIf { it.matches(MCC_MNC) }
+    }
+
     fun captureCountrySnapshot(subId: Int, countryIso: String) {
         if (hasCountrySnapshot(subId) || !countryIso.matches(ISO)) return
         prefs.edit()
@@ -439,10 +458,10 @@ class OverrideStore(context: Context) {
     }
 
     /**
-     * Experimental APN-safe spoofing mode: avoids calling `ITelephony.setCarrierTestOverride` /
-     * `refreshUiccProfile` on `IccRecords` so carrier APNs, VoLTE, VoWiFi, and IMS profiles
-     * are never disrupted. In Root mode, spoofs `gsm.sim.operator.*` via `resetprop` + `CarrierConfig`;
-     * in Shizuku mode, applies `CarrierConfig` only.
+     * Root-only APN preservation toggle: after full spoofing (and after boot/watchdog auto-restore),
+     * reads each SIM's own original MCC/MNC independently (SIM 1 vs SIM 2) and clones its real
+     * operator APNs (including IMS for VoLTE/VoWiFi) into `telephony.db` scoped by that SIM's ICCID
+     * plus sets `preferapn` per `subId`.
      */
     fun preserveApnMode(): Boolean = prefs.getBoolean(PRESERVE_APN_MODE, false)
 
@@ -823,6 +842,7 @@ class OverrideStore(context: Context) {
         private fun slotRenameKey(slot: Int) = "saved_disguise_slot_${slot}_rename"
 
         private fun originalNumericKey(subId: Int) = "original_numeric_$subId"
+        private fun slotOriginalNumericKey(slotIndex: Int) = "slot_original_numeric_$slotIndex"
         private fun originalNameKey(subId: Int) = "original_name_$subId"
         private fun originalCountryKey(subId: Int) = "original_country_$subId"
         private fun originalDisplayNameKey(subId: Int) = "original_display_name_$subId"

@@ -158,8 +158,6 @@ data class OverrideActions(
     val onBootRadioHoldChange: (Boolean) -> Unit = {},
     val onSpoofWatchdogChange: (Boolean) -> Unit = {},
     val onPreserveApnModeChange: (Boolean) -> Unit = {},
-    val onApplyPreserveApn: () -> Unit = {},
-    val onApplyBothSimsPreserveApn: () -> Unit = {},
     val onBootRestoreDelayChange: (Int) -> Unit = {},
     val onAutoRestartIntervalChange: (Int) -> Unit = {},
     val onInflateSignalStrengthChange: (Boolean) -> Unit = {},
@@ -1281,110 +1279,34 @@ private fun BusyBar(busy: BusyState, onCancel: () -> Unit) {
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ExperimentalNoApnBlock(
     state: OverrideUiState,
     actions: OverrideActions,
     modifier: Modifier = Modifier,
 ) {
-    val selectedSlotNumber = (state.selectedSim?.slotIndex ?: 0) + 1
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (state.preserveApnMode) {
-                MaterialTheme.colorScheme.secondary.copy(alpha = 0.65f)
-            } else {
-                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
-            },
-        ),
+    val rootAvailable = state.usingRoot
+    val effectiveEnabled = rootAvailable && state.preserveApnMode
+    LayerSection(
+        title = "Подмена без изменения APN (только Root)",
+        subtitle = when {
+            !rootAvailable -> "Доступно только в режиме Root (su) · в Shizuku отключено"
+            effectiveEnabled -> "Активно · родные APN прописываются отдельно для каждой SIM (и после автовосстановления)"
+            else -> "Выключено · сохраняет родные APN, VoLTE и VoWiFi по изначальному MCC/MNC каждой SIM"
+        },
+        enabled = effectiveEnabled,
+        applied = effectiveEnabled && state.selectedSim?.disguised == true,
+        accent = MaterialTheme.colorScheme.secondary,
+        controlsEnabled = rootAvailable && !state.isBusy,
+        onEnabledChange = actions.onPreserveApnModeChange,
+        modifier = modifier,
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .toggleable(
-                        value = state.preserveApnMode,
-                        enabled = !state.isBusy,
-                        role = Role.Switch,
-                        onValueChange = actions.onPreserveApnModeChange,
-                    ),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Эксперимент: подмена без изменения APN",
-                        style = MaterialTheme.typography.titleSmallEmphasized,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        text = if (state.preserveApnMode) {
-                            "Режим активен · автовосстановление и watchdog тоже не трогают APN"
-                        } else {
-                            "Сохраняет родные APN, VoLTE, VoWiFi и IMS (без setCarrierTestOverride)"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (state.preserveApnMode) {
-                            MaterialTheme.colorScheme.secondary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                    )
-                }
-                Spacer(Modifier.width(12.dp))
-                Switch(
-                    checked = state.preserveApnMode,
-                    onCheckedChange = null,
-                    enabled = !state.isBusy,
-                )
-            }
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = if (state.usingRoot) {
-                    "Root: не вызывает setCarrierTestOverride на SIM (IccRecords и база APN остаются родными — VoLTE, VoWiFi, IMS и мобильный интернет не ломаются). Подменяет gsm.sim.operator.* через resetprop (MCC/MNC, страна и имя для приложений) + CarrierConfig."
-                } else {
-                    "Shizuku (без Root): применяет только CarrierConfig (страна SIM и имя оператора) без setCarrierTestOverride. Родные APN, VoLTE и VoWiFi полностью сохраняются, но MCC/MNC останется родным (для подмены MCC/MNC без сброса APN нужен Root)."
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(10.dp))
-            Button(
-                onClick = actions.onApplyPreserveApn,
-                enabled = !state.isBusy && state.selectedSim != null && state.selectedSim?.flags?.uncertain != true,
-                shapes = ButtonDefaults.shapes(),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(
-                    text = "Подменить без изменения APN (SIM $selectedSlotNumber)",
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            if (state.sims.size >= 2) {
-                Spacer(Modifier.height(8.dp))
-                OutlinedButton(
-                    onClick = actions.onApplyBothSimsPreserveApn,
-                    enabled = !state.isBusy && state.sims.none { it.flags.uncertain },
-                    shapes = ButtonDefaults.shapes(),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(
-                        text = "Обе SIM без изменения APN (SIM 1 + SIM 2)",
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = "Только для Root: после обычной подмены (и после автовосстановления/перезагрузки) автоматически считывает изначальный MCC/MNC каждой SIM-карты отдельно (SIM 1 и SIM 2 проверяются независимо друг от друга) и прописывает её родные APN (интернет, IMS для VoLTE/VoWiFi, MMS) с привязкой к ICCID конкретной SIM.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 

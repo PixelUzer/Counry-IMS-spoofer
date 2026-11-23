@@ -407,6 +407,11 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
     fun refreshSims() {
         when (val scan = sims.scan()) {
             is SimScan.Success -> {
+                for (sim in scan.sims) {
+                    if (!sim.disguised && isValidMccMnc(sim.realOperatorNumeric)) {
+                        store.captureSlotOriginalMccMnc(sim.slotIndex, sim.realOperatorNumeric)
+                    }
+                }
                 notifier.sync(scan.sims)
                 val anyDisguised = scan.sims.any { it.disguised }
                 val overrideActive = anyDisguised
@@ -650,9 +655,57 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun setPreserveApnMode(enabled: Boolean) {
-        AppLogger.i("ViewModel", "setPreserveApnMode -> $enabled")
+        if (enabled && !_state.value.usingRoot) {
+            store.setPreserveApnMode(false)
+            _state.update {
+                it.copy(
+                    preserveApnMode = false,
+                    result = ResultState(
+                        headline = LocalizedText.Literal("Подмена без изменения APN доступна только с Root"),
+                        detail = "Переключите движок на Root (su), чтобы приложение могло автоматически восстанавливать родные APN каждой SIM-карты в telephony.db.",
+                        tone = ResultTone.ERROR,
+                    ),
+                )
+            }
+            return
+        }
+        AppLogger.i("ViewModel", "setPreserveApnMode -> $enabled (usingRoot=${_state.value.usingRoot})")
         store.setPreserveApnMode(enabled)
         _state.update { it.copy(preserveApnMode = enabled) }
+        if (!_state.value.usingRoot) return
+        val currentSims = _state.value.sims
+        val activeDisguises = store.loadAllActiveDisguises()
+        if (enabled && activeDisguises.isNotEmpty() && currentSims.isNotEmpty()) {
+            viewModelScope.launch {
+                val reports = mutableListOf<String>()
+                for (sim in currentSims) {
+                    val saved = activeDisguises.firstOrNull { it.subId == sim.subId }
+                        ?: activeDisguises.firstOrNull { it.slotIndex == sim.slotIndex }
+                        ?: continue
+                    if (!saved.simIdentity || !isValidMccMnc(saved.mccMnc)) continue
+                    val line = syncOriginalApnForSingleSim(sim, saved.mccMnc)
+                    if (line != null) reports += "SIM ${sim.slotIndex + 1}: $line"
+                }
+                if (reports.isNotEmpty()) {
+                    _state.update {
+                        it.copy(
+                            result = ResultState(
+                                headline = LocalizedText.Literal("Родные APN синхронизированы для активных SIM"),
+                                detail = reports.joinToString("\n"),
+                                tone = ResultTone.SUCCESS,
+                            )
+                        )
+                    }
+                }
+            }
+        } else if (!enabled && currentSims.isNotEmpty()) {
+            viewModelScope.launch {
+                val executor = resolveExecutor()
+                for (sim in currentSims) {
+                    runCatching { executor.clearAutoApnsForSim(sim.subId, sim.slotIndex) }
+                }
+            }
+        }
     }
 
     fun setBootRestoreDelaySeconds(seconds: Int) {
@@ -809,9 +862,7 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
         activeDisguises: List<OverrideStore.SavedDisguiseConfig>,
     ) {
         if (activeDisguises.isEmpty()) return
-        if (!store.preserveApnMode()) {
-            runCatching { repository.fastPreMaskSimIdentity(activeDisguises) }
-        }
+        runCatching { repository.fastPreMaskSimIdentity(activeDisguises) }
         if (_state.value.usingRoot) {
             val executor = resolveExecutor()
             val first = activeDisguises.first()
@@ -1123,10 +1174,6 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
 
     /** Validates the current selection, then starts the temporary override. */
     fun requestApply() {
-        if (store.preserveApnMode()) {
-            requestApplyPreserveApn()
-            return
-        }
         val current = _state.value
         val sim = current.selectedSim ?: return fail(R.string.error_no_sim_selected)
 
@@ -1178,7 +1225,7 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
 
         val presetId = current.presetId
         val target = RegionTarget(mccMnc, iso, name)
-        AppLogger.i("ViewModel", "requestApply subId=${sim.subId} slot=${sim.slotIndex} target=$mccMnc/$iso/$name layers=$layers usingRoot=${current.usingRoot}")
+        AppLogger.i("ViewModel", "requestApply subId=${sim.subId} slot=${sim.slotIndex} target=$mccMnc/$iso/$name layers=$layers usingRoot=${current.usingRoot} preserveApn=${store.preserveApnMode()}")
         persistEditorState(current)
         runOperation(
             DiagnosticContext(
@@ -1188,23 +1235,33 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
                 targetCountry = target.countryIso,
             )
         ) {
-            repository.apply(sim, target, layers, ::reportStage, presetId)
-                .also { outcome ->
-                    if (!outcome.isError) {
-                        if (_state.value.usingRoot) {
-                            resolveExecutor().applyAospPixelSystemProps(
-                                subId = sim.subId,
-                                slotIndex = sim.slotIndex,
-                                mccMnc = target.mccMnc,
-                                countryIso = target.countryIso,
-                                carrierName = target.carrierName,
-                            )
-                        }
-                        rememberApplied(presetId)
-                        com.riteldevelopment.carriertestoverride.SpoofWatchdog.onDisguiseApplied(getApplication())
-                        completeShizukuBootAutoRestoreIfPending()
+            val outcome = repository.apply(sim, target, layers, ::reportStage, presetId)
+            if (!outcome.isError) {
+                var apnNote: String? = null
+                if (_state.value.usingRoot) {
+                    resolveExecutor().applyAospPixelSystemProps(
+                        subId = sim.subId,
+                        slotIndex = sim.slotIndex,
+                        mccMnc = target.mccMnc,
+                        countryIso = target.countryIso,
+                        carrierName = target.carrierName,
+                    )
+                    if (store.preserveApnMode() && layers.simIdentity) {
+                        delay(450L)
+                        apnNote = syncOriginalApnForSingleSim(sim, target.mccMnc)
                     }
                 }
+                rememberApplied(presetId)
+                com.riteldevelopment.carriertestoverride.SpoofWatchdog.onDisguiseApplied(getApplication())
+                completeShizukuBootAutoRestoreIfPending()
+                if (apnNote != null) {
+                    outcome.copy(message = "${outcome.message}\n\nAPN (SIM ${sim.slotIndex + 1}): $apnNote")
+                } else {
+                    outcome
+                }
+            } else {
+                outcome
+            }
         }
     }
 
@@ -1214,10 +1271,6 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
      * after Root or Shizuku privilege is verified and the operation succeeds.
      */
     fun requestApplyBothSims() {
-        if (store.preserveApnMode()) {
-            requestApplyBothSimsPreserveApn()
-            return
-        }
         val current = _state.value
         val targetSims = current.sims.take(2)
         if (targetSims.size < 2) return fail(R.string.error_no_sim_selected)
@@ -1284,192 +1337,104 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
                 targetCountry = target.countryIso,
             )
         ) {
-            repository.applyBothSims(targetSims, target, layers, presetId, ::reportStage)
-                .also { outcome ->
-                    if (!outcome.isError) {
-                        if (_state.value.usingRoot) {
-                            resolveExecutor().applyAospPixelSystemPropsDualSim(
-                                mccMnc = target.mccMnc,
-                                countryIso = target.countryIso,
-                                carrierName = target.carrierName,
-                            )
-                        }
-                        store.saveDisguiseConfigsForBothSims(
-                            targetSims.map { sim ->
-                                OverrideStore.SavedDisguiseConfig(
-                                    subId = sim.subId,
-                                    slotIndex = sim.slotIndex,
-                                    mccMnc = target.mccMnc,
-                                    countryIso = target.countryIso,
-                                    carrierName = target.carrierName,
-                                    presetId = presetId,
-                                    simIdentity = layers.simIdentity,
-                                    appCountry = layers.appCountry,
-                                    carrierNameOverride = layers.carrierNameOverride,
-                                )
+            val outcome = repository.applyBothSims(targetSims, target, layers, presetId, ::reportStage)
+            if (!outcome.isError) {
+                val apnNotes = mutableListOf<String>()
+                if (_state.value.usingRoot) {
+                    resolveExecutor().applyAospPixelSystemPropsDualSim(
+                        mccMnc = target.mccMnc,
+                        countryIso = target.countryIso,
+                        carrierName = target.carrierName,
+                    )
+                    if (store.preserveApnMode() && layers.simIdentity) {
+                        delay(450L)
+                        // Check and inject original APNs independently for EACH SIM slot (SIM 1 and SIM 2 separately)
+                        for (sim in targetSims) {
+                            val line = syncOriginalApnForSingleSim(sim, target.mccMnc)
+                            if (line != null) {
+                                apnNotes += "APN (SIM ${sim.slotIndex + 1}): $line"
                             }
-                        )
-                        rememberApplied(presetId)
-                        com.riteldevelopment.carriertestoverride.SpoofWatchdog.onDisguiseApplied(getApplication())
-                        completeShizukuBootAutoRestoreIfPending()
+                        }
                     }
                 }
-        }
-    }
-
-    /**
-     * Experimental APN-safe spoofing for the selected SIM:
-     * NEVER calls `ITelephony.setCarrierTestOverride` or `refreshUiccProfile` on `IccRecords`,
-     * so APNs, VoLTE, VoWiFi, and IMS stay 100% original.
-     * - Root mode: applies CarrierConfig (`sim_country_iso_override_string` + optional carrier name + tweaks)
-     *   AND slot-aware `resetprop gsm.sim.operator.*` so apps see fake MCC/MNC + ISO + carrier name.
-     * - Shizuku mode: applies CarrierConfig country/name/tweaks only.
-     */
-    fun requestApplyPreserveApn() {
-        store.setPreserveApnMode(true)
-        _state.update { it.copy(preserveApnMode = true) }
-        val current = _state.value
-        val sim = current.selectedSim ?: return fail(R.string.error_no_sim_selected)
-
-        val layers = current.layers
-        val usingRoot = current.usingRoot
-        val mccMnc = current.mccMnc.trim()
-        if (usingRoot && layers.simIdentity && !isValidMccMnc(mccMnc)) {
-            return fail(R.string.error_invalid_mcc_mnc)
-        }
-        val iso = current.countryIso.trim().lowercase(Locale.ROOT)
-        if (!iso.matches(ISO_PATTERN)) {
-            return fail(R.string.error_invalid_iso)
-        }
-        val name = current.carrierName.trim()
-        if (((usingRoot && layers.simIdentity) || layers.carrierNameOverride) && name.isEmpty()) {
-            return fail(R.string.error_carrier_name_required)
-        }
-
-        val presetId = current.presetId
-        val target = RegionTarget(mccMnc, iso, name)
-        val effectiveLayers = layers.copy(
-            simIdentity = usingRoot && layers.simIdentity,
-            appCountry = layers.appCountry || !usingRoot,
-        )
-        AppLogger.i(
-            "ViewModel",
-            "requestApplyPreserveApn subId=${sim.subId} slot=${sim.slotIndex} target=$mccMnc/$iso/$name usingRoot=$usingRoot (NO setCarrierTestOverride)"
-        )
-        persistEditorState(current)
-        runOperation(
-            DiagnosticContext(
-                operation = OperationKind.APPLY,
-                slotIndex = sim.slotIndex,
-                layers = effectiveLayers,
-                targetCountry = target.countryIso,
-            )
-        ) {
-            repository.applyPreserveApn(
-                sim = sim,
-                target = target,
-                layers = layers,
-                onStage = ::reportStage,
-                presetId = presetId,
-                willSpoofPropsViaRoot = usingRoot,
-            ).also { outcome ->
-                if (!outcome.isError) {
-                    if (_state.value.usingRoot) {
-                        resolveExecutor().applyAospPixelSystemProps(
+                store.saveDisguiseConfigsForBothSims(
+                    targetSims.map { sim ->
+                        OverrideStore.SavedDisguiseConfig(
                             subId = sim.subId,
                             slotIndex = sim.slotIndex,
                             mccMnc = target.mccMnc,
                             countryIso = target.countryIso,
                             carrierName = target.carrierName,
+                            presetId = presetId,
+                            simIdentity = layers.simIdentity,
+                            appCountry = layers.appCountry,
+                            carrierNameOverride = layers.carrierNameOverride,
                         )
                     }
-                    rememberApplied(presetId)
-                    com.riteldevelopment.carriertestoverride.SpoofWatchdog.onDisguiseApplied(getApplication())
-                    completeShizukuBootAutoRestoreIfPending()
+                )
+                rememberApplied(presetId)
+                com.riteldevelopment.carriertestoverride.SpoofWatchdog.onDisguiseApplied(getApplication())
+                completeShizukuBootAutoRestoreIfPending()
+                if (apnNotes.isNotEmpty()) {
+                    outcome.copy(message = "${outcome.message}\n\n${apnNotes.joinToString("\n")}")
+                } else {
+                    outcome
                 }
+            } else {
+                outcome
             }
         }
     }
 
-    /** Experimental APN-safe spoofing for both SIM 1 and SIM 2 simultaneously. */
-    fun requestApplyBothSimsPreserveApn() {
-        store.setPreserveApnMode(true)
-        _state.update { it.copy(preserveApnMode = true) }
-        val current = _state.value
-        val targetSims = current.sims.take(2)
-        if (targetSims.size < 2) return fail(R.string.error_no_sim_selected)
-
-        val layers = current.layers
-        val usingRoot = current.usingRoot
-        val mccMnc = current.mccMnc.trim()
-        if (usingRoot && layers.simIdentity && !isValidMccMnc(mccMnc)) {
-            return fail(R.string.error_invalid_mcc_mnc)
-        }
-        val iso = current.countryIso.trim().lowercase(Locale.ROOT)
-        if (!iso.matches(ISO_PATTERN)) {
-            return fail(R.string.error_invalid_iso)
-        }
-        val name = current.carrierName.trim()
-        if (((usingRoot && layers.simIdentity) || layers.carrierNameOverride) && name.isEmpty()) {
-            return fail(R.string.error_carrier_name_required)
-        }
-
-        val presetId = current.presetId
-        val target = RegionTarget(mccMnc, iso, name)
-        val effectiveLayers = layers.copy(
-            simIdentity = usingRoot && layers.simIdentity,
-            appCountry = layers.appCountry || !usingRoot,
-        )
-        AppLogger.i(
-            "ViewModel",
-            "requestApplyBothSimsPreserveApn subIds=${targetSims.map { it.subId }} target=$mccMnc/$iso/$name usingRoot=$usingRoot (NO setCarrierTestOverride)"
-        )
-        persistEditorState(current)
-        runOperation(
-            DiagnosticContext(
-                operation = OperationKind.APPLY,
-                slotIndex = 0,
-                layers = effectiveLayers,
-                targetCountry = target.countryIso,
+    /**
+     * Resolves ONE SIM's own original (unspoofed) MCC/MNC and synchronizes its real operator APNs
+     * (default, IMS for VoLTE/VoWiFi, MMS) under the spoofed MCC/MNC scoped by that SIM's ICCID.
+     * Never borrows slot 0's operator for slot 1 or vice versa.
+     */
+    private suspend fun syncOriginalApnForSingleSim(sim: SimInfo, spoofedMccMnc: String): String? {
+        if (!_state.value.usingRoot) return null
+        val orig = resolveOriginalMccMncForSim(sim, spoofedMccMnc)
+        if (orig == null) {
+            AppLogger.w(
+                "ViewModel",
+                "APN sync skipped for slot=${sim.slotIndex} subId=${sim.subId}: original MCC/MNC unknown (never borrows other slot)"
             )
-        ) {
-            repository.applyBothSimsPreserveApn(
-                sims = targetSims,
-                target = target,
-                layers = layers,
-                presetId = presetId,
-                willSpoofPropsViaRoot = usingRoot,
-                onStage = ::reportStage,
-            ).also { outcome ->
-                if (!outcome.isError) {
-                    if (_state.value.usingRoot) {
-                        resolveExecutor().applyAospPixelSystemPropsDualSim(
-                            mccMnc = target.mccMnc,
-                            countryIso = target.countryIso,
-                            carrierName = target.carrierName,
-                        )
-                    }
-                    store.saveDisguiseConfigsForBothSims(
-                        targetSims.map { sim ->
-                            OverrideStore.SavedDisguiseConfig(
-                                subId = sim.subId,
-                                slotIndex = sim.slotIndex,
-                                mccMnc = target.mccMnc,
-                                countryIso = target.countryIso,
-                                carrierName = target.carrierName,
-                                presetId = presetId,
-                                simIdentity = effectiveLayers.simIdentity,
-                                appCountry = effectiveLayers.appCountry,
-                                carrierNameOverride = layers.carrierNameOverride,
-                            )
-                        }
-                    )
-                    rememberApplied(presetId)
-                    com.riteldevelopment.carriertestoverride.SpoofWatchdog.onDisguiseApplied(getApplication())
-                    completeShizukuBootAutoRestoreIfPending()
-                }
-            }
+            return "пропущено (оригинальный MCC/MNC не найден для этой SIM)"
         }
+        return runCatching {
+            resolveExecutor().syncOriginalApnsForSpoofedSim(
+                subId = sim.subId,
+                slotIndex = sim.slotIndex,
+                originalMccMnc = orig,
+                spoofedMccMnc = spoofedMccMnc,
+            )
+        }.onFailure { t ->
+            AppLogger.w("ViewModel", "APN sync failed for slot=${sim.slotIndex} subId=${sim.subId}", t)
+        }.getOrNull()
+    }
+
+    private fun resolveOriginalMccMncForSim(sim: SimInfo, spoofedMccMnc: String): String? {
+        fun accept(candidate: String?): String? {
+            val v = candidate?.trim().orEmpty()
+            return if (isValidMccMnc(v) && !v.equals(spoofedMccMnc, ignoreCase = true)) v else null
+        }
+        accept(store.snapshot(sim.subId).mccMnc)?.let { return it }
+        accept(store.slotOriginalMccMnc(sim.slotIndex))?.let { return it }
+        if (!sim.disguised) {
+            accept(sim.realOperatorNumeric)?.let { return it }
+        }
+        val app = getApplication<Application>()
+        val tm = app.getSystemService(android.telephony.TelephonyManager::class.java)
+        val subNetOp = runCatching { tm?.createForSubscriptionId(sim.subId)?.networkOperator }.getOrNull()
+        accept(subNetOp)?.let { return it }
+
+        val slotNetProp = runCatching {
+            val sp = Class.forName("android.os.SystemProperties")
+            val get = sp.getMethod("get", String::class.java, String::class.java)
+            val raw = (get.invoke(null, "gsm.operator.numeric", "") as? String).orEmpty().trim()
+            raw.split(",").getOrNull(sim.slotIndex)?.trim()
+        }.getOrNull()
+        return accept(slotNetProp)
     }
 
     fun requestRestore() {
@@ -1748,13 +1713,15 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
         ) {
             repository.restore(sim, restoreSim, clearCountry, ::reportStage).also { outcome ->
                 if (!outcome.isError && _state.value.usingRoot) {
-                    resolveExecutor().clearAospPixelSystemProps(
+                    val executor = resolveExecutor()
+                    executor.clearAospPixelSystemProps(
                         subId = sim.subId,
                         slotIndex = sim.slotIndex,
                         realMccMnc = realNumeric,
                         realCountryIso = realIso,
                         realCarrierName = realName,
                     )
+                    runCatching { executor.clearAutoApnsForSim(sim.subId, sim.slotIndex) }
                 }
             }
         }
