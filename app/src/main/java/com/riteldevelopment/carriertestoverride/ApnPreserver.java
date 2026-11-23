@@ -28,15 +28,19 @@ import java.util.regex.Pattern;
  *
  * <p>This class runs under UID 0 via {@link RuntimeProbe}:
  * <ol>
- *   <li>Reads the real operator's APN rows for {@code originalMccMnc} from a non-blocking temporary
- *       read-only copy of {@code telephony.db} (with a built-in fallback catalog for major carriers
- *       and an automatic {@code ims} APN guarantee for VoLTE/VoWiFi).</li>
+ *   <li>Checks first whether matching {@code [AutoAPN-S<slot+1>-<orig>]} rows already exist under
+ *       {@code numeric = spoofedMccMnc} with {@code preferapn/subId/<subId>} already set. If so,
+ *       returns {@code APN_SYNC_UNCHANGED} immediately with zero writes and zero
+ *       {@code CARRIER_CONFIG_CHANGED} broadcasts.</li>
+ *   <li>Otherwise reads the real operator's APN rows for {@code originalMccMnc} from a non-blocking
+ *       read-only copy of {@code telephony.db}, then from live {@code content://telephony/carriers}
+ *       query, and finally from the built-in fallback catalog (always ensuring {@code default} and
+ *       {@code ims} rows exist).</li>
  *   <li>Deletes only previous auto-generated APN rows tagged for this exact SIM slot
- *       ({@code [AutoAPN-S<slot+1>]}), never touching the other SIM slot.</li>
- *   <li>Clones the original operator's APNs under {@code numeric = spoofedMccMnc} through
- *       {@code /system/bin/content} (triggering live {@code TelephonyProvider} notifications) and
- *       scopes them to this SIM's real ICCID prefix ({@code mvno_type=iccid}) so SIM 1 and SIM 2
- *       remain 100% isolated even when both are spoofed to the exact same MCC/MNC.</li>
+ *       ({@code [AutoAPN-S<slot+1>...]}), never touching the other SIM slot.</li>
+ *   <li>Clones the original operator's APNs under {@code numeric = spoofedMccMnc} with neutral
+ *       display names and scopes them to this SIM's real ICCID prefix ({@code mvno_type=iccid}) so
+ *       SIM 1 and SIM 2 remain 100% isolated even when both are spoofed to the same MCC/MNC.</li>
  *   <li>Sets the cloned default APN as {@code preferapn/subId/<subId>} for this subscription.</li>
  * </ol>
  */
@@ -69,13 +73,20 @@ final class ApnPreserver {
         int authType = -1;
         int bearerBitmask = 0;
         String mvnoType = "";
+
         boolean isDefault() {
             String lower = type == null ? "" : type.toLowerCase(Locale.ROOT);
             return lower.isEmpty() || lower.contains("default") || lower.equals("*");
         }
+
         boolean isIms() {
             String lower = type == null ? "" : type.toLowerCase(Locale.ROOT);
             return lower.contains("ims");
+        }
+
+        boolean isMms() {
+            String lower = type == null ? "" : type.toLowerCase(Locale.ROOT);
+            return lower.contains("mms");
         }
     }
 
@@ -97,39 +108,65 @@ final class ApnPreserver {
         }
 
         int safeSlot = Math.max(0, slotIndex);
-        String slotTag = "[AutoAPN-S" + (safeSlot + 1) + "]";
+        String slotTagPrefix = "[AutoAPN-S" + (safeSlot + 1);
+        String exactTag = "[AutoAPN-S" + (safeSlot + 1) + "-" + orig + "]";
         String iccidPrefix = readIccidPrefix(subId);
+
+        // Fast idempotency check: if rows for this exact (slot, orig, spoof, iccid) are already
+        // present AND preferred APN for this subId already points to our default row, skip all
+        // delete/insert/update calls so TelephonyProvider fires ZERO CARRIER_CONFIG_CHANGED storms.
+        long existingDefaultId = findAlreadySyncedDefaultRowId(spoof, exactTag, iccidPrefix);
+        if (existingDefaultId > 0L) {
+            long currentPreferId = queryPreferredApnId(subId);
+            if (currentPreferId == existingDefaultId) {
+                return "APN_SYNC_UNCHANGED slot=" + safeSlot
+                        + " subId=" + subId
+                        + " orig=" + orig
+                        + " -> spoof=" + spoof
+                        + " mvno=" + (iccidPrefix != null ? "iccid" : "none")
+                        + " preferApnId=" + existingDefaultId;
+            }
+            setPreferredApn(subId, existingDefaultId);
+            return "APN_SYNC_OK slot=" + safeSlot
+                    + " subId=" + subId
+                    + " orig=" + orig
+                    + " -> spoof=" + spoof
+                    + " src=reused-existing"
+                    + " mvno=" + (iccidPrefix != null ? "iccid" : "none")
+                    + " preferApnId=" + existingDefaultId;
+        }
 
         List<ApnRow> sourceRows = readApnsFromTelephonyDb(orig);
         String sourceLabel = "telephony.db";
+        if (sourceRows.isEmpty()) {
+            sourceRows = readApnsFromContentProvider(orig);
+            sourceLabel = "content-provider";
+        }
         if (sourceRows.isEmpty()) {
             sourceRows = fallbackApnsForMccMnc(orig);
             sourceLabel = "builtin-fallback";
         }
         ensureDefaultAndImsRows(sourceRows, orig);
 
-        // Clean up ONLY previous auto-generated rows belonging to THIS slot.
-        deleteTaggedRows(slotTag);
+        // Clean up ONLY previous auto-generated rows belonging to THIS slot (both legacy
+        // "[AutoAPN-S1]" and versioned "[AutoAPN-S1-25001]"), never touching the other slot.
+        deleteTaggedRows(slotTagPrefix);
 
         String spoofMcc = spoof.substring(0, 3);
         String spoofMnc = spoof.substring(3);
         int insertedCount = 0;
         String defaultApnTagName = null;
         List<String> summaryItems = new ArrayList<>();
+        int rowIndex = 0;
 
         for (ApnRow row : sourceRows) {
-            String baseName = (row.name == null || row.name.trim().isEmpty())
-                    ? (row.apn.isEmpty() ? "Internet" : row.apn)
-                    : row.name.trim();
-            // Strip any existing AutoAPN tag just in case
-            baseName = baseName.replaceAll("\\s*\\[AutoAPN-S\\d+\\]", "").trim();
-            if (baseName.isEmpty()) baseName = "Carrier APN";
-            String taggedName = baseName + " " + slotTag;
+            rowIndex++;
+            String neutralPrefix = buildNeutralDisplayName(row, rowIndex);
+            String taggedName = neutralPrefix + " " + exactTag;
 
             boolean ok = insertApnRow(
                     row,
                     taggedName,
-                    subId,
                     spoof,
                     spoofMcc,
                     spoofMnc,
@@ -165,16 +202,113 @@ final class ApnPreserver {
 
     static String clearAutoApns(int subId, int slotIndex) {
         int safeSlot = Math.max(0, slotIndex);
-        String slotTag = "[AutoAPN-S" + (safeSlot + 1) + "]";
-        String delOut = deleteTaggedRows(slotTag);
+        String slotTagPrefix = "[AutoAPN-S" + (safeSlot + 1);
+        String existing = execContent(Arrays.asList(
+                "query",
+                "--uri", "content://telephony/carriers",
+                "--projection", "_id",
+                "--where", "name LIKE '%" + slotTagPrefix + "%'"
+        ));
+        boolean hasTaggedRows = ROW_ID_PATTERN.matcher(existing).find();
+        if (!hasTaggedRows) {
+            return "APN_CLEAR_UNCHANGED slot=" + safeSlot + " subId=" + subId + " tag=" + slotTagPrefix + "*]";
+        }
+        String delOut = deleteTaggedRows(slotTagPrefix);
         if (subId >= 0) {
             execContent(Arrays.asList(
                     "delete",
                     "--uri", "content://telephony/carriers/preferapn/subId/" + subId
             ));
         }
-        return "APN_CLEAR_OK slot=" + safeSlot + " subId=" + subId + " tag=" + slotTag
+        return "APN_CLEAR_OK slot=" + safeSlot + " subId=" + subId + " tag=" + slotTagPrefix + "*]"
                 + (delOut.isEmpty() ? "" : " (" + delOut.trim() + ")");
+    }
+
+    /**
+     * Returns the existing default row {@code _id} if this slot already has matching
+     * {@code [AutoAPN-S<slot+1>-<orig>]} rows (default + ims) under {@code spoofNumeric} with the
+     * matching ICCID prefix.
+     */
+    private static long findAlreadySyncedDefaultRowId(
+            String spoofNumeric,
+            String exactTag,
+            String iccidPrefix
+    ) {
+        String escapedTag = exactTag.replace("'", "''");
+        String out = execContent(Arrays.asList(
+                "query",
+                "--uri", "content://telephony/carriers",
+                "--projection", "_id:type:mvno_match_data",
+                "--where", "numeric='" + spoofNumeric + "' AND name LIKE '%" + escapedTag + "'"
+        ));
+        if (out == null || out.isEmpty() || looksLikeError(out) || out.contains("No result found")) {
+            return -1L;
+        }
+        long defaultRowId = -1L;
+        boolean hasIms = false;
+        String[] lines = out.split("\\r?\\n");
+        for (String line : lines) {
+            if (!line.startsWith("Row:")) continue;
+            Map<String, String> cols = parseContentRowLine(line);
+            String idStr = cols.get("_id");
+            String type = cols.get("type");
+            String mvnoData = cols.get("mvno_match_data");
+            if (iccidPrefix != null && !iccidPrefix.isEmpty()) {
+                if (mvnoData == null || !iccidPrefix.equals(mvnoData.trim())) {
+                    return -1L;
+                }
+            }
+            long id = -1L;
+            try {
+                if (idStr != null) id = Long.parseLong(idStr.trim());
+            } catch (Throwable ignored) {
+            }
+            String lowerType = type == null ? "" : type.toLowerCase(Locale.ROOT);
+            if (lowerType.isEmpty() || lowerType.contains("default") || lowerType.equals("*")) {
+                if (defaultRowId < 0L && id > 0L) {
+                    defaultRowId = id;
+                }
+            }
+            if (lowerType.contains("ims")) {
+                hasIms = true;
+            }
+        }
+        if (defaultRowId <= 0L || !hasIms) {
+            return -1L;
+        }
+        return defaultRowId;
+    }
+
+    private static long queryPreferredApnId(int subId) {
+        String out = execContent(Arrays.asList(
+                "query",
+                "--uri", "content://telephony/carriers/preferapn/subId/" + subId,
+                "--projection", "_id"
+        ));
+        if (out == null || out.isEmpty() || looksLikeError(out)) {
+            return -1L;
+        }
+        Matcher m = ROW_ID_PATTERN.matcher(out);
+        if (m.find()) {
+            try {
+                return Long.parseLong(m.group(1));
+            } catch (Throwable ignored) {
+            }
+        }
+        return -1L;
+    }
+
+    private static String buildNeutralDisplayName(ApnRow row, int index) {
+        if (row.isDefault()) {
+            return index == 1 ? "Data" : "Data " + index;
+        }
+        if (row.isIms()) {
+            return "IMS";
+        }
+        if (row.isMms()) {
+            return "MMS";
+        }
+        return "APN " + index;
     }
 
     private static String readIccidPrefix(int subId) {
@@ -317,6 +451,94 @@ final class ApnPreserver {
         }
     }
 
+    /**
+     * Reads real operator APN rows directly from Android's live {@code TelephonyProvider}
+     * via {@code /system/bin/content query} when direct SQLite copy is unavailable (e.g. Android 17).
+     */
+    private static List<ApnRow> readApnsFromContentProvider(String origMccMnc) {
+        String out = execContent(Arrays.asList(
+                "query",
+                "--uri", "content://telephony/carriers",
+                "--projection",
+                "name:apn:type:protocol:roaming_protocol:mmsc:mmsproxy:mmsport:proxy:port:user:password:server:authtype:bearer_bitmask:mvno_type",
+                "--where",
+                "numeric='" + origMccMnc + "' AND (edited IS NULL OR edited NOT IN (2, 3)) "
+                        + "AND (carrier_enabled IS NULL OR carrier_enabled != 0) "
+                        + "AND (name IS NULL OR name NOT LIKE '%[AutoAPN-S%')"
+        ));
+        if (out == null || out.isEmpty() || looksLikeError(out) || out.contains("No result found")) {
+            return new ArrayList<>();
+        }
+        List<ApnRow> baseRows = new ArrayList<>();
+        List<ApnRow> mvnoRows = new ArrayList<>();
+        String[] lines = out.split("\\r?\\n");
+        for (String line : lines) {
+            if (!line.startsWith("Row:")) continue;
+            Map<String, String> cols = parseContentRowLine(line);
+            ApnRow row = readRowFromMap(cols);
+            if (row == null) continue;
+            if (row.mvnoType == null || row.mvnoType.trim().isEmpty()) {
+                baseRows.add(row);
+            } else {
+                mvnoRows.add(row);
+            }
+        }
+        List<ApnRow> chosen = !baseRows.isEmpty() ? baseRows : mvnoRows;
+        return deduplicateRows(chosen);
+    }
+
+    private static Map<String, String> parseContentRowLine(String line) {
+        Map<String, String> out = new LinkedHashMap<>();
+        int idx = line.indexOf(' ');
+        if (idx < 0) return out;
+        // Skip "Row: <num> "
+        int afterRowNum = line.indexOf(' ', idx + 1);
+        if (afterRowNum < 0 || afterRowNum + 1 >= line.length()) return out;
+        String body = line.substring(afterRowNum + 1);
+        // Split on ", " followed by column_name=
+        String[] parts = body.split(", (?=[a-zA-Z0-9_]+=)");
+        for (String part : parts) {
+            int eq = part.indexOf('=');
+            if (eq <= 0) continue;
+            String key = part.substring(0, eq).trim();
+            String val = part.substring(eq + 1).trim();
+            if ("NULL".equals(val)) val = "";
+            out.put(key, val);
+        }
+        return out;
+    }
+
+    private static ApnRow readRowFromMap(Map<String, String> cols) {
+        String apn = nonNull(cols.get("apn")).trim();
+        String type = nonNull(cols.get("type")).trim();
+        if (apn.isEmpty() && !type.toLowerCase(Locale.ROOT).contains("ims")) {
+            return null;
+        }
+        String lowerType = type.toLowerCase(Locale.ROOT);
+        if (lowerType.equals("fota") || lowerType.equals("cbs") || lowerType.equals("emergency")
+                || lowerType.equals("ia") || lowerType.equals("mcx")) {
+            return null;
+        }
+        ApnRow row = new ApnRow();
+        row.name = nonEmpty(cols.get("name"), apn);
+        row.apn = apn.isEmpty() ? "ims" : apn;
+        row.type = type.isEmpty() ? "default,supl" : type;
+        row.protocol = nonEmpty(cols.get("protocol"), "IPV4V6");
+        row.roamingProtocol = nonEmpty(cols.get("roaming_protocol"), row.protocol);
+        row.mmsc = nonNull(cols.get("mmsc"));
+        row.mmsProxy = nonNull(cols.get("mmsproxy"));
+        row.mmsPort = nonNull(cols.get("mmsport"));
+        row.proxy = nonNull(cols.get("proxy"));
+        row.port = nonNull(cols.get("port"));
+        row.user = nonNull(cols.get("user"));
+        row.password = nonNull(cols.get("password"));
+        row.server = nonNull(cols.get("server"));
+        row.authType = parseIntOr(cols.get("authtype"), -1);
+        row.bearerBitmask = parseIntOr(cols.get("bearer_bitmask"), 0);
+        row.mvnoType = nonNull(cols.get("mvno_type"));
+        return row;
+    }
+
     private static ApnRow readRowFromCursor(Cursor c) {
         String apn = getStringCol(c, "apn", "").trim();
         String type = getStringCol(c, "type", "").trim();
@@ -405,23 +627,23 @@ final class ApnPreserver {
         List<ApnRow> out = new ArrayList<>();
         Map<String, String[]> known = new HashMap<>();
         // format: { displayName, defaultApn, user, password, mmsApn }
-        known.put("25001", new String[]{"MTS Internet", "internet.mts.ru", "mts", "mts", "mms.mts.ru"});
-        known.put("25002", new String[]{"MegaFon Internet", "internet", "", "", "mms"});
-        known.put("25011", new String[]{"YOTA Internet", "internet.yota", "", "", ""});
-        known.put("25020", new String[]{"Tele2 Internet", "internet.tele2.ru", "", "", ""});
-        known.put("25099", new String[]{"Beeline Internet", "internet.beeline.ru", "beeline", "beeline", "mms.beeline.ru"});
-        known.put("25039", new String[]{"Rostelecom Internet", "internet.rtk.ru", "", "", ""});
-        known.put("25050", new String[]{"SberMobile", "sberbank", "", "", ""});
-        known.put("25062", new String[]{"T-Mobile RU", "m.tinkoff", "", "", ""});
-        known.put("25027", new String[]{"Letai Internet", "internet.letai.ru", "", "", ""});
-        known.put("25035", new String[]{"Motiv Internet", "inet.ycc.ru", "", "", ""});
-        known.put("25017", new String[]{"Tele2 Utel", "internet.tele2.ru", "", "", ""});
-        known.put("40101", new String[]{"Beeline KZ", "internet.beeline.kz", "", "", ""});
-        known.put("40102", new String[]{"Kcell KZ", "internet", "", "", ""});
-        known.put("40177", new String[]{"Tele2 KZ", "internet.tele2.kz", "", "", ""});
-        known.put("25701", new String[]{"A1 BY", "vmi.velcom.by", "", "", ""});
-        known.put("25702", new String[]{"MTS BY", "mts", "mts", "mts", ""});
-        known.put("25704", new String[]{"life:) BY", "internet.life.com.by", "", "", ""});
+        known.put("25001", new String[]{"Data", "internet.mts.ru", "mts", "mts", "mms.mts.ru"});
+        known.put("25002", new String[]{"Data", "internet", "", "", "mms"});
+        known.put("25011", new String[]{"Data", "internet.yota", "", "", ""});
+        known.put("25020", new String[]{"Data", "internet.tele2.ru", "", "", ""});
+        known.put("25099", new String[]{"Data", "internet.beeline.ru", "beeline", "beeline", "mms.beeline.ru"});
+        known.put("25039", new String[]{"Data", "internet.rtk.ru", "", "", ""});
+        known.put("25050", new String[]{"Data", "sberbank", "", "", ""});
+        known.put("25062", new String[]{"Data", "m.tinkoff", "", "", ""});
+        known.put("25027", new String[]{"Data", "internet.letai.ru", "", "", ""});
+        known.put("25035", new String[]{"Data", "inet.ycc.ru", "", "", ""});
+        known.put("25017", new String[]{"Data", "internet.tele2.ru", "", "", ""});
+        known.put("40101", new String[]{"Data", "internet.beeline.kz", "", "", ""});
+        known.put("40102", new String[]{"Data", "internet", "", "", ""});
+        known.put("40177", new String[]{"Data", "internet.tele2.kz", "", "", ""});
+        known.put("25701", new String[]{"Data", "vmi.velcom.by", "", "", ""});
+        known.put("25702", new String[]{"Data", "mts", "mts", "mts", ""});
+        known.put("25704", new String[]{"Data", "internet.life.com.by", "", "", ""});
 
         String[] entry = known.get(mccMnc);
         ApnRow def = new ApnRow();
@@ -436,7 +658,7 @@ final class ApnPreserver {
             out.add(def);
             if (!entry[4].isEmpty()) {
                 ApnRow mms = new ApnRow();
-                mms.name = entry[0] + " MMS";
+                mms.name = "MMS";
                 mms.apn = entry[4];
                 mms.user = entry[2];
                 mms.password = entry[3];
@@ -446,7 +668,7 @@ final class ApnPreserver {
                 out.add(mms);
             }
         } else {
-            def.name = "Carrier Internet (" + mccMnc + ")";
+            def.name = "Data";
             def.apn = "internet";
             def.type = "default,supl";
             def.protocol = "IPV4V6";
@@ -464,30 +686,29 @@ final class ApnPreserver {
         return out;
     }
 
-    private static String deleteTaggedRows(String slotTag) {
+    private static String deleteTaggedRows(String slotTagPrefix) {
         return execContent(Arrays.asList(
                 "delete",
                 "--uri", "content://telephony/carriers",
-                "--where", "name LIKE '%" + slotTag + "'"
+                "--where", "name LIKE '%" + slotTagPrefix + "%'"
         ));
     }
 
     private static boolean insertApnRow(
             ApnRow row,
             String taggedName,
-            int subId,
             String spoofNumeric,
             String spoofMcc,
             String spoofMnc,
             String iccidPrefix
     ) {
-        List<String> fullArgs = buildInsertArgs(row, taggedName, subId, spoofNumeric, spoofMcc, spoofMnc, iccidPrefix, true);
+        List<String> fullArgs = buildInsertArgs(row, taggedName, spoofNumeric, spoofMcc, spoofMnc, iccidPrefix, true);
         String out = execContent(fullArgs);
         if (!looksLikeError(out)) {
             return true;
         }
-        // Fallback without optional columns (edited / user_visible / sub_id / bearer_bitmask) on strict ROMs
-        List<String> minimalArgs = buildInsertArgs(row, taggedName, subId, spoofNumeric, spoofMcc, spoofMnc, iccidPrefix, false);
+        // Fallback without optional columns (edited / user_visible / bearer_bitmask) on strict ROMs
+        List<String> minimalArgs = buildInsertArgs(row, taggedName, spoofNumeric, spoofMcc, spoofMnc, iccidPrefix, false);
         String retryOut = execContent(minimalArgs);
         return !looksLikeError(retryOut);
     }
@@ -495,7 +716,6 @@ final class ApnPreserver {
     private static List<String> buildInsertArgs(
             ApnRow row,
             String taggedName,
-            int subId,
             String spoofNumeric,
             String spoofMcc,
             String spoofMnc,
@@ -531,7 +751,8 @@ final class ApnPreserver {
         if (row.authType >= 0) bindInt(args, "authtype", row.authType);
 
         if (includeExtendedColumns) {
-            bindInt(args, "sub_id", subId);
+            // Note: do NOT pass sub_id here; carriers table in Android 14-17 does not have a
+            // sub_id column (passing it causes an immediate SQLiteException and forces a slow retry).
             bindInt(args, "edited", 1);
             bindInt(args, "user_visible", row.isIms() ? 0 : 1);
             if (row.bearerBitmask > 0) {
@@ -640,6 +861,19 @@ final class ApnPreserver {
         } catch (Throwable ignored) {
             return fallback;
         }
+    }
+
+    private static int parseIntOr(String value, int fallback) {
+        if (value == null || value.trim().isEmpty()) return fallback;
+        try {
+            return Integer.parseInt(value.trim());
+        } catch (Throwable ignored) {
+            return fallback;
+        }
+    }
+
+    private static String nonNull(String value) {
+        return value == null ? "" : value;
     }
 
     private static String nonEmpty(String value, String fallback) {

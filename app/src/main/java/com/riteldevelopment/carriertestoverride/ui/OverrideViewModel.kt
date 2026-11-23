@@ -678,13 +678,21 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
         if (enabled && activeDisguises.isNotEmpty() && currentSims.isNotEmpty()) {
             viewModelScope.launch {
                 val reports = mutableListOf<String>()
+                var anyMutated = false
                 for (sim in currentSims) {
                     val saved = activeDisguises.firstOrNull { it.subId == sim.subId }
                         ?: activeDisguises.firstOrNull { it.slotIndex == sim.slotIndex }
                         ?: continue
                     if (!saved.simIdentity || !isValidMccMnc(saved.mccMnc)) continue
                     val line = syncOriginalApnForSingleSim(sim, saved.mccMnc)
-                    if (line != null) reports += "SIM ${sim.slotIndex + 1}: $line"
+                    if (line != null) {
+                        reports += "SIM ${sim.slotIndex + 1}: $line"
+                        if (line.contains("APN_SYNC_OK")) anyMutated = true
+                    }
+                }
+                if (anyMutated) {
+                    delay(900L)
+                    reapplyActiveDisguisesAfterApnMutation(activeDisguises, currentSims)
                 }
                 if (reports.isNotEmpty()) {
                     _state.update {
@@ -701,11 +709,61 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
         } else if (!enabled && currentSims.isNotEmpty()) {
             viewModelScope.launch {
                 val executor = resolveExecutor()
+                var anyCleared = false
                 for (sim in currentSims) {
-                    runCatching { executor.clearAutoApnsForSim(sim.subId, sim.slotIndex) }
+                    val out = runCatching { executor.clearAutoApnsForSim(sim.subId, sim.slotIndex) }.getOrNull()
+                    if (out != null && out.contains("APN_CLEAR_OK")) anyCleared = true
+                }
+                if (anyCleared && activeDisguises.isNotEmpty()) {
+                    delay(900L)
+                    reapplyActiveDisguisesAfterApnMutation(activeDisguises, currentSims)
                 }
             }
         }
+    }
+
+    /**
+     * Modifying {@code content://telephony/carriers} fires {@code CARRIER_CONFIG_CHANGED} on Pixel
+     * Android 15-17, which can wipe transient {@code CarrierConfig} overrides. Re-apply active
+     * disguises (and Pixel IMS if active) after any APN mutation so Google Wallet and SIM spoofing
+     * remain 100% intact.
+     */
+    private suspend fun reapplyActiveDisguisesAfterApnMutation(
+        activeDisguises: List<OverrideStore.SavedDisguiseConfig>,
+        currentSims: List<SimInfo>,
+    ) {
+        if (activeDisguises.isEmpty()) return
+        AppLogger.i("ViewModel", "Re-applying ${activeDisguises.size} active disguise(s) after APN table mutation")
+        for (saved in activeDisguises) {
+            runCatching { repository.restoreSavedDisguiseAfterBoot(saved) }
+        }
+        val savedIms = store.loadPixelImsConfig()
+        if (savedIms != null && store.isImsActive()) {
+            val targetSubIds = if (savedIms.syncBothSims) {
+                currentSims.map { it.subId }.ifEmpty { activeDisguises.map { it.subId } }.distinct().toIntArray()
+            } else {
+                intArrayOf(activeDisguises.first().subId)
+            }
+            val primary = activeDisguises.first()
+            val effectiveIms = savedIms.copy(
+                inflateSignalStrength = store.inflateSignalStrength(),
+                forceLtePlusAggregation = store.forceLtePlusAggregation(),
+                honestNetworkAndSignal = store.honestNetworkAndSignal(),
+                customCarrierName = if (savedIms.customCarrierName.isBlank() && primary.carrierNameOverride) {
+                    primary.carrierName
+                } else {
+                    savedIms.customCarrierName
+                },
+                customCountryIso = if (savedIms.customCountryIso.isBlank() && primary.appCountry) {
+                    primary.countryIso
+                } else {
+                    savedIms.customCountryIso
+                },
+            )
+            runCatching { resolveExecutor().applyPixelImsFeatures(targetSubIds, effectiveIms) }
+        }
+        reassertActiveSimIdentityAfterCarrierConfigReload(activeDisguises)
+        refreshSimsUntilSettled()
     }
 
     fun setBootRestoreDelaySeconds(seconds: Int) {
@@ -1235,9 +1293,21 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
                 targetCountry = target.countryIso,
             )
         ) {
+            // Sync original APNs BEFORE repository.apply so TelephonyProvider's CARRIER_CONFIG_CHANGED
+            // settles first and cannot wipe transient CarrierConfig overrides (Google Wallet / country ISO).
+            var apnNote: String? = null
+            if (_state.value.usingRoot && store.preserveApnMode() && layers.simIdentity) {
+                if (!sim.disguised && isValidMccMnc(sim.realOperatorNumeric)) {
+                    store.captureSimSnapshot(sim.subId, sim.realOperatorNumeric, sim.realOperatorName)
+                    store.captureSlotOriginalMccMnc(sim.slotIndex, sim.realOperatorNumeric)
+                }
+                apnNote = syncOriginalApnForSingleSim(sim, target.mccMnc)
+                if (apnNote != null && apnNote.contains("APN_SYNC_OK")) {
+                    delay(900L)
+                }
+            }
             val outcome = repository.apply(sim, target, layers, ::reportStage, presetId)
             if (!outcome.isError) {
-                var apnNote: String? = null
                 if (_state.value.usingRoot) {
                     resolveExecutor().applyAospPixelSystemProps(
                         subId = sim.subId,
@@ -1246,10 +1316,6 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
                         countryIso = target.countryIso,
                         carrierName = target.carrierName,
                     )
-                    if (store.preserveApnMode() && layers.simIdentity) {
-                        delay(450L)
-                        apnNote = syncOriginalApnForSingleSim(sim, target.mccMnc)
-                    }
                 }
                 rememberApplied(presetId)
                 com.riteldevelopment.carriertestoverride.SpoofWatchdog.onDisguiseApplied(getApplication())
@@ -1337,25 +1403,35 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
                 targetCountry = target.countryIso,
             )
         ) {
+            // Check and inject original APNs independently for EACH SIM slot BEFORE applying
+            // CarrierConfig + setCarrierTestOverride so CARRIER_CONFIG_CHANGED from TelephonyProvider
+            // settles first and NEVER wipes transient CarrierConfig overrides.
+            val apnNotes = mutableListOf<String>()
+            if (_state.value.usingRoot && store.preserveApnMode() && layers.simIdentity) {
+                var anyApnMutated = false
+                for (sim in targetSims) {
+                    if (!sim.disguised && isValidMccMnc(sim.realOperatorNumeric)) {
+                        store.captureSimSnapshot(sim.subId, sim.realOperatorNumeric, sim.realOperatorName)
+                        store.captureSlotOriginalMccMnc(sim.slotIndex, sim.realOperatorNumeric)
+                    }
+                    val line = syncOriginalApnForSingleSim(sim, target.mccMnc)
+                    if (line != null) {
+                        apnNotes += "APN (SIM ${sim.slotIndex + 1}): $line"
+                        if (line.contains("APN_SYNC_OK")) anyApnMutated = true
+                    }
+                }
+                if (anyApnMutated) {
+                    delay(900L)
+                }
+            }
             val outcome = repository.applyBothSims(targetSims, target, layers, presetId, ::reportStage)
             if (!outcome.isError) {
-                val apnNotes = mutableListOf<String>()
                 if (_state.value.usingRoot) {
                     resolveExecutor().applyAospPixelSystemPropsDualSim(
                         mccMnc = target.mccMnc,
                         countryIso = target.countryIso,
                         carrierName = target.carrierName,
                     )
-                    if (store.preserveApnMode() && layers.simIdentity) {
-                        delay(450L)
-                        // Check and inject original APNs independently for EACH SIM slot (SIM 1 and SIM 2 separately)
-                        for (sim in targetSims) {
-                            val line = syncOriginalApnForSingleSim(sim, target.mccMnc)
-                            if (line != null) {
-                                apnNotes += "APN (SIM ${sim.slotIndex + 1}): $line"
-                            }
-                        }
-                    }
                 }
                 store.saveDisguiseConfigsForBothSims(
                     targetSims.map { sim ->
