@@ -280,36 +280,6 @@ final class TelephonyBridge {
         return encoded.toString();
     }
 
-    /**
-     * Reads the raw ICCID string for one subscription (used exclusively by Root {@link ApnPreserver}
-     * to scope cloned APNs via {@code mvno_type=iccid} so SIM 1 and SIM 2 stay strictly isolated even
-     * when both are spoofed to the same MCC/MNC).
-     */
-    static String readRawIccId(int subId) throws Exception {
-        Object info = activeSubscriptionInfo(subId);
-        if (info == null) {
-            return null;
-        }
-        String[] getters = new String[]{"getIccId", "getCardString"};
-        for (String name : getters) {
-            try {
-                Method getter = info.getClass().getMethod(name);
-                Object raw = invokeForResult(getter, info, new Object[0]);
-                if (raw instanceof String) {
-                    String cleaned = ((String) raw).trim();
-                    while (cleaned.endsWith("f") || cleaned.endsWith("F")) {
-                        cleaned = cleaned.substring(0, cleaned.length() - 1);
-                    }
-                    if (cleaned.length() >= 10) {
-                        return cleaned;
-                    }
-                }
-            } catch (Throwable ignored) {
-            }
-        }
-        return null;
-    }
-
     private static Object activeSubscriptionInfo(int subId) throws Exception {
         requireValidSubId(subId);
         Class<?> iface = Class.forName(SUB_INTERFACE_NAME);

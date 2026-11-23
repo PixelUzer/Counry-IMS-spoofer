@@ -157,7 +157,6 @@ data class OverrideActions(
     val onAutoRestoreOnBootChange: (Boolean) -> Unit = {},
     val onBootRadioHoldChange: (Boolean) -> Unit = {},
     val onSpoofWatchdogChange: (Boolean) -> Unit = {},
-    val onPreserveApnModeChange: (Boolean) -> Unit = {},
     val onBootRestoreDelayChange: (Int) -> Unit = {},
     val onAutoRestartIntervalChange: (Int) -> Unit = {},
     val onInflateSignalStrengthChange: (Boolean) -> Unit = {},
@@ -373,9 +372,6 @@ private fun CompactBody(
         item("layer-sim") {
             NetworkLayer(state = state, actions = actions, modifier = Modifier.animateItem())
         }
-        item("experimental-no-apn") {
-            ExperimentalNoApnBlock(state = state, actions = actions, modifier = Modifier.animateItem())
-        }
         item("watchdog") {
             WatchdogBlock(state = state, actions = actions, modifier = Modifier.animateItem())
         }
@@ -465,11 +461,6 @@ private fun WideBody(
                         modifier = Modifier.weight(1f),
                     )
                 }
-            }
-        }
-        item("wide-experimental-no-apn") {
-            WideContainer(modifier = Modifier.animateItem()) {
-                ExperimentalNoApnBlock(state = state, actions = actions)
             }
         }
         item("wide-watchdog") {
@@ -1275,37 +1266,6 @@ private fun BusyBar(busy: BusyState, onCancel: () -> Unit) {
             modifier = Modifier.fillMaxWidth(),
             color = LocalContentColor.current,
             trackColor = LocalContentColor.current.copy(alpha = 0.24f),
-        )
-    }
-}
-
-@Composable
-private fun ExperimentalNoApnBlock(
-    state: OverrideUiState,
-    actions: OverrideActions,
-    modifier: Modifier = Modifier,
-) {
-    val rootAvailable = state.usingRoot
-    val effectiveEnabled = rootAvailable && state.preserveApnMode
-    LayerSection(
-        title = "Подмена без изменения APN (только Root)",
-        subtitle = when {
-            !rootAvailable -> "Доступно только в режиме Root (su) · в Shizuku отключено"
-            effectiveEnabled -> "Активно · родные APN прописываются отдельно для каждой SIM (и после автовосстановления)"
-            else -> "Выключено · сохраняет родные APN, VoLTE и VoWiFi по изначальному MCC/MNC каждой SIM"
-        },
-        enabled = effectiveEnabled,
-        applied = effectiveEnabled && state.selectedSim?.disguised == true,
-        accent = MaterialTheme.colorScheme.secondary,
-        controlsEnabled = rootAvailable && !state.isBusy,
-        onEnabledChange = actions.onPreserveApnModeChange,
-        modifier = modifier,
-    ) {
-        Spacer(Modifier.height(6.dp))
-        Text(
-            text = "Только для Root: после обычной подмены (и после автовосстановления/перезагрузки) автоматически считывает изначальный MCC/MNC каждой SIM-карты отдельно (SIM 1 и SIM 2 проверяются независимо друг от друга) и прописывает её родные APN (интернет, IMS для VoLTE/VoWiFi, MMS) с привязкой к ICCID конкретной SIM.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }

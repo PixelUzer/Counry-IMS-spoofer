@@ -203,7 +203,6 @@ class BootRestoreService : Service() {
                                 rootExecutor = rootExecutor,
                                 shizukuExecutor = shizukuExecutor,
                                 repository = repository,
-                                syncApns = false,
                             )
                         }
                         // After Airplane Mode is turned off, wait for SIM_STATE_READY (not just cardPresent!)
@@ -540,7 +539,6 @@ class BootRestoreService : Service() {
         rootExecutor: RootSuCommandExecutor,
         shizukuExecutor: com.riteldevelopment.carriertestoverride.data.ShizukuCommandExecutor,
         repository: OverrideRepository,
-        syncApns: Boolean = true,
     ): Boolean {
         val now = System.currentTimeMillis()
         var anyApplied = false
@@ -558,20 +556,8 @@ class BootRestoreService : Service() {
             store.honestNetworkAndSignal(),
         )
 
-        val preserveApnRoot = useRoot && syncApns && store.preserveApnMode()
         var effectiveDisguises: List<OverrideStore.SavedDisguiseConfig> = emptyList()
         val coveredByDisguiseCarrierConfig = mutableSetOf<Int>()
-
-        // Capture each SIM's real original MCC/MNC independently before spoofing if not yet recorded
-        for (sim in currentSims) {
-            if (!sim.disguised && sim.realOperatorNumeric.matches(Regex("[0-9]{5,6}"))) {
-                store.captureSimSnapshot(sim.subId, sim.realOperatorNumeric, sim.realOperatorName)
-                store.captureSlotOriginalMccMnc(sim.slotIndex, sim.realOperatorNumeric)
-                val realCountry = com.riteldevelopment.carriertestoverride.data.countryIsoForMccMnc(sim.realOperatorNumeric)
-                    .ifEmpty { sim.realCountryIso }
-                store.captureCountrySnapshot(sim.subId, realCountry)
-            }
-        }
 
         if (savedDisguises.isNotEmpty()) {
             effectiveDisguises = savedDisguises.map { disguise ->
@@ -583,54 +569,6 @@ class BootRestoreService : Service() {
                     disguise
                 }
             }
-
-            // Root-only APN preservation MUST run BEFORE CarrierConfig + setCarrierTestOverride +
-            // Pixel IMS overrides! Modifying content://telephony/carriers triggers multiple
-            // CARRIER_CONFIG_CHANGED & SUBSCRIPTIONS_CHANGED broadcasts on Pixel Android 15-17,
-            // which otherwise wipe transient CarrierConfig overrides (sim_country_iso_override)
-            // and break Google Wallet. Running idempotent per-SIM APN sync FIRST lets TelephonyProvider
-            // settle before the final spoofing + CarrierConfig pass lands cleanly on top.
-            if (preserveApnRoot && effectiveDisguises.isNotEmpty()) {
-                var anyApnMutated = false
-                for (d in effectiveDisguises) {
-                    if (!d.simIdentity || !d.mccMnc.matches(Regex("[0-9]{5,6}"))) continue
-                    val matchedSim = currentSims.firstOrNull { it.subId == d.subId }
-                        ?: currentSims.firstOrNull { it.slotIndex == d.slotIndex }
-                    val originalMccMnc = resolveOriginalMccMncForSim(
-                        store = store,
-                        subId = d.subId,
-                        slotIndex = d.slotIndex,
-                        sim = matchedSim,
-                        spoofedMccMnc = d.mccMnc,
-                    )
-                    if (originalMccMnc != null) {
-                        val out = runCatching {
-                            rootExecutor.syncOriginalApnsForSpoofedSim(
-                                subId = d.subId,
-                                slotIndex = d.slotIndex,
-                                originalMccMnc = originalMccMnc,
-                                spoofedMccMnc = d.mccMnc,
-                            )
-                        }.onFailure { t ->
-                            AppLogger.w(TAG, "Root APN sync failed for slot=${d.slotIndex} subId=${d.subId}", t)
-                        }.getOrNull()
-                        if (out != null && out.contains("APN_SYNC_OK")) {
-                            anyApnMutated = true
-                        }
-                    } else {
-                        AppLogger.w(
-                            TAG,
-                            "Root APN sync skipped for slot=${d.slotIndex} subId=${d.subId}: original MCC/MNC unknown (never borrows other slot)"
-                        )
-                    }
-                }
-                if (anyApnMutated) {
-                    // Let TelephonyProvider finish emitting CARRIER_CONFIG_CHANGED before we write
-                    // CarrierConfig + setCarrierTestOverride on top.
-                    delay(1000L)
-                }
-            }
-
             if (useRoot && effectiveDisguises.size >= 2) {
                 val first = effectiveDisguises.first()
                 if (effectiveDisguises.all { it.mccMnc == first.mccMnc && it.countryIso == first.countryIso }) {
@@ -642,6 +580,15 @@ class BootRestoreService : Service() {
                 }
             }
             try {
+                if (!useRoot) {
+                    // Capture original SIM snapshots before spoofing if not yet recorded for this subId
+                    for (sim in currentSims) {
+                        store.captureSimSnapshot(sim.subId, sim.realOperatorNumeric, sim.realOperatorName)
+                        val realCountry = com.riteldevelopment.carriertestoverride.data.countryIsoForMccMnc(sim.realOperatorNumeric)
+                            .ifEmpty { sim.realCountryIso }
+                        store.captureCountrySnapshot(sim.subId, realCountry)
+                    }
+                }
                 runCatching { repository.fastPreMaskSimIdentity(effectiveDisguises) }
 
                 for (effectiveDisguise in effectiveDisguises) {
@@ -798,8 +745,10 @@ class BootRestoreService : Service() {
             anyApplied = true
         }
 
-        // CRITICAL: Re-assert SIM MCC/MNC identity AFTER all CarrierConfig tweaks and Pixel IMS
-        // overrides have completed so CarrierConfig reloads never leave the real MCC/MNC exposed.
+        // CRITICAL: Re-assert SIM MCC/MNC identity (`setCarrierTestOverride` + slot-aware `resetprop`)
+        // AFTER all CarrierConfig tweaks and Pixel IMS overrides have completed. On stock Pixel 10,
+        // CarrierConfig reloads can cause `com.android.phone` to revert `gsm.sim.operator.numeric`
+        // back to the real Russian SIM MCC/MNC (e.g. 25011) while leaving AT&T / US in CarrierConfig.
         if (effectiveDisguises.isNotEmpty() && anyApplied) {
             runCatching { repository.fastPreMaskSimIdentity(effectiveDisguises) }
             if (useRoot) {
@@ -828,45 +777,6 @@ class BootRestoreService : Service() {
         }
 
         return anyApplied
-    }
-
-    /**
-     * Resolves ONE specific SIM's original (unspoofed) MCC/MNC strictly from that SIM's own
-     * snapshot, per-slot backup snapshot, unspoofed SIM record, or live cell-tower networkOperator
-     * for that exact subId/slot — NEVER borrowing slot 0's operator for slot 1 or vice versa.
-     */
-    private fun resolveOriginalMccMncForSim(
-        store: OverrideStore,
-        subId: Int,
-        slotIndex: Int,
-        sim: com.riteldevelopment.carriertestoverride.data.SimInfo?,
-        spoofedMccMnc: String,
-    ): String? {
-        val validRegex = Regex("[0-9]{5,6}")
-        fun accept(candidate: String?): String? {
-            val v = candidate?.trim().orEmpty()
-            return if (v.matches(validRegex) && !v.equals(spoofedMccMnc, ignoreCase = true)) v else null
-        }
-
-        accept(store.snapshot(subId).mccMnc)?.let { return it }
-        accept(store.slotOriginalMccMnc(slotIndex))?.let { return it }
-        if (sim != null && !sim.disguised) {
-            accept(sim.realOperatorNumeric)?.let { return it }
-        }
-        val tm = getSystemService(android.telephony.TelephonyManager::class.java)
-        val subNetOp = runCatching {
-            tm?.createForSubscriptionId(subId)?.networkOperator
-        }.getOrNull()
-        accept(subNetOp)?.let { return it }
-
-        val slotNetProp = runCatching {
-            val sp = Class.forName("android.os.SystemProperties")
-            val get = sp.getMethod("get", String::class.java, String::class.java)
-            val raw = (get.invoke(null, "gsm.operator.numeric", "") as? String).orEmpty().trim()
-            val parts = raw.split(",")
-            parts.getOrNull(slotIndex)?.trim()
-        }.getOrNull()
-        return accept(slotNetProp)
     }
 
     private fun buildForegroundNotification(text: String): Notification {

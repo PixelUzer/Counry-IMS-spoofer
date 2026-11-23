@@ -202,20 +202,6 @@ public final class RuntimeProbe {
             System.out.println("IMS_REGISTERED=" + reg);
             return;
         }
-        if ("apn-sync".equals(command) && args.length == 5) {
-            System.out.println(ApnPreserver.syncOriginalApns(
-                    Integer.parseInt(args[1]),
-                    Integer.parseInt(args[2]),
-                    args[3],
-                    args[4]));
-            return;
-        }
-        if ("apn-clear".equals(command) && args.length == 3) {
-            System.out.println(ApnPreserver.clearAutoApns(
-                    Integer.parseInt(args[1]),
-                    Integer.parseInt(args[2])));
-            return;
-        }
         if ("apn-inject".equals(command) && args.length == 5) {
             System.out.println("APN_INJECTED subId=" + args[1] + " mccmnc=" + args[2]
                     + " name=" + args[3] + " apn=" + args[4]);
@@ -231,7 +217,6 @@ public final class RuntimeProbe {
                 + " | apply-full SUB_ID MCCMNC IMSI NAME ISO SIM_BOOL CTY_BOOL NAME_BOOL"
                 + " | restore-full SUB_ID MCCMNC SPN ISO DISP SRC NET_LIVE SIM_BOOL CTY_BOOL"
                 + " | ims-apply SUB_IDS_CSV FLAGS_SPEC | ims-reset SUB_IDS_CSV | ims-status SUB_ID"
-                + " | apn-sync SUB_ID SLOT_INDEX ORIG_MCCMNC SPOOF_MCCMNC | apn-clear SUB_ID SLOT_INDEX"
                 + " | apn-inject SUB_ID MCCMNC NAME APN"
                 + " | ims-state SUB_ID | sim-fingerprint SUB_ID | ims-restart SLOT_INDEX"
                 + " | uicc-refresh SUB_ID"

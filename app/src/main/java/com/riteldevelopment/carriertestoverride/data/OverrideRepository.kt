@@ -176,7 +176,6 @@ class OverrideRepository(
             if (replacedCard) sim.countryIso else sim.realCountryIso
         }
         store.captureSimSnapshot(sim.subId, realNumeric, realName)
-        store.captureSlotOriginalMccMnc(sim.slotIndex, realNumeric, overwriteIfDifferent = replacedCard)
         store.captureCountrySnapshot(
             sim.subId,
             realCountry,
