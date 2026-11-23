@@ -176,7 +176,9 @@ object SpoofWatchdog {
             val rawTmIso = runCatching { subTm?.simCountryIso.orEmpty() }.getOrDefault("")
             val rawPropIso = readSlotSystemProp("gsm.sim.operator.iso-country", sim.slotIndex)
 
-            if (saved.simIdentity && saved.mccMnc.isNotBlank()) {
+            val skipMccCheckForNonRootNoApn =
+                store.preserveApnMode() && store.privilegeMode() == PrivilegeMode.SHIZUKU
+            if (saved.simIdentity && saved.mccMnc.isNotBlank() && !skipMccCheckForNonRootNoApn) {
                 val tmMismatch = rawTmNumeric.isNotBlank() &&
                     !rawTmNumeric.equals(saved.mccMnc, ignoreCase = true)
                 val propMismatch = rawPropNumeric.isNotBlank() &&

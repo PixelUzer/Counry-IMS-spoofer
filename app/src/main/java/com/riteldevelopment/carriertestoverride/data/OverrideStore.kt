@@ -404,6 +404,9 @@ class OverrideStore(context: Context) {
     val spoofWatchdogEnabled: Boolean
         get() = spoofWatchdogEnabled()
 
+    val preserveApnMode: Boolean
+        get() = preserveApnMode()
+
     fun privilegeMode(): PrivilegeMode {
         val raw = prefs.getString(PRIVILEGE_MODE, PrivilegeMode.ROOT.name).orEmpty()
         return runCatching { PrivilegeMode.valueOf(raw) }.getOrDefault(PrivilegeMode.ROOT)
@@ -433,6 +436,18 @@ class OverrideStore(context: Context) {
 
     fun setSpoofWatchdogEnabled(enabled: Boolean) {
         prefs.edit(commit = true) { putBoolean(SPOOF_WATCHDOG_ENABLED, enabled) }
+    }
+
+    /**
+     * Experimental APN-safe spoofing mode: avoids calling `ITelephony.setCarrierTestOverride` /
+     * `refreshUiccProfile` on `IccRecords` so carrier APNs, VoLTE, VoWiFi, and IMS profiles
+     * are never disrupted. In Root mode, spoofs `gsm.sim.operator.*` via `resetprop` + `CarrierConfig`;
+     * in Shizuku mode, applies `CarrierConfig` only.
+     */
+    fun preserveApnMode(): Boolean = prefs.getBoolean(PRESERVE_APN_MODE, false)
+
+    fun setPreserveApnMode(enabled: Boolean) {
+        prefs.edit(commit = true) { putBoolean(PRESERVE_APN_MODE, enabled) }
     }
 
     /** Delay in seconds after boot before spoofing is automatically restored (default 15s). */
@@ -745,6 +760,7 @@ class OverrideStore(context: Context) {
         private const val AUTO_RESTORE_ON_BOOT = "auto_restore_on_boot"
         private const val BOOT_RADIO_HOLD_ENABLED = "boot_radio_hold_enabled"
         private const val SPOOF_WATCHDOG_ENABLED = "spoof_watchdog_enabled"
+        private const val PRESERVE_APN_MODE = "preserve_apn_mode_bool"
         private const val BOOT_RESTORE_DELAY_SECONDS = "boot_restore_delay_seconds"
         private const val AUTO_RESTART_INTERVAL_MINUTES = "auto_restart_interval_minutes"
 

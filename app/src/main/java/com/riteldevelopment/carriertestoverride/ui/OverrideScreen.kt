@@ -157,6 +157,9 @@ data class OverrideActions(
     val onAutoRestoreOnBootChange: (Boolean) -> Unit = {},
     val onBootRadioHoldChange: (Boolean) -> Unit = {},
     val onSpoofWatchdogChange: (Boolean) -> Unit = {},
+    val onPreserveApnModeChange: (Boolean) -> Unit = {},
+    val onApplyPreserveApn: () -> Unit = {},
+    val onApplyBothSimsPreserveApn: () -> Unit = {},
     val onBootRestoreDelayChange: (Int) -> Unit = {},
     val onAutoRestartIntervalChange: (Int) -> Unit = {},
     val onInflateSignalStrengthChange: (Boolean) -> Unit = {},
@@ -372,6 +375,9 @@ private fun CompactBody(
         item("layer-sim") {
             NetworkLayer(state = state, actions = actions, modifier = Modifier.animateItem())
         }
+        item("experimental-no-apn") {
+            ExperimentalNoApnBlock(state = state, actions = actions, modifier = Modifier.animateItem())
+        }
         item("watchdog") {
             WatchdogBlock(state = state, actions = actions, modifier = Modifier.animateItem())
         }
@@ -461,6 +467,11 @@ private fun WideBody(
                         modifier = Modifier.weight(1f),
                     )
                 }
+            }
+        }
+        item("wide-experimental-no-apn") {
+            WideContainer(modifier = Modifier.animateItem()) {
+                ExperimentalNoApnBlock(state = state, actions = actions)
             }
         }
         item("wide-watchdog") {
@@ -1267,6 +1278,113 @@ private fun BusyBar(busy: BusyState, onCancel: () -> Unit) {
             color = LocalContentColor.current,
             trackColor = LocalContentColor.current.copy(alpha = 0.24f),
         )
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun ExperimentalNoApnBlock(
+    state: OverrideUiState,
+    actions: OverrideActions,
+    modifier: Modifier = Modifier,
+) {
+    val selectedSlotNumber = (state.selectedSim?.slotIndex ?: 0) + 1
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (state.preserveApnMode) {
+                MaterialTheme.colorScheme.secondary.copy(alpha = 0.65f)
+            } else {
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+            },
+        ),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .toggleable(
+                        value = state.preserveApnMode,
+                        enabled = !state.isBusy,
+                        role = Role.Switch,
+                        onValueChange = actions.onPreserveApnModeChange,
+                    ),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Эксперимент: подмена без изменения APN",
+                        style = MaterialTheme.typography.titleSmallEmphasized,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = if (state.preserveApnMode) {
+                            "Режим активен · автовосстановление и watchdog тоже не трогают APN"
+                        } else {
+                            "Сохраняет родные APN, VoLTE, VoWiFi и IMS (без setCarrierTestOverride)"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (state.preserveApnMode) {
+                            MaterialTheme.colorScheme.secondary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Switch(
+                    checked = state.preserveApnMode,
+                    onCheckedChange = null,
+                    enabled = !state.isBusy,
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = if (state.usingRoot) {
+                    "Root: не вызывает setCarrierTestOverride на SIM (IccRecords и база APN остаются родными — VoLTE, VoWiFi, IMS и мобильный интернет не ломаются). Подменяет gsm.sim.operator.* через resetprop (MCC/MNC, страна и имя для приложений) + CarrierConfig."
+                } else {
+                    "Shizuku (без Root): применяет только CarrierConfig (страна SIM и имя оператора) без setCarrierTestOverride. Родные APN, VoLTE и VoWiFi полностью сохраняются, но MCC/MNC останется родным (для подмены MCC/MNC без сброса APN нужен Root)."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(10.dp))
+            Button(
+                onClick = actions.onApplyPreserveApn,
+                enabled = !state.isBusy && state.selectedSim != null && state.selectedSim?.flags?.uncertain != true,
+                shapes = ButtonDefaults.shapes(),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = "Подменить без изменения APN (SIM $selectedSlotNumber)",
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (state.sims.size >= 2) {
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = actions.onApplyBothSimsPreserveApn,
+                    enabled = !state.isBusy && state.sims.none { it.flags.uncertain },
+                    shapes = ButtonDefaults.shapes(),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = "Обе SIM без изменения APN (SIM 1 + SIM 2)",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
     }
 }
 

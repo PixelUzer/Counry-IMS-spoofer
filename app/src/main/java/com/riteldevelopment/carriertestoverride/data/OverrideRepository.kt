@@ -155,6 +155,149 @@ class OverrideRepository(
         )
     }
 
+    /**
+     * Experimental APN-safe spoofing for one SIM: writes ONLY the CarrierConfig country/name/tweaks
+     * overlay without calling `ITelephony.setCarrierTestOverride` or `refreshUiccProfile` on `IccRecords`,
+     * leaving the operator's APNs, VoLTE, VoWiFi, and IMS profile untouched. (Caller applies slot-aware
+     * `resetprop gsm.sim.operator.*` in Root mode right after.)
+     */
+    suspend fun applyPreserveApn(
+        sim: SimInfo,
+        target: RegionTarget,
+        layers: LayerSelection,
+        onStage: (Stage) -> Unit,
+        presetId: String? = null,
+        willSpoofPropsViaRoot: Boolean = false,
+    ): OperationOutcome {
+        val service = connect(onStage)
+        return applyPreserveApnWithService(
+            service = service,
+            sim = sim,
+            target = target,
+            layers = layers,
+            presetId = presetId,
+            willSpoofPropsViaRoot = willSpoofPropsViaRoot,
+            onStage = onStage,
+        )
+    }
+
+    suspend fun applyBothSimsPreserveApn(
+        sims: List<SimInfo>,
+        target: RegionTarget,
+        layers: LayerSelection,
+        presetId: String?,
+        willSpoofPropsViaRoot: Boolean,
+        onStage: (Stage) -> Unit,
+    ): OperationOutcome {
+        val service = connect(onStage)
+        val outcomes = mutableListOf<OperationOutcome>()
+        for (sim in sims) {
+            outcomes += applyPreserveApnWithService(
+                service = service,
+                sim = sim,
+                target = target,
+                layers = layers,
+                presetId = presetId,
+                willSpoofPropsViaRoot = willSpoofPropsViaRoot,
+                onStage = onStage,
+            )
+        }
+        val combinedMessage = outcomes.mapIndexed { idx, out ->
+            "=== SIM ${idx + 1} (subId=${out.subId}) [APN-Safe] ===\n${out.message}"
+        }.joinToString("\n\n")
+        return OperationOutcome(
+            kind = OperationKind.APPLY,
+            subId = sims.firstOrNull()?.subId ?: -1,
+            message = combinedMessage,
+            probe = null,
+            isError = outcomes.any { it.isError },
+            simLayerFailed = false,
+            countryLayerFailed = outcomes.any { it.countryLayerFailed },
+            imsUnregistered = outcomes.any { it.imsUnregistered },
+            imsRecoveryUnconfirmed = outcomes.any { it.imsRecoveryUnconfirmed },
+        )
+    }
+
+    private suspend fun applyPreserveApnWithService(
+        service: ICarrierOverrideService,
+        sim: SimInfo,
+        target: RegionTarget,
+        layers: LayerSelection,
+        presetId: String?,
+        willSpoofPropsViaRoot: Boolean,
+        onStage: (Stage) -> Unit,
+    ): OperationOutcome {
+        val fingerprint = withContext(io) {
+            runCatching { service.readSimFingerprint(sim.subId) }.getOrNull()
+        }
+        store.reconcileUnboundState(sim.subId, fingerprint)
+        val replacedCard = store.prepareForApply(sim.subId, fingerprint)
+        if (fingerprint == null) store.markFingerprintUnavailable(sim.subId)
+
+        val realNumeric = if (replacedCard) sim.operatorNumeric else sim.realOperatorNumeric
+        val realName = if (replacedCard) sim.operatorName else sim.realOperatorName
+        val realCountry = countryIsoForMccMnc(realNumeric).ifEmpty {
+            if (replacedCard) sim.countryIso else sim.realCountryIso
+        }
+        store.captureSimSnapshot(sim.subId, realNumeric, realName)
+        store.captureCountrySnapshot(sim.subId, realCountry)
+        if (replacedCard || !sim.flags.any) captureDisplayName(service, sim.subId)
+
+        val effectiveCountryLayer = layers.appCountry || !willSpoofPropsViaRoot
+        val effectiveSimFlag = willSpoofPropsViaRoot && layers.simIdentity
+        val inflate = store.inflateSignalStrength()
+        val ltePlus = store.forceLtePlusAggregation()
+        val honest = store.honestNetworkAndSignal()
+        CarrierConfigBridge.setAospTweaksState(inflate, ltePlus, honest)
+        withContext(io) {
+            runCatching { service.syncCarrierTweaks(inflate, ltePlus, honest) }
+        }
+        AppLogger.i(
+            "OverrideRepo",
+            "applyPreserveApn subId=${sim.subId} slot=${sim.slotIndex} iso=${target.countryIso} carrier=${target.carrierName} rootProps=$willSpoofPropsViaRoot (setCarrierTestOverride SKIPPED)"
+        )
+        onStage(Stage.RUNNING)
+        return runOperation(
+            kind = OperationKind.APPLY,
+            subId = sim.subId,
+            service = service,
+            withProbe = false,
+            reconcile = { outcome ->
+                if (outcome.reportedLayers && !outcome.countryLayerFailed && !outcome.isError) {
+                    store.setFlags(
+                        subId = sim.subId,
+                        simIdentity = effectiveSimFlag,
+                        appCountry = effectiveCountryLayer,
+                    )
+                    store.saveDisguiseConfig(
+                        OverrideStore.SavedDisguiseConfig(
+                            subId = sim.subId,
+                            slotIndex = sim.slotIndex,
+                            mccMnc = target.mccMnc,
+                            countryIso = target.countryIso,
+                            carrierName = target.carrierName,
+                            presetId = presetId,
+                            simIdentity = effectiveSimFlag,
+                            appCountry = effectiveCountryLayer,
+                            carrierNameOverride = layers.carrierNameOverride,
+                        )
+                    )
+                }
+            },
+        ) {
+            it.applyRegionOverride(
+                sim.subId,
+                target.mccMnc,
+                target.testImsi,
+                target.carrierName,
+                target.countryIso.lowercase(Locale.ROOT),
+                false, // NEVER invoke ITelephony.setCarrierTestOverride / refreshUiccProfile -> keeps APN & VoLTE intact
+                effectiveCountryLayer,
+                layers.carrierNameOverride,
+            )
+        }
+    }
+
     private suspend fun applyWithService(
         service: ICarrierOverrideService,
         sim: SimInfo,
@@ -313,6 +456,8 @@ class OverrideRepository(
             store.forceLtePlusAggregation(),
             store.honestNetworkAndSignal(),
         )
+        val skipIccRestore = store.preserveApnMode()
+        val effectiveRestoreSim = restoreSimIdentity && !skipIccRestore
         onStage(Stage.RUNNING)
         return runOperation(
             kind = OperationKind.RESTORE,
@@ -338,8 +483,8 @@ class OverrideRepository(
                 snapshot.countryIso ?: sim.realCountryIso,
                 snapshot.displayName,
                 snapshot.displayNameSource,
-                networkMayBeLive(flagsBefore),
-                restoreSimIdentity,
+                networkMayBeLive(flagsBefore) && !skipIccRestore,
+                effectiveRestoreSim,
                 clearAppCountry,
             )
         }

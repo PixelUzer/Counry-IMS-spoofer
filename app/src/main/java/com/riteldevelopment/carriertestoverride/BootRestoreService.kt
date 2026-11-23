@@ -556,6 +556,7 @@ class BootRestoreService : Service() {
             store.honestNetworkAndSignal(),
         )
 
+        val preserveApn = store.preserveApnMode()
         var effectiveDisguises: List<OverrideStore.SavedDisguiseConfig> = emptyList()
         val coveredByDisguiseCarrierConfig = mutableSetOf<Int>()
 
@@ -580,7 +581,7 @@ class BootRestoreService : Service() {
                 }
             }
             try {
-                if (!useRoot) {
+                if (!useRoot || preserveApn) {
                     // Capture original SIM snapshots before spoofing if not yet recorded for this subId
                     for (sim in currentSims) {
                         store.captureSimSnapshot(sim.subId, sim.realOperatorNumeric, sim.realOperatorName)
@@ -589,7 +590,11 @@ class BootRestoreService : Service() {
                         store.captureCountrySnapshot(sim.subId, realCountry)
                     }
                 }
-                runCatching { repository.fastPreMaskSimIdentity(effectiveDisguises) }
+                if (!preserveApn) {
+                    runCatching { repository.fastPreMaskSimIdentity(effectiveDisguises) }
+                } else {
+                    AppLogger.i(TAG, "preserveApnMode=true: skipping setCarrierTestOverride to protect APN/VoLTE")
+                }
 
                 for (effectiveDisguise in effectiveDisguises) {
                     if (useRoot) {
@@ -601,21 +606,31 @@ class BootRestoreService : Service() {
                             carrierName = effectiveDisguise.carrierName,
                         )
                     }
+                    val disguiseToApply = if (preserveApn) {
+                        effectiveDisguise.copy(simIdentity = false, appCountry = true)
+                    } else {
+                        effectiveDisguise
+                    }
                     val outcome = runCatching {
-                        repository.restoreSavedDisguiseAfterBoot(effectiveDisguise)
+                        repository.restoreSavedDisguiseAfterBoot(disguiseToApply)
                     }.onFailure { t ->
                         AppLogger.e(TAG, "Failed restoring disguise for subId=${effectiveDisguise.subId}", t)
                     }.getOrNull()
 
                     if (outcome != null && !outcome.isError) {
                         anyApplied = true
-                        if (effectiveDisguise.appCountry && !outcome.countryLayerFailed) {
+                        if (disguiseToApply.appCountry && !outcome.countryLayerFailed) {
                             coveredByDisguiseCarrierConfig.add(effectiveDisguise.subId)
+                        }
+                        val effectiveSimFlag = if (preserveApn) {
+                            useRoot && effectiveDisguise.simIdentity
+                        } else {
+                            effectiveDisguise.simIdentity
                         }
                         store.setFlags(
                             subId = effectiveDisguise.subId,
-                            simIdentity = effectiveDisguise.simIdentity,
-                            appCountry = effectiveDisguise.appCountry,
+                            simIdentity = effectiveSimFlag,
+                            appCountry = disguiseToApply.appCountry,
                         )
                         store.saveDisguiseConfig(effectiveDisguise)
                     } else if (useRoot) {
@@ -629,7 +644,9 @@ class BootRestoreService : Service() {
                 }
             } finally {
                 if (!useRoot && anyApplied) {
-                    runCatching { repository.fastPreMaskSimIdentity(effectiveDisguises) }
+                    if (!preserveApn) {
+                        runCatching { repository.fastPreMaskSimIdentity(effectiveDisguises) }
+                    }
                     val primaryIso = effectiveDisguises.firstOrNull()?.countryIso.orEmpty()
                     runCatching { repository.refreshGoogleServicesAfterBootSpoof(primaryIso) }
                 }
@@ -649,14 +666,14 @@ class BootRestoreService : Service() {
                         val sim = postScan.firstOrNull { it.subId == d.subId || it.slotIndex == d.slotIndex }
                         if (sim == null) {
                             true
-                        } else if (d.simIdentity && d.mccMnc.isNotBlank()) {
+                        } else if (!preserveApn && d.simIdentity && d.mccMnc.isNotBlank()) {
                             sim.operatorNumeric.equals(d.mccMnc, ignoreCase = true) || sim.disguised
                         } else {
                             sim.disguised
                         }
                     }
                     if (verified) break
-                    if (poll == 2) {
+                    if (poll == 2 && !preserveApn) {
                         runCatching { repository.fastPreMaskSimIdentity(effectiveDisguises) }
                     }
                 }
@@ -745,12 +762,14 @@ class BootRestoreService : Service() {
             anyApplied = true
         }
 
-        // CRITICAL: Re-assert SIM MCC/MNC identity (`setCarrierTestOverride` + slot-aware `resetprop`)
-        // AFTER all CarrierConfig tweaks and Pixel IMS overrides have completed. On stock Pixel 10,
-        // CarrierConfig reloads can cause `com.android.phone` to revert `gsm.sim.operator.numeric`
-        // back to the real Russian SIM MCC/MNC (e.g. 25011) while leaving AT&T / US in CarrierConfig.
+        // CRITICAL: Re-assert SIM MCC/MNC identity AFTER all CarrierConfig tweaks and Pixel IMS
+        // overrides have completed. In normal mode, re-assert both `setCarrierTestOverride` and
+        // slot-aware `resetprop`; in experimental `preserveApn` mode, re-assert ONLY slot-aware
+        // `resetprop` (Root) so IccRecords / APN / VoLTE are never disturbed.
         if (effectiveDisguises.isNotEmpty() && anyApplied) {
-            runCatching { repository.fastPreMaskSimIdentity(effectiveDisguises) }
+            if (!preserveApn) {
+                runCatching { repository.fastPreMaskSimIdentity(effectiveDisguises) }
+            }
             if (useRoot) {
                 if (effectiveDisguises.size >= 2 &&
                     effectiveDisguises.all { it.mccMnc == effectiveDisguises.first().mccMnc && it.countryIso == effectiveDisguises.first().countryIso }

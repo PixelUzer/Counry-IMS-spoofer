@@ -191,6 +191,7 @@ data class OverrideUiState(
     val autoRestoreOnBoot: Boolean = true,
     val bootRadioHoldEnabled: Boolean = true,
     val spoofWatchdogEnabled: Boolean = true,
+    val preserveApnMode: Boolean = false,
     val bootRestoreDelaySeconds: Int = 15,
     val autoRestartIntervalMinutes: Int = 0,
     val inflateSignalStrength: Boolean = false,
