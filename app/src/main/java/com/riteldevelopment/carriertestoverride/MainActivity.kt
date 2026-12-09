@@ -148,6 +148,7 @@ class MainActivity : ComponentActivity() {
                         onClearLogs = viewModel::clearLogs,
                         onCheckUpdates = { viewModel.checkForUpdates(openDialog = true) },
                         onOpenUpdateDialog = viewModel::openUpdateDialog,
+                        onSaveUpdateRepo = viewModel::setUpdateGithubRepo,
                         onDownloadUpdate = viewModel::downloadAndInstallUpdate,
                         onInstallDownloadedApk = viewModel::installDownloadedApk,
                         onOpenReleasePage = viewModel::openReleasePage,

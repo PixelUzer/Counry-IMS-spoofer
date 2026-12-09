@@ -106,6 +106,7 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
             } ?: store.editorLayers(),
             recentPresetIds = initialRecentPresetIds,
             overlayPermissionGranted = canDrawOverlays(),
+            updateGithubRepo = AppUpdater.resolveRepoSlug(store.customUpdateGithubRepo()),
         )
     )
     val state: StateFlow<OverrideUiState> = _state.asStateFlow()
@@ -507,9 +508,23 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun openGitHubProject() = openExternalUrl(GITHUB_PROJECT_URL)
+    fun openGitHubProject() {
+        val url = AppUpdater.projectUrl(resolveUpdateRepoSlug())
+        if (url.isNotEmpty()) {
+            openExternalUrl(url)
+        } else {
+            openUpdateDialog()
+        }
+    }
 
-    fun openGitHubIssue() = openExternalUrl(GITHUB_ISSUE_URL)
+    fun openGitHubIssue() {
+        val url = AppUpdater.issuesUrl(resolveUpdateRepoSlug())
+        if (url.isNotEmpty()) {
+            openExternalUrl(url)
+        } else {
+            openUpdateDialog()
+        }
+    }
 
     private fun openExternalUrl(url: String) {
         val context = getApplication<Application>()
@@ -1608,6 +1623,38 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
 
     // ---------------------------------------------------------------- github releases updater
 
+    private fun resolveUpdateRepoSlug(): String =
+        AppUpdater.resolveRepoSlug(store.customUpdateGithubRepo())
+
+    fun setUpdateGithubRepo(rawRepo: String) {
+        val trimmed = rawRepo.trim()
+        if (trimmed.isEmpty()) {
+            store.setCustomUpdateGithubRepo("")
+            val autoRepo = AppUpdater.resolveRepoSlug("")
+            _state.update { it.copy(updateGithubRepo = autoRepo) }
+            checkForUpdates(openDialog = true)
+            return
+        }
+        val normalized = AppUpdater.normalizeRepoSlug(trimmed)
+        if (normalized.isEmpty()) {
+            val currentSlug = resolveUpdateRepoSlug()
+            _state.update {
+                it.copy(
+                    appUpdate = AppUpdateUiState.Error(
+                        message = "Укажите репозиторий в формате владелец/репозиторий или ссылку https://github.com/владелец/репозиторий",
+                        releasesUrl = AppUpdater.releasesUrl(currentSlug),
+                        repoSlug = currentSlug,
+                    ),
+                    dialog = DialogRequest.AppUpdate,
+                )
+            }
+            return
+        }
+        store.setCustomUpdateGithubRepo(normalized)
+        _state.update { it.copy(updateGithubRepo = normalized) }
+        checkForUpdates(openDialog = true)
+    }
+
     fun openUpdateDialog() {
         val current = _state.value.appUpdate
         if (current is AppUpdateUiState.Idle) {
@@ -1625,23 +1672,37 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
             }
             return
         }
+        val repoSlug = resolveUpdateRepoSlug()
+        _state.update { it.copy(updateGithubRepo = repoSlug) }
+        if (repoSlug.isEmpty()) {
+            if (openDialog) {
+                _state.update {
+                    it.copy(
+                        appUpdate = AppUpdateUiState.RepoNotConfigured,
+                        dialog = DialogRequest.AppUpdate,
+                    )
+                }
+            }
+            return
+        }
         updateJob?.cancel()
         if (openDialog) {
             _state.update {
                 it.copy(
-                    appUpdate = AppUpdateUiState.Checking,
+                    appUpdate = AppUpdateUiState.Checking(repoSlug = repoSlug),
                     dialog = DialogRequest.AppUpdate,
                 )
             }
         }
         updateJob = viewModelScope.launch {
-            when (val res = AppUpdater.checkForUpdate(BuildConfig.VERSION_NAME)) {
+            when (val res = AppUpdater.checkForUpdate(BuildConfig.VERSION_NAME, repoSlug)) {
                 is UpdateCheckResult.UpdateAvailable -> {
                     _state.update {
                         it.copy(
                             appUpdate = AppUpdateUiState.Available(
                                 release = res.release,
                                 currentVersion = res.currentVersion,
+                                repoSlug = res.repoSlug,
                             ),
                             dialog = if (openDialog) DialogRequest.AppUpdate else it.dialog,
                         )
@@ -1655,6 +1716,8 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
                                     currentVersion = res.currentVersion,
                                     latestTag = res.latestTag,
                                     releaseUrl = res.releaseUrl,
+                                    repoSlug = res.repoSlug,
+                                    latestRelease = res.latestRelease,
                                 )
                             } else {
                                 AppUpdateUiState.Idle
@@ -1666,10 +1729,20 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
                     _state.update {
                         it.copy(
                             appUpdate = if (openDialog) {
-                                AppUpdateUiState.NoReleases(res.releasesUrl)
+                                AppUpdateUiState.NoReleases(
+                                    releasesUrl = res.releasesUrl,
+                                    repoSlug = res.repoSlug,
+                                )
                             } else {
                                 AppUpdateUiState.Idle
                             }
+                        )
+                    }
+                }
+                UpdateCheckResult.RepoNotConfigured -> {
+                    _state.update {
+                        it.copy(
+                            appUpdate = if (openDialog) AppUpdateUiState.RepoNotConfigured else AppUpdateUiState.Idle,
                         )
                     }
                 }
@@ -1680,6 +1753,7 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
                                 AppUpdateUiState.Error(
                                     message = res.message,
                                     releasesUrl = res.releasesUrl,
+                                    repoSlug = res.repoSlug,
                                 )
                             } else {
                                 AppUpdateUiState.Idle
@@ -1692,16 +1766,23 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun downloadAndInstallUpdate(release: GitHubRelease) {
+        val repoSlug = resolveUpdateRepoSlug()
+        val fallbackReleases = AppUpdater.releasesUrl(repoSlug)
         val asset = release.apkAsset
         if (asset == null) {
-            openExternalUrl(release.htmlUrl.ifBlank { AppUpdater.RELEASES_PAGE_URL })
+            val targetUrl = release.htmlUrl.ifBlank { fallbackReleases }
+            if (targetUrl.isNotEmpty()) openExternalUrl(targetUrl)
             return
         }
         if (_state.value.appUpdate is AppUpdateUiState.Downloading) return
         updateJob?.cancel()
         _state.update {
             it.copy(
-                appUpdate = AppUpdateUiState.Downloading(release = release, progressPercent = 0),
+                appUpdate = AppUpdateUiState.Downloading(
+                    release = release,
+                    progressPercent = 0,
+                    repoSlug = repoSlug,
+                ),
                 dialog = DialogRequest.AppUpdate,
             )
         }
@@ -1711,7 +1792,13 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
                 AppUpdater.downloadApk(app, asset) { pct ->
                     _state.update { cur ->
                         if (cur.appUpdate is AppUpdateUiState.Downloading) {
-                            cur.copy(appUpdate = AppUpdateUiState.Downloading(release = release, progressPercent = pct))
+                            cur.copy(
+                                appUpdate = AppUpdateUiState.Downloading(
+                                    release = release,
+                                    progressPercent = pct,
+                                    repoSlug = repoSlug,
+                                )
+                            )
                         } else {
                             cur
                         }
@@ -1727,6 +1814,7 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
                                 release = release,
                                 apkPath = apkFile.absolutePath,
                                 needsInstallPermission = !launched,
+                                repoSlug = repoSlug,
                             )
                         )
                     }
@@ -1738,6 +1826,7 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
                                 release = release,
                                 apkPath = apkFile.absolutePath,
                                 needsInstallPermission = true,
+                                repoSlug = repoSlug,
                             )
                         )
                     }
@@ -1748,7 +1837,8 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
                     it.copy(
                         appUpdate = AppUpdateUiState.Error(
                             message = "Не удалось скачать APK: ${t.message ?: t.javaClass.simpleName}",
-                            releasesUrl = release.htmlUrl.ifBlank { AppUpdater.RELEASES_PAGE_URL },
+                            releasesUrl = release.htmlUrl.ifBlank { fallbackReleases },
+                            repoSlug = repoSlug,
                         )
                     )
                 }
@@ -1757,6 +1847,7 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun installDownloadedApk(release: GitHubRelease, apkPath: String) {
+        val repoSlug = resolveUpdateRepoSlug()
         val app = getApplication<Application>()
         val file = java.io.File(apkPath)
         if (!file.exists()) {
@@ -1771,6 +1862,7 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
                         release = release,
                         apkPath = apkPath,
                         needsInstallPermission = true,
+                        repoSlug = repoSlug,
                     )
                 )
             }
@@ -1783,13 +1875,17 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
                     release = release,
                     apkPath = apkPath,
                     needsInstallPermission = !launched,
+                    repoSlug = repoSlug,
                 )
             )
         }
     }
 
     fun openReleasePage(url: String) {
-        openExternalUrl(url.ifBlank { AppUpdater.RELEASES_PAGE_URL })
+        val target = url.ifBlank { AppUpdater.releasesUrl(resolveUpdateRepoSlug()) }
+        if (target.isNotEmpty()) {
+            openExternalUrl(target)
+        }
     }
 
     /**
@@ -2108,9 +2204,6 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
         const val MAX_NAME = 80
         const val SIM_REFRESH_ATTEMPTS = 7
         const val SIM_REFRESH_INTERVAL_MS = 800L
-        const val GITHUB_PROJECT_URL = "https://github.com/Ritel-T/SamsungRegionOverride"
-        const val GITHUB_ISSUE_URL =
-            "https://github.com/Ritel-T/SamsungRegionOverride/issues/new?template=bug-report.yml"
     }
 }
 

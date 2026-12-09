@@ -517,6 +517,18 @@ class OverrideStore(context: Context) {
         }
     }
 
+    /** Optional user-specified GitHub `owner/repo` for checking Releases if auto-detection is empty or overridden. */
+    fun customUpdateGithubRepo(): String =
+        prefs.getString(CUSTOM_UPDATE_GITHUB_REPO, "").orEmpty().trim()
+
+    fun setCustomUpdateGithubRepo(repoSlug: String) {
+        val clean = repoSlug.trim()
+        prefs.edit(commit = true) {
+            if (clean.isEmpty()) remove(CUSTOM_UPDATE_GITHUB_REPO)
+            else putString(CUSTOM_UPDATE_GITHUB_REPO, clean)
+        }
+    }
+
     /** Delay in seconds after boot before spoofing is automatically restored (default 15s). */
     fun bootRestoreDelaySeconds(): Int =
         prefs.getInt(BOOT_RESTORE_DELAY_SECONDS, DEFAULT_BOOT_DELAY_SECONDS).coerceIn(0, 600)
@@ -832,6 +844,7 @@ class OverrideStore(context: Context) {
         private const val ORIG_NET_OPERATOR_NUMERIC = "orig_net_operator_numeric"
         private const val ORIG_NET_OPERATOR_ISO = "orig_net_operator_iso"
         private const val ORIG_NET_OPERATOR_ALPHA = "orig_net_operator_alpha"
+        private const val CUSTOM_UPDATE_GITHUB_REPO = "custom_update_github_repo"
         private const val BOOT_RESTORE_DELAY_SECONDS = "boot_restore_delay_seconds"
         private const val AUTO_RESTART_INTERVAL_MINUTES = "auto_restart_interval_minutes"
 

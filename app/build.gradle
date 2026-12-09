@@ -16,6 +16,27 @@ def releaseSigningConfigured = [
         releaseKeyPassword,
 ].every { it != null && !it.isBlank() }
 
+def githubRepoFromProp = providers.gradleProperty("githubRepository").orNull?.trim()
+def githubRepoFromEnv = providers.environmentVariable("GITHUB_REPOSITORY").orNull?.trim()
+def githubRepoFromGit = ""
+try {
+    def gitRemoteOut = providers.exec {
+        commandLine("git", "config", "--get", "remote.origin.url")
+        ignoreExitValue = true
+    }.standardOutput.asText.orNull?.trim()
+    if (gitRemoteOut) {
+        def matcher = (gitRemoteOut =~ /github\.com[:\/]([^\/\s]+\/[^\/\s]+?)(?:\.git)?$/)
+        if (matcher.find()) {
+            githubRepoFromGit = matcher.group(1)
+        }
+    }
+} catch (Throwable ignored) {
+    githubRepoFromGit = ""
+}
+def resolvedGithubRepo = [githubRepoFromProp, githubRepoFromEnv, githubRepoFromGit]
+        .find { it != null && !it.isBlank() && it.contains("/") } ?: ""
+def escapedGithubRepo = resolvedGithubRepo.replace("\\", "\\\\").replace("\"", "\\\"")
+
 android {
     namespace = "com.riteldevelopment.carriertestoverride"
     // material3 1.5.0 and Compose 1.12 both declare a minimum compileSdk of 37.
@@ -28,6 +49,7 @@ android {
         targetSdk = 34
         versionCode = 17
         versionName = "4.2.2-root-pixel-ims"
+        buildConfigField "String", "GITHUB_REPOSITORY", "\"${escapedGithubRepo}\""
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Keep AGP's generated per-app language list to translations this project actually ships;
         // locale resources bundled inside dependencies must not appear as partially translated UI.

@@ -129,29 +129,39 @@ sealed interface DialogRequest {
 /** State of the GitHub Releases in-app updater. */
 sealed interface AppUpdateUiState {
     data object Idle : AppUpdateUiState
-    data object Checking : AppUpdateUiState
+    data class Checking(val repoSlug: String) : AppUpdateUiState
     data class UpToDate(
         val currentVersion: String,
         val latestTag: String,
         val releaseUrl: String,
+        val repoSlug: String,
+        val latestRelease: GitHubRelease? = null,
     ) : AppUpdateUiState
-    data class NoReleases(val releasesUrl: String) : AppUpdateUiState
+    data class NoReleases(
+        val releasesUrl: String,
+        val repoSlug: String,
+    ) : AppUpdateUiState
+    data object RepoNotConfigured : AppUpdateUiState
     data class Available(
         val release: GitHubRelease,
         val currentVersion: String,
+        val repoSlug: String,
     ) : AppUpdateUiState
     data class Downloading(
         val release: GitHubRelease,
         val progressPercent: Int,
+        val repoSlug: String,
     ) : AppUpdateUiState
     data class ReadyToInstall(
         val release: GitHubRelease,
         val apkPath: String,
         val needsInstallPermission: Boolean,
+        val repoSlug: String,
     ) : AppUpdateUiState
     data class Error(
         val message: String,
         val releasesUrl: String,
+        val repoSlug: String,
     ) : AppUpdateUiState
 }
 
@@ -247,6 +257,7 @@ data class OverrideUiState(
     val shouldAutoMinimizeToBack: Boolean = false,
     val busy: BusyState? = null,
     val result: ResultState = ResultState.Initial,
+    val updateGithubRepo: String = "",
     val appUpdate: AppUpdateUiState = AppUpdateUiState.Idle,
     val dialog: DialogRequest? = null,
     val device: DeviceInfo,

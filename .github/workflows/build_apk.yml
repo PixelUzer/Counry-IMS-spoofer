@@ -22,6 +22,8 @@ jobs:
         run: chmod +x gradlew
 
       - name: Build Debug APK
+        env:
+          GITHUB_REPOSITORY: ${{ github.repository }}
         run: ./gradlew assembleDebug
 
       - name: Upload APK

@@ -184,6 +184,7 @@ data class OverrideActions(
     val onClearLogs: () -> Unit = {},
     val onCheckUpdates: () -> Unit = {},
     val onOpenUpdateDialog: () -> Unit = {},
+    val onSaveUpdateRepo: (String) -> Unit = {},
     val onDownloadUpdate: (GitHubRelease) -> Unit = {},
     val onInstallDownloadedApk: (GitHubRelease, String) -> Unit = { _, _ -> },
     val onOpenReleasePage: (String) -> Unit = {},
@@ -260,6 +261,7 @@ fun OverrideScreen(
     OverrideDialogs(
         dialog = state.dialog,
         appUpdate = state.appUpdate,
+        updateGithubRepo = state.updateGithubRepo,
         targetAppsAreDefault = state.targetAppsAreDefault,
         onDismiss = actions.onDismissDialog,
         onConfirmRestore = actions.onConfirmRestoreWithoutMarkers,
@@ -273,6 +275,7 @@ fun OverrideScreen(
         onShareLogs = actions.onShareLogs,
         onClearLogs = actions.onClearLogs,
         onCheckUpdates = actions.onCheckUpdates,
+        onSaveUpdateRepo = actions.onSaveUpdateRepo,
         onDownloadUpdate = actions.onDownloadUpdate,
         onInstallDownloadedApk = actions.onInstallDownloadedApk,
         onOpenReleasePage = actions.onOpenReleasePage,

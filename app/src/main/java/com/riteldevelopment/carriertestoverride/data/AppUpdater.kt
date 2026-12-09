@@ -7,6 +7,7 @@ import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import com.riteldevelopment.carriertestoverride.AppLogger
+import com.riteldevelopment.carriertestoverride.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -34,62 +35,142 @@ data class GitHubRelease(
 )
 
 sealed interface UpdateCheckResult {
-    data class UpdateAvailable(val release: GitHubRelease, val currentVersion: String) : UpdateCheckResult
-    data class UpToDate(val currentVersion: String, val latestTag: String, val releaseUrl: String) : UpdateCheckResult
-    data class NoReleases(val releasesUrl: String) : UpdateCheckResult
-    data class Error(val message: String, val releasesUrl: String) : UpdateCheckResult
+    data class UpdateAvailable(
+        val release: GitHubRelease,
+        val currentVersion: String,
+        val repoSlug: String,
+    ) : UpdateCheckResult
+
+    data class UpToDate(
+        val currentVersion: String,
+        val latestTag: String,
+        val releaseUrl: String,
+        val repoSlug: String,
+        val latestRelease: GitHubRelease? = null,
+    ) : UpdateCheckResult
+
+    data class NoReleases(
+        val releasesUrl: String,
+        val repoSlug: String,
+    ) : UpdateCheckResult
+
+    data object RepoNotConfigured : UpdateCheckResult
+
+    data class Error(
+        val message: String,
+        val releasesUrl: String,
+        val repoSlug: String,
+    ) : UpdateCheckResult
 }
 
 /**
- * Checks for updates directly against the project's GitHub Releases tab via GitHub REST API,
+ * Checks for updates directly against THIS project's GitHub Releases tab via GitHub REST API,
  * downloads the release `.apk` asset with live progress reporting, and hands it off to Android's
  * package installer via [FileProvider].
+ *
+ * The repository slug (`owner/repo`) is automatically baked into [BuildConfig.GITHUB_REPOSITORY]
+ * during GitHub Actions (`GITHUB_REPOSITORY`) or local Git builds (`git remote origin`), and
+ * can also be customized in-app. It NEVER falls back to the upstream `SamsungRegionOverride` repo.
  */
 object AppUpdater {
     private const val TAG = "AppUpdater"
-    const val GITHUB_OWNER = "Ritel-T"
-    const val GITHUB_REPO = "SamsungRegionOverride"
-    const val RELEASES_PAGE_URL = "https://github.com/$GITHUB_OWNER/$GITHUB_REPO/releases"
-    private const val LATEST_RELEASE_API_URL =
-        "https://api.github.com/repos/$GITHUB_OWNER/$GITHUB_REPO/releases/latest"
-    private const val ALL_RELEASES_API_URL =
-        "https://api.github.com/repos/$GITHUB_OWNER/$GITHUB_REPO/releases?per_page=5"
     private const val CONNECT_TIMEOUT_MS = 12_000
     private const val READ_TIMEOUT_MS = 20_000
     private const val MAX_REDIRECTS = 5
 
-    suspend fun checkForUpdate(currentVersionName: String): UpdateCheckResult = withContext(Dispatchers.IO) {
-        try {
-            val releaseJson = fetchLatestReleaseJson()
-                ?: return@withContext UpdateCheckResult.NoReleases(RELEASES_PAGE_URL)
+    fun normalizeRepoSlug(raw: String?): String {
+        val trimmed = raw.orEmpty().trim()
+        if (trimmed.isEmpty()) return ""
+        val urlMatch = Regex(
+            pattern = """github\.com[:/]([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+?)(?:\.git|/|$)""",
+            option = RegexOption.IGNORE_CASE,
+        ).find(trimmed)
+        val candidate = (urlMatch?.groupValues?.getOrNull(1) ?: trimmed)
+            .removePrefix("/")
+            .removeSuffix("/")
+            .removeSuffix(".git")
+        val parts = candidate.split('/').filter { it.isNotBlank() }
+        if (parts.size < 2) return ""
+        val owner = parts[0]
+        val repo = parts[1]
+        if (!owner.matches(Regex("[A-Za-z0-9_.-]+")) || !repo.matches(Regex("[A-Za-z0-9_.-]+"))) {
+            return ""
+        }
+        return "$owner/$repo"
+    }
 
-            val release = parseRelease(releaseJson)
+    fun resolveRepoSlug(customRepo: String? = null): String {
+        val custom = normalizeRepoSlug(customRepo)
+        if (custom.isNotEmpty()) return custom
+        return normalizeRepoSlug(BuildConfig.GITHUB_REPOSITORY)
+    }
+
+    fun projectUrl(repoSlug: String): String {
+        val clean = normalizeRepoSlug(repoSlug)
+        return if (clean.isNotEmpty()) "https://github.com/$clean" else ""
+    }
+
+    fun releasesUrl(repoSlug: String): String {
+        val clean = normalizeRepoSlug(repoSlug)
+        return if (clean.isNotEmpty()) "https://github.com/$clean/releases" else ""
+    }
+
+    fun issuesUrl(repoSlug: String): String {
+        val clean = normalizeRepoSlug(repoSlug)
+        return if (clean.isNotEmpty()) "https://github.com/$clean/issues/new" else ""
+    }
+
+    suspend fun checkForUpdate(
+        currentVersionName: String,
+        repoSlug: String,
+    ): UpdateCheckResult = withContext(Dispatchers.IO) {
+        val cleanRepo = normalizeRepoSlug(repoSlug)
+        if (cleanRepo.isEmpty()) {
+            AppLogger.w(TAG, "GitHub update check skipped: GITHUB_REPOSITORY not configured")
+            return@withContext UpdateCheckResult.RepoNotConfigured
+        }
+        val releasesPage = releasesUrl(cleanRepo)
+        try {
+            val releaseJson = fetchLatestReleaseJson(cleanRepo)
+                ?: return@withContext UpdateCheckResult.NoReleases(
+                    releasesUrl = releasesPage,
+                    repoSlug = cleanRepo,
+                )
+
+            val release = parseRelease(releaseJson, releasesPage)
             if (release.tagName.isBlank()) {
-                return@withContext UpdateCheckResult.NoReleases(RELEASES_PAGE_URL)
+                return@withContext UpdateCheckResult.NoReleases(
+                    releasesUrl = releasesPage,
+                    repoSlug = cleanRepo,
+                )
             }
 
             val newer = isNewerVersion(remoteTag = release.tagName, localVersion = currentVersionName)
             AppLogger.i(
                 TAG,
-                "GitHub update check: local=$currentVersionName remote=${release.tagName} newer=$newer apk=${release.apkAsset?.name ?: "none"}"
+                "GitHub update check [$cleanRepo]: local=$currentVersionName remote=${release.tagName} newer=$newer apk=${release.apkAsset?.name ?: "none"}"
             )
             if (newer) {
                 UpdateCheckResult.UpdateAvailable(
                     release = release,
                     currentVersion = currentVersionName,
+                    repoSlug = cleanRepo,
                 )
             } else {
                 UpdateCheckResult.UpToDate(
                     currentVersion = currentVersionName,
                     latestTag = release.tagName,
-                    releaseUrl = release.htmlUrl.ifBlank { RELEASES_PAGE_URL },
+                    releaseUrl = release.htmlUrl.ifBlank { releasesPage },
+                    repoSlug = cleanRepo,
+                    latestRelease = release,
                 )
             }
         } catch (t: Throwable) {
-            AppLogger.w(TAG, "GitHub update check failed: ${t.javaClass.simpleName}: ${t.message}")
+            AppLogger.w(TAG, "GitHub update check [$cleanRepo] failed: ${t.javaClass.simpleName}: ${t.message}")
             UpdateCheckResult.Error(
                 message = t.message?.takeIf { it.isNotBlank() } ?: t.javaClass.simpleName,
-                releasesUrl = RELEASES_PAGE_URL,
+                releasesUrl = releasesPage,
+                repoSlug = cleanRepo,
             )
         }
     }
@@ -210,23 +291,34 @@ object AppUpdater {
         return match.groupValues[1].split('.').mapNotNull { it.toIntOrNull() }
     }
 
-    private fun fetchLatestReleaseJson(): JSONObject? {
-        val latestResp = httpGetJson(LATEST_RELEASE_API_URL)
+    private fun fetchLatestReleaseJson(repoSlug: String): JSONObject? {
+        val latestApiUrl = "https://api.github.com/repos/$repoSlug/releases/latest"
+        val allReleasesApiUrl = "https://api.github.com/repos/$repoSlug/releases?per_page=10"
+        val latestResp = httpGetJson(latestApiUrl)
         if (latestResp.code in 200..299 && latestResp.body.isNotBlank()) {
             return JSONObject(latestResp.body)
         }
         // If /releases/latest returns 404 (e.g. only pre-releases are published), check /releases list.
         if (latestResp.code == 404) {
-            val listResp = httpGetJson(ALL_RELEASES_API_URL)
+            val listResp = httpGetJson(allReleasesApiUrl)
             if (listResp.code in 200..299 && listResp.body.isNotBlank()) {
                 val arr = JSONArray(listResp.body)
+                var firstNonDraft: JSONObject? = null
                 for (i in 0 until arr.length()) {
                     val obj = arr.optJSONObject(i) ?: continue
-                    if (!obj.optBoolean("draft", false)) {
-                        return obj
+                    if (obj.optBoolean("draft", false)) continue
+                    if (firstNonDraft == null) firstNonDraft = obj
+                    val assets = obj.optJSONArray("assets")
+                    if (assets != null && assets.length() > 0) {
+                        for (j in 0 until assets.length()) {
+                            val name = assets.optJSONObject(j)?.optString("name", "").orEmpty()
+                            if (name.endsWith(".apk", ignoreCase = true)) {
+                                return obj
+                            }
+                        }
                     }
                 }
-                return null
+                return firstNonDraft
             }
             if (listResp.code == 404) return null
             throw IllegalStateException("GitHub API вернул HTTP ${listResp.code}")
@@ -234,11 +326,11 @@ object AppUpdater {
         throw IllegalStateException("GitHub API вернул HTTP ${latestResp.code}")
     }
 
-    private fun parseRelease(obj: JSONObject): GitHubRelease {
+    private fun parseRelease(obj: JSONObject, defaultReleasesUrl: String): GitHubRelease {
         val tagName = obj.optString("tag_name", "").trim()
         val title = obj.optString("name", "").trim().ifEmpty { tagName }
         val body = obj.optString("body", "").trim()
-        val htmlUrl = obj.optString("html_url", RELEASES_PAGE_URL).trim()
+        val htmlUrl = obj.optString("html_url", defaultReleasesUrl).trim()
         val publishedAt = obj.optString("published_at", "").trim()
         val isPrerelease = obj.optBoolean("prerelease", false)
 

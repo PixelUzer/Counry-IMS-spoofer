@@ -17,9 +17,14 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
@@ -28,7 +33,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.riteldevelopment.carriertestoverride.R
-import com.riteldevelopment.carriertestoverride.data.AppUpdater
 import com.riteldevelopment.carriertestoverride.data.GitHubRelease
 import com.riteldevelopment.carriertestoverride.data.SimInfo
 import com.riteldevelopment.carriertestoverride.data.TargetApp
@@ -52,6 +56,7 @@ import java.util.Locale
 fun OverrideDialogs(
     dialog: DialogRequest?,
     appUpdate: AppUpdateUiState = AppUpdateUiState.Idle,
+    updateGithubRepo: String = "",
     targetAppsAreDefault: Boolean,
     onDismiss: () -> Unit,
     onConfirmRestore: (SimInfo) -> Unit,
@@ -65,6 +70,7 @@ fun OverrideDialogs(
     onShareLogs: () -> Unit = {},
     onClearLogs: () -> Unit = {},
     onCheckUpdates: () -> Unit = {},
+    onSaveUpdateRepo: (String) -> Unit = {},
     onDownloadUpdate: (GitHubRelease) -> Unit = {},
     onInstallDownloadedApk: (GitHubRelease, String) -> Unit = { _, _ -> },
     onOpenReleasePage: (String) -> Unit = {},
@@ -159,8 +165,10 @@ fun OverrideDialogs(
         is DialogRequest.AppUpdate -> {
             AppUpdateDialog(
                 state = appUpdate,
+                currentRepoSlug = updateGithubRepo,
                 onDismiss = onDismiss,
                 onCheckAgain = onCheckUpdates,
+                onSaveRepo = onSaveUpdateRepo,
                 onDownload = onDownloadUpdate,
                 onInstall = onInstallDownloadedApk,
                 onOpenReleasePage = onOpenReleasePage,
@@ -252,15 +260,34 @@ private fun clearAllDialogBody(sim: SimInfo): AnnotatedString =
 @Composable
 private fun AppUpdateDialog(
     state: AppUpdateUiState,
+    currentRepoSlug: String,
     onDismiss: () -> Unit,
     onCheckAgain: () -> Unit,
+    onSaveRepo: (String) -> Unit,
     onDownload: (GitHubRelease) -> Unit,
     onInstall: (GitHubRelease, String) -> Unit,
     onOpenReleasePage: (String) -> Unit,
 ) {
     val notesScroll = rememberScrollState()
+    var editingRepo by remember(state) {
+        mutableStateOf(state is AppUpdateUiState.RepoNotConfigured)
+    }
+    var repoInput by remember(currentRepoSlug, editingRepo) {
+        mutableStateOf(currentRepoSlug)
+    }
+    val activeRepo = when (state) {
+        is AppUpdateUiState.Checking -> state.repoSlug
+        is AppUpdateUiState.UpToDate -> state.repoSlug
+        is AppUpdateUiState.NoReleases -> state.repoSlug
+        is AppUpdateUiState.Available -> state.repoSlug
+        is AppUpdateUiState.Downloading -> state.repoSlug
+        is AppUpdateUiState.ReadyToInstall -> state.repoSlug
+        is AppUpdateUiState.Error -> state.repoSlug
+        AppUpdateUiState.Idle, AppUpdateUiState.RepoNotConfigured -> currentRepoSlug
+    }
     val title = when (state) {
-        AppUpdateUiState.Idle, AppUpdateUiState.Checking -> "Проверка обновлений"
+        AppUpdateUiState.Idle, is AppUpdateUiState.Checking -> "Проверка обновлений"
+        AppUpdateUiState.RepoNotConfigured -> "Укажите репозиторий GitHub"
         is AppUpdateUiState.UpToDate -> "Установлена актуальная версия"
         is AppUpdateUiState.NoReleases -> "Релизы не найдены"
         is AppUpdateUiState.Available -> "Доступно обновление ${state.release.tagName}"
@@ -275,25 +302,36 @@ private fun AppUpdateDialog(
         text = {
             Column(modifier = Modifier.fillMaxWidth()) {
                 when (state) {
-                    AppUpdateUiState.Idle, AppUpdateUiState.Checking -> {
+                    AppUpdateUiState.Idle, is AppUpdateUiState.Checking -> {
                         Text(
-                            text = "Подключение к GitHub Releases (${AppUpdater.GITHUB_OWNER}/${AppUpdater.GITHUB_REPO})...",
+                            text = if (activeRepo.isNotBlank()) {
+                                "Подключение к GitHub Releases ($activeRepo)..."
+                            } else {
+                                "Подключение к GitHub Releases..."
+                            },
                             style = MaterialTheme.typography.bodyMedium,
                         )
                         Spacer(Modifier.height(12.dp))
                         LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                     }
 
+                    AppUpdateUiState.RepoNotConfigured -> {
+                        Text(
+                            text = "Сборка выполнена без привязки к GitHub Actions. Введите репозиторий вашего проекта в формате владелец/репозиторий (или вставьте ссылку на GitHub) — выбор сохранится навсегда.",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+
                     is AppUpdateUiState.UpToDate -> {
                         Text(
-                            text = "Текущая версия: ${state.currentVersion}\nПоследний релиз на GitHub: ${state.latestTag}",
+                            text = "Репозиторий: ${state.repoSlug}\nТекущая версия: ${state.currentVersion}\nПоследний релиз на GitHub: ${state.latestTag}",
                             style = MaterialTheme.typography.bodyMedium,
                         )
                     }
 
                     is AppUpdateUiState.NoReleases -> {
                         Text(
-                            text = "Во вкладке Releases репозитория ${AppUpdater.GITHUB_OWNER}/${AppUpdater.GITHUB_REPO} пока нет опубликованных релизов.",
+                            text = "Во вкладке Releases репозитория ${state.repoSlug} пока нет опубликованных релизов.",
                             style = MaterialTheme.typography.bodyMedium,
                         )
                     }
@@ -304,7 +342,7 @@ private fun AppUpdateDialog(
                             String.format(Locale.US, " (%.1f МБ)", it / (1024.0 * 1024.0))
                         }.orEmpty()
                         Text(
-                            text = "Текущая версия: ${state.currentVersion}\nНовая версия: ${state.release.tagName}" +
+                            text = "Репозиторий: ${state.repoSlug}\nТекущая версия: ${state.currentVersion}\nНовая версия: ${state.release.tagName}" +
                                 if (state.release.isPrerelease) " (pre-release)" else "",
                             style = MaterialTheme.typography.bodyMedium,
                         )
@@ -383,11 +421,48 @@ private fun AppUpdateDialog(
                     }
 
                     is AppUpdateUiState.Error -> {
+                        if (state.repoSlug.isNotBlank()) {
+                            Text(
+                                text = "Репозиторий: ${state.repoSlug}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Spacer(Modifier.height(4.dp))
+                        }
                         Text(
                             text = state.message,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.error,
                         )
+                    }
+                }
+
+                if (editingRepo && state !is AppUpdateUiState.Downloading && state !is AppUpdateUiState.Checking) {
+                    Spacer(Modifier.height(12.dp))
+                    OutlinedTextField(
+                        value = repoInput,
+                        onValueChange = { repoInput = it },
+                        singleLine = true,
+                        label = { Text("GitHub репозиторий (owner/repo)") },
+                        placeholder = { Text("username/my-repo") },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        ElasticTextButton(onClick = {
+                            editingRepo = false
+                            onSaveRepo(repoInput)
+                        }) {
+                            Text("Сохранить и проверить")
+                        }
+                    }
+                } else if (state !is AppUpdateUiState.Downloading && state !is AppUpdateUiState.Checking && state !is AppUpdateUiState.RepoNotConfigured) {
+                    Spacer(Modifier.height(8.dp))
+                    ElasticTextButton(onClick = { editingRepo = true }) {
+                        Text("Изменить репозиторий GitHub")
                     }
                 }
             }
@@ -411,13 +486,22 @@ private fun AppUpdateDialog(
                     }
                 }
                 is AppUpdateUiState.UpToDate -> {
-                    ElasticTextButton(onClick = { onOpenReleasePage(state.releaseUrl) }) {
-                        Text("Открыть GitHub")
+                    val latestWithApk = state.latestRelease?.takeIf { it.apkAsset != null }
+                    if (latestWithApk != null) {
+                        ElasticTextButton(onClick = { onDownload(latestWithApk) }) {
+                            Text("Скачать ${state.latestTag}")
+                        }
+                    } else if (state.releaseUrl.isNotBlank()) {
+                        ElasticTextButton(onClick = { onOpenReleasePage(state.releaseUrl) }) {
+                            Text("Открыть GitHub")
+                        }
                     }
                 }
                 is AppUpdateUiState.NoReleases -> {
-                    ElasticTextButton(onClick = { onOpenReleasePage(state.releasesUrl) }) {
-                        Text("Открыть Releases")
+                    if (state.releasesUrl.isNotBlank()) {
+                        ElasticTextButton(onClick = { onOpenReleasePage(state.releasesUrl) }) {
+                            Text("Открыть Releases")
+                        }
                     }
                 }
                 is AppUpdateUiState.Error -> {
@@ -425,12 +509,17 @@ private fun AppUpdateDialog(
                         ElasticTextButton(onClick = onCheckAgain) {
                             Text("Повторить")
                         }
-                        ElasticTextButton(onClick = { onOpenReleasePage(state.releasesUrl) }) {
-                            Text("GitHub")
+                        if (state.releasesUrl.isNotBlank()) {
+                            ElasticTextButton(onClick = { onOpenReleasePage(state.releasesUrl) }) {
+                                Text("GitHub")
+                            }
                         }
                     }
                 }
-                AppUpdateUiState.Idle, AppUpdateUiState.Checking, is AppUpdateUiState.Downloading -> Unit
+                AppUpdateUiState.RepoNotConfigured,
+                AppUpdateUiState.Idle,
+                is AppUpdateUiState.Checking,
+                is AppUpdateUiState.Downloading -> Unit
             }
         },
         dismissButton = {
