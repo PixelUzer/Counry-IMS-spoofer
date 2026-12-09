@@ -239,6 +239,14 @@ class BootRestoreService : Service() {
                                 repository = repository,
                             )
                         }
+                        if (store.spoofNetworkOperatorRoot() && savedDisguises.isNotEmpty()) {
+                            runCatching {
+                                rootExecutor.applySilentNetworkOperatorProps(
+                                    disguises = store.loadAllActiveDisguises().ifEmpty { savedDisguises },
+                                    store = store,
+                                )
+                            }
+                        }
                         syncOngoingNotification(store)
                         AppLogger.i(TAG, "Root boot sequence finished:\n${AppLogger.readLiveTelephonySnapshot(applicationContext)}")
                         if (succeeded || postReleaseApplied) {
@@ -272,6 +280,14 @@ class BootRestoreService : Service() {
                                 shizukuExecutor = shizukuExecutor,
                                 repository = repository,
                             )
+                        }
+                        if (store.spoofNetworkOperatorRoot() && savedDisguises.isNotEmpty()) {
+                            runCatching {
+                                rootExecutor.applySilentNetworkOperatorProps(
+                                    disguises = store.loadAllActiveDisguises().ifEmpty { savedDisguises },
+                                    store = store,
+                                )
+                            }
                         }
                         syncOngoingNotification(store)
                         AppLogger.i(TAG, "Root live restore finished:\n${AppLogger.readLiveTelephonySnapshot(applicationContext)}")

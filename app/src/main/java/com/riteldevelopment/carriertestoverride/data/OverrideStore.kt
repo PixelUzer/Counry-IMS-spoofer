@@ -426,6 +426,9 @@ class OverrideStore(context: Context) {
     val preserveApnMode: Boolean
         get() = preserveApnMode()
 
+    val spoofNetworkOperatorRoot: Boolean
+        get() = spoofNetworkOperatorRoot()
+
     fun privilegeMode(): PrivilegeMode {
         val raw = prefs.getString(PRIVILEGE_MODE, PrivilegeMode.ROOT.name).orEmpty()
         return runCatching { PrivilegeMode.valueOf(raw) }.getOrDefault(PrivilegeMode.ROOT)
@@ -467,6 +470,51 @@ class OverrideStore(context: Context) {
 
     fun setPreserveApnMode(enabled: Boolean) {
         prefs.edit(commit = true) { putBoolean(PRESERVE_APN_MODE, enabled) }
+    }
+
+    /**
+     * Experimental Root-only toggle: silently mirrors `gsm.operator.numeric`,
+     * `gsm.operator.iso-country`, and `gsm.operator.alpha` via `resetprop -n` to match
+     * the active SIM disguise without touching RIL, APN, CarrierConfig, or IMS so
+     * LTE, 5G, VoLTE, and VoWiFi remain uninterrupted.
+     */
+    fun spoofNetworkOperatorRoot(): Boolean =
+        prefs.getBoolean(EXPERIMENTAL_SPOOF_NETWORK_OPERATOR_ROOT, false)
+
+    fun setSpoofNetworkOperatorRoot(enabled: Boolean) {
+        prefs.edit(commit = true) { putBoolean(EXPERIMENTAL_SPOOF_NETWORK_OPERATOR_ROOT, enabled) }
+    }
+
+    fun captureOriginalNetworkOperatorProps(numeric: String, iso: String, alpha: String) {
+        val cleanNum = numeric.trim()
+        val cleanIso = iso.trim()
+        val cleanAlpha = alpha.trim()
+        if (cleanNum.isEmpty() && cleanIso.isEmpty() && cleanAlpha.isEmpty()) return
+        prefs.edit(commit = true) {
+            if (cleanNum.isNotEmpty() && prefs.getString(ORIG_NET_OPERATOR_NUMERIC, null).isNullOrBlank()) {
+                putString(ORIG_NET_OPERATOR_NUMERIC, cleanNum)
+            }
+            if (cleanIso.isNotEmpty() && prefs.getString(ORIG_NET_OPERATOR_ISO, null).isNullOrBlank()) {
+                putString(ORIG_NET_OPERATOR_ISO, cleanIso)
+            }
+            if (cleanAlpha.isNotEmpty() && prefs.getString(ORIG_NET_OPERATOR_ALPHA, null).isNullOrBlank()) {
+                putString(ORIG_NET_OPERATOR_ALPHA, cleanAlpha)
+            }
+        }
+    }
+
+    fun originalNetworkOperatorProps(): Triple<String, String, String> = Triple(
+        prefs.getString(ORIG_NET_OPERATOR_NUMERIC, "").orEmpty().trim(),
+        prefs.getString(ORIG_NET_OPERATOR_ISO, "").orEmpty().trim(),
+        prefs.getString(ORIG_NET_OPERATOR_ALPHA, "").orEmpty().trim(),
+    )
+
+    fun clearOriginalNetworkOperatorProps() {
+        prefs.edit(commit = true) {
+            remove(ORIG_NET_OPERATOR_NUMERIC)
+            remove(ORIG_NET_OPERATOR_ISO)
+            remove(ORIG_NET_OPERATOR_ALPHA)
+        }
     }
 
     /** Delay in seconds after boot before spoofing is automatically restored (default 15s). */
@@ -780,6 +828,10 @@ class OverrideStore(context: Context) {
         private const val BOOT_RADIO_HOLD_ENABLED = "boot_radio_hold_enabled"
         private const val SPOOF_WATCHDOG_ENABLED = "spoof_watchdog_enabled"
         private const val PRESERVE_APN_MODE = "preserve_apn_mode_bool"
+        private const val EXPERIMENTAL_SPOOF_NETWORK_OPERATOR_ROOT = "experimental_spoof_network_operator_root_bool"
+        private const val ORIG_NET_OPERATOR_NUMERIC = "orig_net_operator_numeric"
+        private const val ORIG_NET_OPERATOR_ISO = "orig_net_operator_iso"
+        private const val ORIG_NET_OPERATOR_ALPHA = "orig_net_operator_alpha"
         private const val BOOT_RESTORE_DELAY_SECONDS = "boot_restore_delay_seconds"
         private const val AUTO_RESTART_INTERVAL_MINUTES = "auto_restart_interval_minutes"
 

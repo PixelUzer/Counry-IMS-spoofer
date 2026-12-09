@@ -1,6 +1,7 @@
 package com.riteldevelopment.carriertestoverride.data
 
 import android.content.Context
+import android.provider.Settings
 import com.riteldevelopment.carriertestoverride.AppLogger
 import com.riteldevelopment.carriertestoverride.BuildConfig
 import com.riteldevelopment.carriertestoverride.ICarrierOverrideService
@@ -80,6 +81,15 @@ interface CommandExecutor {
         realMccMnc: String,
         realCountryIso: String,
         realCarrierName: String,
+    ): Boolean
+
+    suspend fun applySilentNetworkOperatorProps(
+        disguises: List<OverrideStore.SavedDisguiseConfig>,
+        store: OverrideStore,
+    ): Boolean
+
+    suspend fun restoreSilentNetworkOperatorProps(
+        store: OverrideStore,
     ): Boolean
 
     suspend fun holdRadioDuringBootAndApply(
@@ -255,6 +265,164 @@ class RootSuCommandExecutor(
             "clearAospPixelSystemProps subId=$subId slot=$safeSlot -> numeric=[$mergedNumeric] iso=[$mergedIso] ok=$ok"
         )
         ok
+    }
+
+    /**
+     * Experimental Root-only silent mirror of live network operator properties
+     * (`gsm.operator.numeric`, `gsm.operator.iso-country`, and optionally `gsm.operator.alpha`)
+     * to match the active SIM disguise.
+     *
+     * Uses `resetprop -n` (in-memory mutation without `init` property triggers) and NEVER touches
+     * Airplane Mode, `ril.*`, `CarrierConfig`, `com.android.phone`, or `gsm.operator.isroaming`,
+     * so LTE, 5G, VoLTE, and VoWiFi stay completely uninterrupted.
+     */
+    override suspend fun applySilentNetworkOperatorProps(
+        disguises: List<OverrideStore.SavedDisguiseConfig>,
+        store: OverrideStore,
+    ): Boolean = withContext(ioDispatcher) {
+        if (disguises.isEmpty()) return@withContext false
+        val airplaneOn = runCatching {
+            Settings.Global.getInt(context.contentResolver, Settings.Global.AIRPLANE_MODE_ON, 0) == 1
+        }.getOrDefault(false)
+        if (airplaneOn) {
+            AppLogger.i("RootExecutor", "applySilentNetworkOperatorProps: skipped while Airplane Mode is ON")
+            return@withContext false
+        }
+
+        val existingNetNum = readProp("gsm.operator.numeric")
+        val existingNetIso = readProp("gsm.operator.iso-country")
+        val existingNetAlpha = readProp("gsm.operator.alpha")
+        val existingSimNum = readProp("gsm.sim.operator.numeric")
+        val existingSimIso = readProp("gsm.sim.operator.iso-country")
+
+        // Capture real tower values BEFORE overwriting, making sure we never save already-spoofed values.
+        val disguisedNumerics = disguises.mapNotNull { it.mccMnc.trim().takeIf(String::isNotEmpty) }.toSet()
+        val disguisedIsos = disguises.mapNotNull { it.countryIso.trim().lowercase().takeIf(String::isNotEmpty) }.toSet()
+        val numParts = existingNetNum.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+        val isoParts = existingNetIso.split(',').map { it.trim().lowercase() }.filter { it.isNotEmpty() }
+        val looksLikeRealTowerNum = numParts.isNotEmpty() && numParts.any { it !in disguisedNumerics }
+        val looksLikeRealTowerIso = isoParts.isNotEmpty() && isoParts.any { it !in disguisedIsos }
+        if (looksLikeRealTowerNum || looksLikeRealTowerIso) {
+            store.captureOriginalNetworkOperatorProps(
+                numeric = if (looksLikeRealTowerNum) existingNetNum else "",
+                iso = if (looksLikeRealTowerIso) existingNetIso else "",
+                alpha = if (looksLikeRealTowerNum || looksLikeRealTowerIso) existingNetAlpha else "",
+            )
+        }
+
+        var mergedNum = existingNetNum
+        var mergedIso = existingNetIso
+        var mergedAlpha = existingNetAlpha
+
+        for (d in disguises) {
+            val slot = d.slotIndex.coerceIn(0, 1)
+            val targetNum = d.mccMnc.trim().ifEmpty { readSlotPart(existingSimNum, slot) }
+            val targetIso = d.countryIso.trim().lowercase()
+                .ifEmpty { countryIsoForMccMnc(targetNum).lowercase() }
+                .ifEmpty { readSlotPart(existingSimIso, slot).lowercase() }
+            val targetAlpha = if (d.carrierNameOverride && d.carrierName.isNotBlank()) {
+                d.carrierName.trim()
+            } else {
+                ""
+            }
+            if (targetNum.isNotEmpty()) {
+                mergedNum = mergeSlotPropValue(mergedNum, slot, targetNum)
+            }
+            if (targetIso.isNotEmpty()) {
+                mergedIso = mergeSlotPropValue(mergedIso, slot, targetIso)
+            }
+            if (targetAlpha.isNotEmpty()) {
+                mergedAlpha = mergeSlotPropValue(mergedAlpha, slot, targetAlpha)
+            }
+        }
+
+        val numChanged = mergedNum.isNotEmpty() && mergedNum != existingNetNum
+        val isoChanged = mergedIso.isNotEmpty() && mergedIso != existingNetIso
+        val alphaChanged = mergedAlpha.isNotEmpty() && mergedAlpha != existingNetAlpha
+        if (!numChanged && !isoChanged && !alphaChanged) {
+            return@withContext true
+        }
+
+        val script = buildSilentResetpropScript(
+            numeric = if (numChanged) mergedNum else null,
+            iso = if (isoChanged) mergedIso else null,
+            alpha = if (alphaChanged) mergedAlpha else null,
+            marker = "NET_PROP_OK",
+        )
+        val out = execSuCommand(script)
+        val ok = out.contains("NET_PROP_OK")
+        AppLogger.i(
+            "RootExecutor",
+            "applySilentNetworkOperatorProps (resetprop -n) -> net.numeric=[$mergedNum] net.iso=[$mergedIso] net.alpha=[$mergedAlpha] ok=$ok"
+        )
+        ok
+    }
+
+    override suspend fun restoreSilentNetworkOperatorProps(
+        store: OverrideStore,
+    ): Boolean = withContext(ioDispatcher) {
+        val (origNum, origIso, origAlpha) = store.originalNetworkOperatorProps()
+        if (origNum.isEmpty() && origIso.isEmpty() && origAlpha.isEmpty()) {
+            return@withContext true
+        }
+        val script = buildSilentResetpropScript(
+            numeric = origNum.takeIf { it.isNotEmpty() },
+            iso = origIso.takeIf { it.isNotEmpty() },
+            alpha = origAlpha.takeIf { it.isNotEmpty() },
+            marker = "NET_PROP_RESTORED",
+        )
+        val out = execSuCommand(script)
+        val ok = out.contains("NET_PROP_RESTORED")
+        store.clearOriginalNetworkOperatorProps()
+        AppLogger.i(
+            "RootExecutor",
+            "restoreSilentNetworkOperatorProps (resetprop -n) -> net.numeric=[$origNum] net.iso=[$origIso] net.alpha=[$origAlpha] ok=$ok"
+        )
+        ok
+    }
+
+    private fun buildSilentResetpropScript(
+        numeric: String?,
+        iso: String?,
+        alpha: String?,
+        marker: String,
+    ): String = buildString {
+        append("RP=\"$(command -v resetprop 2>/dev/null)\"; ")
+        append("[ -z \"\$RP\" ] && [ -x /data/adb/ksu/bin/resetprop ] && RP=/data/adb/ksu/bin/resetprop; ")
+        append("[ -z \"\$RP\" ] && [ -x /data/adb/ap/bin/resetprop ] && RP=/data/adb/ap/bin/resetprop; ")
+        append("[ -z \"\$RP\" ] && [ -x /debug_ramdisk/resetprop ] && RP=/debug_ramdisk/resetprop; ")
+        append("if [ -n \"\$RP\" ]; then ")
+        if (numeric != null) {
+            append("(\"\$RP\" -n gsm.operator.numeric ").append(shellEscape(numeric))
+                .append(" 2>/dev/null || \"\$RP\" gsm.operator.numeric ").append(shellEscape(numeric)).append("); ")
+        }
+        if (iso != null) {
+            append("(\"\$RP\" -n gsm.operator.iso-country ").append(shellEscape(iso))
+                .append(" 2>/dev/null || \"\$RP\" gsm.operator.iso-country ").append(shellEscape(iso)).append("); ")
+        }
+        if (alpha != null) {
+            append("(\"\$RP\" -n gsm.operator.alpha ").append(shellEscape(alpha))
+                .append(" 2>/dev/null || \"\$RP\" gsm.operator.alpha ").append(shellEscape(alpha)).append("); ")
+        }
+        append("else ")
+        if (numeric != null) {
+            append("setprop gsm.operator.numeric ").append(shellEscape(numeric)).append("; ")
+        }
+        if (iso != null) {
+            append("setprop gsm.operator.iso-country ").append(shellEscape(iso)).append("; ")
+        }
+        if (alpha != null) {
+            append("setprop gsm.operator.alpha ").append(shellEscape(alpha)).append("; ")
+        }
+        append("fi; echo ").append(marker)
+    }
+
+    private fun readSlotPart(raw: String, slotIndex: Int): String {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return ""
+        val parts = trimmed.split(',')
+        return parts.getOrNull(slotIndex)?.trim().orEmpty()
+            .ifEmpty { parts.firstOrNull()?.trim().orEmpty() }
     }
 
     private fun readProp(key: String): String = runCatching {
@@ -558,6 +726,19 @@ class ShizukuCommandExecutor(
         realCarrierName: String,
     ): Boolean = withContext(ioDispatcher) {
         true
+    }
+
+    override suspend fun applySilentNetworkOperatorProps(
+        disguises: List<OverrideStore.SavedDisguiseConfig>,
+        store: OverrideStore,
+    ): Boolean = withContext(ioDispatcher) {
+        false
+    }
+
+    override suspend fun restoreSilentNetworkOperatorProps(
+        store: OverrideStore,
+    ): Boolean = withContext(ioDispatcher) {
+        false
     }
 
     override suspend fun holdRadioDuringBootAndApply(

@@ -80,6 +80,7 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
             autoRestoreOnBoot = store.autoRestoreOnBoot(),
             bootRadioHoldEnabled = store.bootRadioHoldEnabled(),
             spoofWatchdogEnabled = store.spoofWatchdogEnabled(),
+            spoofNetworkOperatorRoot = store.spoofNetworkOperatorRoot(),
             bootRestoreDelaySeconds = store.bootRestoreDelaySeconds(),
             autoRestartIntervalMinutes = store.autoRestartIntervalMinutes(),
             inflateSignalStrength = if (detectedOneUiOnStartup) false else store.inflateSignalStrength(),
@@ -654,6 +655,88 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
         com.riteldevelopment.carriertestoverride.SpoofWatchdog.onToggleChanged(getApplication(), enabled)
     }
 
+    /**
+     * Экспериментальный тумблер (только Root): тихо зеркалирует `gsm.operator.numeric`,
+     * `gsm.operator.iso-country` и (если включено переименование) `gsm.operator.alpha` через
+     * `resetprop -n` под текущую подмену SIM, не затрагивая RIL/APN/CarrierConfig/IMS,
+     * чтобы LTE, 5G, VoLTE и VoWiFi продолжали работать без разрывов.
+     */
+    fun setSpoofNetworkOperatorRoot(enabled: Boolean) {
+        AppLogger.i("ViewModel", "setSpoofNetworkOperatorRoot -> $enabled (usingRoot=${_state.value.usingRoot})")
+        store.setSpoofNetworkOperatorRoot(enabled)
+        _state.update { it.copy(spoofNetworkOperatorRoot = enabled) }
+        viewModelScope.launch {
+            if (!_state.value.usingRoot) {
+                if (enabled) {
+                    _state.update {
+                        it.copy(
+                            result = ResultState(
+                                headline = LocalizedText.Literal("Для подмены сетевого оператора требуется Root"),
+                                detail = "Переключите движок на Root (su), чтобы тихо подменять gsm.operator.numeric и gsm.operator.iso-country через resetprop -n.",
+                                tone = ResultTone.PARTIAL,
+                            )
+                        )
+                    }
+                }
+                return@launch
+            }
+            val executor = resolveExecutor()
+            if (!executor.isReady()) {
+                fail(R.string.error_root_not_granted)
+                return@launch
+            }
+            if (enabled) {
+                val activeDisguises = store.loadAllActiveDisguises()
+                if (activeDisguises.isNotEmpty()) {
+                    val ok = executor.applySilentNetworkOperatorProps(activeDisguises, store)
+                    refreshSims()
+                    _state.update {
+                        it.copy(
+                            result = ResultState(
+                                headline = LocalizedText.Literal(
+                                    if (ok) "Код и страна сетевого оператора тихо подменены (resetprop -n)"
+                                    else "Не удалось подменить gsm.operator.* (проверьте авиарежим и Root)"
+                                ),
+                                detail = if (ok) {
+                                    "gsm.operator.numeric и gsm.operator.iso-country синхронизированы с подменой SIM без перезагрузки CarrierConfig и модема (LTE, 5G, VoLTE и VoWiFi не затронуты)."
+                                } else {
+                                    "Операция пропущена (например, активен авиарежим) или resetprop вернул ошибку. Подробности в журнале событий."
+                                },
+                                tone = if (ok) ResultTone.SUCCESS else ResultTone.PARTIAL,
+                            )
+                        )
+                    }
+                } else {
+                    _state.update {
+                        it.copy(
+                            result = ResultState(
+                                headline = LocalizedText.Literal("Экспериментальная подмена сетевого оператора включена"),
+                                detail = "Применится автоматически (тихо через resetprop -n) сразу после запуска подмены SIM.",
+                                tone = ResultTone.IDLE,
+                            )
+                        )
+                    }
+                }
+            } else {
+                val ok = executor.restoreSilentNetworkOperatorProps(store)
+                refreshSims()
+                _state.update {
+                    it.copy(
+                        result = ResultState(
+                            headline = LocalizedText.Literal("Подмена сетевого оператора отключена"),
+                            detail = if (ok) {
+                                "Исходные значения gsm.operator.numeric и gsm.operator.iso-country восстановлены."
+                            } else {
+                                "Переключатель выключен; значения сети обновятся автоматически при следующей регистрации на базовой станции."
+                            },
+                            tone = ResultTone.IDLE,
+                        )
+                    )
+                }
+            }
+        }
+    }
+
     fun setBootRestoreDelaySeconds(seconds: Int) {
         val coerced = seconds.coerceIn(0, 600)
         store.setBootRestoreDelaySeconds(coerced)
@@ -832,6 +915,9 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
                     )
                 }
             }
+            if (store.spoofNetworkOperatorRoot()) {
+                executor.applySilentNetworkOperatorProps(activeDisguises, store)
+            }
         }
     }
 
@@ -891,6 +977,7 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
             val subIds = currentSims.map { it.subId }.ifEmpty { listOf(1, 2) }.toIntArray()
             val detail = resolveExecutor().emergencyRepairModemAndSimState(subIds)
             store.clearSavedDisguiseConfig()
+            store.clearOriginalNetworkOperatorProps()
             store.setOverrideActive(false)
             store.setImsActive(false)
             for (sim in currentSims) {
@@ -1185,13 +1272,20 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
                 .also { outcome ->
                     if (!outcome.isError) {
                         if (_state.value.usingRoot) {
-                            resolveExecutor().applyAospPixelSystemProps(
+                            val executor = resolveExecutor()
+                            executor.applyAospPixelSystemProps(
                                 subId = sim.subId,
                                 slotIndex = sim.slotIndex,
                                 mccMnc = target.mccMnc,
                                 countryIso = target.countryIso,
                                 carrierName = target.carrierName,
                             )
+                            if (store.spoofNetworkOperatorRoot()) {
+                                executor.applySilentNetworkOperatorProps(
+                                    disguises = store.loadAllActiveDisguises(),
+                                    store = store,
+                                )
+                            }
                         }
                         rememberApplied(presetId)
                         com.riteldevelopment.carriertestoverride.SpoofWatchdog.onDisguiseApplied(getApplication())
@@ -1298,6 +1392,12 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
                                 )
                             }
                         )
+                        if (_state.value.usingRoot && store.spoofNetworkOperatorRoot()) {
+                            resolveExecutor().applySilentNetworkOperatorProps(
+                                disguises = store.loadAllActiveDisguises(),
+                                store = store,
+                            )
+                        }
                         rememberApplied(presetId)
                         com.riteldevelopment.carriertestoverride.SpoofWatchdog.onDisguiseApplied(getApplication())
                         completeShizukuBootAutoRestoreIfPending()
@@ -1761,7 +1861,20 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
                     carrierNameOverride = false,
                 ),
             )
-        ) { repository.restore(sim, restoreSim, clearCountry, ::reportStage) }
+        ) {
+            repository.restore(sim, restoreSim, clearCountry, ::reportStage).also { outcome ->
+                if (!outcome.isError && _state.value.usingRoot) {
+                    val executor = resolveExecutor()
+                    val remaining = store.loadAllActiveDisguises()
+                    if (remaining.isEmpty()) {
+                        executor.restoreSilentNetworkOperatorProps(store)
+                    } else if (store.spoofNetworkOperatorRoot()) {
+                        executor.restoreSilentNetworkOperatorProps(store)
+                        executor.applySilentNetworkOperatorProps(remaining, store)
+                    }
+                }
+            }
+        }
     }
 
     /**

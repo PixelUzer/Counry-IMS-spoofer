@@ -158,6 +158,7 @@ data class OverrideActions(
     val onAutoRestoreOnBootChange: (Boolean) -> Unit = {},
     val onBootRadioHoldChange: (Boolean) -> Unit = {},
     val onSpoofWatchdogChange: (Boolean) -> Unit = {},
+    val onSpoofNetworkOperatorRootChange: (Boolean) -> Unit = {},
     val onBootRestoreDelayChange: (Int) -> Unit = {},
     val onAutoRestartIntervalChange: (Int) -> Unit = {},
     val onInflateSignalStrengthChange: (Boolean) -> Unit = {},
@@ -395,6 +396,9 @@ private fun CompactBody(
         item("layer-sim") {
             NetworkLayer(state = state, actions = actions, modifier = Modifier.animateItem())
         }
+        item("experimental-net-operator") {
+            ExperimentalNetworkOperatorBlock(state = state, actions = actions, modifier = Modifier.animateItem())
+        }
         item("watchdog") {
             WatchdogBlock(state = state, actions = actions, modifier = Modifier.animateItem())
         }
@@ -497,6 +501,11 @@ private fun WideBody(
                         modifier = Modifier.weight(1f),
                     )
                 }
+            }
+        }
+        item("wide-experimental-net-operator") {
+            WideContainer(modifier = Modifier.animateItem()) {
+                ExperimentalNetworkOperatorBlock(state = state, actions = actions)
             }
         }
         item("wide-watchdog") {
@@ -1314,6 +1323,43 @@ private fun BusyBar(busy: BusyState, onCancel: () -> Unit) {
             color = LocalContentColor.current,
             trackColor = LocalContentColor.current.copy(alpha = 0.24f),
         )
+    }
+}
+
+@Composable
+private fun ExperimentalNetworkOperatorBlock(
+    state: OverrideUiState,
+    actions: OverrideActions,
+    modifier: Modifier = Modifier,
+) {
+    LayerSection(
+        title = "Экспериментально · Код и страна сети (Root)",
+        subtitle = when {
+            !state.usingRoot -> "Требуется Root (su) · недоступно в режиме Shizuku"
+            state.spoofNetworkOperatorRoot -> "Активно · тихая подмена gsm.operator.* (resetprop -n)"
+            else -> "Выключено · подменяет код и страну сетевого оператора под SIM"
+        },
+        enabled = state.spoofNetworkOperatorRoot && state.usingRoot,
+        applied = state.spoofNetworkOperatorRoot && state.usingRoot && state.selectedSim?.disguised == true,
+        accent = MaterialTheme.colorScheme.secondary,
+        controlsEnabled = !state.isBusy && state.usingRoot,
+        onEnabledChange = actions.onSpoofNetworkOperatorRootChange,
+        modifier = modifier,
+    ) {
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = "Тихо подменяет системные свойства сетевого оператора (gsm.operator.numeric и gsm.operator.iso-country — «Код сетевого оператора» и «Страна сетевого оператора» в AIDA64) на значения активной подмены SIM через resetprop -n. Не перезагружает модем, APN, CarrierConfig и IMS, чтобы LTE, 5G, VoLTE и VoWiFi продолжали работать. При смене базовой станции автоматически тихо обновляется в фоне.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (!state.usingRoot) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = "Переключите движок ниже на Root (su), чтобы включить эту экспериментальную функцию.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
     }
 }
 

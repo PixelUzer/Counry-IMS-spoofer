@@ -122,6 +122,7 @@ class MainActivity : ComponentActivity() {
                         onAutoRestoreOnBootChange = viewModel::setAutoRestoreOnBoot,
                         onBootRadioHoldChange = viewModel::setBootRadioHoldEnabled,
                         onSpoofWatchdogChange = viewModel::setSpoofWatchdogEnabled,
+                        onSpoofNetworkOperatorRootChange = viewModel::setSpoofNetworkOperatorRoot,
                         onBootRestoreDelayChange = viewModel::setBootRestoreDelaySeconds,
                         onAutoRestartIntervalChange = viewModel::setAutoRestartIntervalMinutes,
                         onInflateSignalStrengthChange = viewModel::setInflateSignalStrength,

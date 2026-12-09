@@ -201,6 +201,7 @@ object AppLogger {
             .append(" | bootRadioHold=").append(store.bootRadioHoldEnabled())
             .append(" | watchdog=").append(store.spoofWatchdogEnabled())
             .append(" | preserveApn=").append(store.preserveApnMode())
+            .append(" | spoofNetOpRoot=").append(store.spoofNetworkOperatorRoot())
             .append(" | overrideActive=").append(store.isOverrideActive())
             .append(" | imsActive=").append(store.isImsActive()).append('\n')
         sb.append("Tweaks: inflate5Bars=").append(store.inflateSignalStrength())
@@ -263,6 +264,8 @@ object AppLogger {
             val tmNum = runCatching { subTm?.simOperator.orEmpty() }.getOrDefault("")
             val tmIso = runCatching { subTm?.simCountryIso.orEmpty() }.getOrDefault("")
             val tmName = runCatching { subTm?.simOperatorName.orEmpty() }.getOrDefault("")
+            val tmNetNum = runCatching { subTm?.networkOperator.orEmpty() }.getOrDefault("")
+            val tmNetIso = runCatching { subTm?.networkCountryIso.orEmpty() }.getOrDefault("")
             val cfgSummary = runCatching {
                 val cfg = ccm?.getConfigForSubId(subId)
                 if (cfg == null) {
@@ -282,6 +285,8 @@ object AppLogger {
                 .append(" tm.simOp=[").append(tmNum)
                 .append("] tm.iso=[").append(tmIso)
                 .append("] tm.name=[").append(tmName)
+                .append("] tm.netOp=[").append(tmNetNum)
+                .append("] tm.netIso=[").append(tmNetIso)
                 .append("] | ").append(cfgSummary).append('\n')
         }
         return sb.toString()

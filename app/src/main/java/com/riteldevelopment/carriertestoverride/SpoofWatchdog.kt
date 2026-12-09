@@ -6,12 +6,15 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.Build
 import android.os.SystemClock
+import android.provider.Settings
 import android.telephony.CarrierConfigManager
 import android.telephony.SubscriptionManager
 import android.telephony.TelephonyManager
 import com.riteldevelopment.carriertestoverride.data.FirmwareProfile
 import com.riteldevelopment.carriertestoverride.data.OverrideStore
 import com.riteldevelopment.carriertestoverride.data.PrivilegeMode
+import com.riteldevelopment.carriertestoverride.data.RootController
+import com.riteldevelopment.carriertestoverride.data.RootSuCommandExecutor
 import com.riteldevelopment.carriertestoverride.data.SimRepository
 import com.riteldevelopment.carriertestoverride.data.SimScan
 import kotlinx.coroutines.CoroutineScope
@@ -49,11 +52,13 @@ object SpoofWatchdog {
     private const val BACKOFF_LEVEL_2_MS = 15 * 60_000L
     private const val BACKOFF_LEVEL_3_MS = 60 * 60_000L
     private const val MAX_CONSECUTIVE_SAME_DRIFT_HEALS = 3
+    private const val SILENT_NET_PROP_COOLDOWN_MS = 4_000L
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val registered = AtomicBoolean(false)
     private val healLock = Any()
     private val lastHealAttemptRealtimeMs = AtomicLong(0L)
+    private val lastSilentNetPropHealRealtimeMs = AtomicLong(0L)
     @Volatile
     private var lastDriftSignature: String = ""
     @Volatile
@@ -315,11 +320,14 @@ object SpoofWatchdog {
             AppLogger.init(appContext)
             val dpContext = resolveDpContext(appContext)
             val store = OverrideStore(dpContext)
-            if (!store.spoofWatchdogEnabled()) return
-            if (!store.isOverrideActive() && !store.hasAnyAospCarrierTweakEnabled()) return
             if (BootRestoreService.isRunning()) {
                 return
             }
+            if (!store.spoofWatchdogEnabled()) {
+                maybeSilentlyMirrorNetworkOperatorProps(appContext, store, reason)
+                return
+            }
+            if (!store.isOverrideActive() && !store.hasAnyAospCarrierTweakEnabled()) return
 
             if (store.privilegeMode() == PrivilegeMode.SHIZUKU && !Shizuku.pingBinder()) {
                 runCatching {
@@ -335,6 +343,7 @@ object SpoofWatchdog {
                         consecutiveSameDriftCount = 0
                     }
                 }
+                maybeSilentlyMirrorNetworkOperatorProps(appContext, store, reason)
                 if (reason == "alarm_watchdog_check" || reason == "periodic_10m" || reason == "toggle_enabled") {
                     AppLogger.i(TAG, "Watchdog [$reason]: OK (all SIM layers & CarrierConfig tweaks intact)")
                 }
@@ -393,6 +402,56 @@ object SpoofWatchdog {
             }
         }.onFailure { t ->
             AppLogger.e(TAG, "Watchdog check failed ($reason)", t)
+        }
+    }
+
+    /**
+     * When the experimental Root network-operator mirror toggle is enabled, `ServiceStateTracker`
+     * may rewrite `gsm.operator.numeric` / `gsm.operator.iso-country` back to real tower values
+     * during cell handovers or 4G<->5G transitions. Re-applies only `resetprop -n` directly on the
+     * persistent Root shell without launching [BootRestoreService] or reloading CarrierConfig/IMS,
+     * keeping LTE, 5G, VoLTE, and VoWiFi completely uninterrupted.
+     */
+    private fun maybeSilentlyMirrorNetworkOperatorProps(
+        appContext: Context,
+        store: OverrideStore,
+        reason: String,
+    ) {
+        if (!store.spoofNetworkOperatorRoot()) return
+        if (store.privilegeMode() == PrivilegeMode.SHIZUKU) return
+        if (!store.isOverrideActive()) return
+        val airplaneOn = runCatching {
+            Settings.Global.getInt(appContext.contentResolver, Settings.Global.AIRPLANE_MODE_ON, 0) == 1
+        }.getOrDefault(false)
+        if (airplaneOn) return
+
+        val savedDisguises = store.loadAllActiveDisguises()
+        if (savedDisguises.isEmpty()) return
+
+        val needsSilentRefresh = savedDisguises.any { saved ->
+            val currentNetNum = readSlotSystemProp("gsm.operator.numeric", saved.slotIndex)
+            val currentNetIso = readSlotSystemProp("gsm.operator.iso-country", saved.slotIndex)
+            if (currentNetNum.isEmpty() && currentNetIso.isEmpty()) return@any false
+            val expectedNum = saved.mccMnc.trim()
+            val expectedIso = saved.countryIso.trim().lowercase()
+            (expectedNum.isNotEmpty() && !currentNetNum.equals(expectedNum, ignoreCase = true)) ||
+                (expectedIso.isNotEmpty() && !currentNetIso.equals(expectedIso, ignoreCase = true))
+        }
+        if (!needsSilentRefresh) return
+
+        val now = SystemClock.elapsedRealtime()
+        val prev = lastSilentNetPropHealRealtimeMs.get()
+        if (now - prev < SILENT_NET_PROP_COOLDOWN_MS) return
+        if (!lastSilentNetPropHealRealtimeMs.compareAndSet(prev, now)) return
+
+        scope.launch {
+            runCatching {
+                val ok = RootSuCommandExecutor(appContext, RootController(appContext))
+                    .applySilentNetworkOperatorProps(savedDisguises, store)
+                AppLogger.i(TAG, "Watchdog [$reason]: silent net-operator mirror (resetprop -n) ok=$ok")
+            }.onFailure { t ->
+                AppLogger.w(TAG, "Watchdog [$reason]: silent net-operator mirror failed", t)
+            }
         }
     }
 
