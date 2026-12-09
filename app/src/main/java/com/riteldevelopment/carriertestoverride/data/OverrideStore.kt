@@ -485,6 +485,18 @@ class OverrideStore(context: Context) {
         prefs.edit(commit = true) { putBoolean(EXPERIMENTAL_SPOOF_NETWORK_OPERATOR_ROOT, enabled) }
     }
 
+    /**
+     * Sub-toggle under Honest Network Indicator: remaps legacy status-bar RAT icons via the
+     * built-in LSPosed hook in `com.android.systemui` (`G -> 2G`, `E -> 2G+`, `3G/H -> 3G`,
+     * `H+ -> 3G+`).
+     */
+    fun customRatIconsEnabled(): Boolean =
+        prefs.getBoolean(CUSTOM_RAT_ICONS_LSPOSED, false)
+
+    fun setCustomRatIconsEnabled(enabled: Boolean) {
+        prefs.edit(commit = true) { putBoolean(CUSTOM_RAT_ICONS_LSPOSED, enabled) }
+    }
+
     fun captureOriginalNetworkOperatorProps(numeric: String, iso: String, alpha: String) {
         val cleanNum = numeric.trim()
         val cleanIso = iso.trim()
@@ -855,6 +867,7 @@ class OverrideStore(context: Context) {
         private const val AOSP_INFLATE_SIGNAL_STRENGTH = "aosp_inflate_signal_strength_bool"
         private const val AOSP_FORCE_LTE_PLUS_AGGREGATION = "aosp_force_lte_plus_aggregation"
         private const val HONEST_NETWORK_AND_SIGNAL = "honest_network_and_signal_bool"
+        private const val CUSTOM_RAT_ICONS_LSPOSED = "custom_rat_icons_lsposed_bool"
 
         private const val EDITOR_SAVED = "editor_saved"
         private const val EDITOR_PRESET_ID = "editor_preset_id"

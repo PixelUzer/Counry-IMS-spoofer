@@ -42,6 +42,7 @@ import com.riteldevelopment.carriertestoverride.data.UpdateCheckResult
 import com.riteldevelopment.carriertestoverride.data.WipeMode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -49,6 +50,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -86,6 +88,7 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
             inflateSignalStrength = if (detectedOneUiOnStartup) false else store.inflateSignalStrength(),
             forceLtePlusAggregation = if (detectedOneUiOnStartup) false else store.forceLtePlusAggregation(),
             honestNetworkAndSignal = store.honestNetworkAndSignal(),
+            customRatIconsEnabled = store.customRatIconsEnabled(),
             isSamsungOneUi = detectedOneUiOnStartup,
             pixelImsConfig = store.loadPixelImsConfig()
                 ?: com.riteldevelopment.carriertestoverride.data.PixelImsConfig(),
@@ -862,6 +865,45 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
             honestNetworkAndSignal = enabled,
             allowOnOneUi = true,
         )
+    }
+
+    /**
+     * Sub-toggle for custom status-bar RAT icon mapping via the built-in LSPosed SystemUI hook:
+     * GPRS (G) -> "2G", EDGE (E) -> "2G+", UMTS (3G) -> "3G", HSDPA/HSUPA (H) -> "3G",
+     * HSPA+/DC-HSPA+ (H+) -> "3G+".
+     */
+    fun setCustomRatIconsEnabled(enabled: Boolean) {
+        AppLogger.i("ViewModel", "setCustomRatIconsEnabled -> $enabled (usingRoot=${_state.value.usingRoot})")
+        store.setCustomRatIconsEnabled(enabled)
+        _state.update { it.copy(customRatIconsEnabled = enabled) }
+        viewModelScope.launch {
+            val value = if (enabled) "1" else "0"
+            val cmd = "settings put global ${com.riteldevelopment.carriertestoverride.xposed.CountryImsXposedHook.SETTING_CUSTOM_RAT_ICONS} $value"
+            val res = withContext(Dispatchers.IO) {
+                com.riteldevelopment.carriertestoverride.data.RootController.execRootShell(cmd)
+            }
+            AppLogger.i("ViewModel", "setCustomRatIconsEnabled Settings.Global=$value ok=${res.isSuccess}")
+            _state.update {
+                it.copy(
+                    result = ResultState(
+                        headline = LocalizedText.Literal(
+                            if (enabled) "Маппинг значков 2G / 2G+ / 3G / 3G+ включён"
+                            else "Стандартные значки сети (G / E / 3G / H / H+) возвращены"
+                        ),
+                        detail = if (enabled) {
+                            if (res.isSuccess) {
+                                "G → 2G · E → 2G+ · 3G/H → 3G · H+ → 3G+. Для работы отметьте «Системный интерфейс» (com.android.systemui) в LSPosed для Country IMS и перезагрузите телефон (один раз)."
+                            } else {
+                                "Настройка сохранена, но запись в Settings.Global требует Root (su)."
+                            }
+                        } else {
+                            "Обновится в статус-баре при следующей перерисовке сети (или после переключения передачи данных)."
+                        },
+                        tone = if (enabled && !res.isSuccess) ResultTone.PARTIAL else ResultTone.SUCCESS,
+                    )
+                )
+            }
+        }
     }
 
     private fun applyAospTweaksImmediately(

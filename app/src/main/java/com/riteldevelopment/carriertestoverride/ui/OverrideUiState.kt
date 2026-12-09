@@ -240,6 +240,7 @@ data class OverrideUiState(
     val inflateSignalStrength: Boolean = false,
     val forceLtePlusAggregation: Boolean = false,
     val honestNetworkAndSignal: Boolean = false,
+    val customRatIconsEnabled: Boolean = false,
     val isSamsungOneUi: Boolean = false,
     val pixelImsConfig: com.riteldevelopment.carriertestoverride.data.PixelImsConfig =
         com.riteldevelopment.carriertestoverride.data.PixelImsConfig(),
