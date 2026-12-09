@@ -5,16 +5,16 @@ plugins {
     id "org.jetbrains.kotlin.plugin.compose"
 }
 
-def releaseStoreFile = providers.environmentVariable("SRO_RELEASE_STORE_FILE").orNull
+def releaseStoreFile = providers.environmentVariable("SRO_RELEASE_STORE_FILE").orNull?.trim()
 def releaseStorePassword = providers.environmentVariable("SRO_RELEASE_STORE_PASSWORD").orNull
-def releaseKeyAlias = providers.environmentVariable("SRO_RELEASE_KEY_ALIAS").orNull
+def releaseKeyAlias = providers.environmentVariable("SRO_RELEASE_KEY_ALIAS").orNull?.trim()
 def releaseKeyPassword = providers.environmentVariable("SRO_RELEASE_KEY_PASSWORD").orNull
 def releaseSigningConfigured = [
         releaseStoreFile,
         releaseStorePassword,
         releaseKeyAlias,
         releaseKeyPassword,
-].every { it != null && !it.isBlank() }
+].every { it != null && !it.isBlank() } && file(releaseStoreFile).exists()
 
 def githubRepoFromProp = providers.gradleProperty("githubRepository").orNull?.trim()
 def githubRepoFromEnv = providers.environmentVariable("GITHUB_REPOSITORY").orNull?.trim()
@@ -37,6 +37,23 @@ def resolvedGithubRepo = [githubRepoFromProp, githubRepoFromEnv, githubRepoFromG
         .find { it != null && !it.isBlank() && it.contains("/") } ?: ""
 def escapedGithubRepo = resolvedGithubRepo.replace("\\", "\\\\").replace("\"", "\\\"")
 
+def baseVersionCode = 18
+def ciRunNumber = 0
+try {
+    def rawRun = providers.environmentVariable("GITHUB_RUN_NUMBER").orNull?.trim()
+    if (rawRun != null && rawRun.isInteger()) {
+        ciRunNumber = rawRun.toInteger()
+    }
+} catch (Throwable ignored) {
+    ciRunNumber = 0
+}
+def resolvedVersionCode = baseVersionCode + ciRunNumber
+def githubRefType = providers.environmentVariable("GITHUB_REF_TYPE").orNull?.trim()
+def githubRefName = providers.environmentVariable("GITHUB_REF_NAME").orNull?.trim()
+def resolvedVersionName = (githubRefType == "tag" && githubRefName != null && !githubRefName.isBlank())
+        ? githubRefName.replaceFirst(/^[vV]/, "")
+        : "4.2.3-root-pixel-ims"
+
 android {
     namespace = "com.riteldevelopment.carriertestoverride"
     // material3 1.5.0 and Compose 1.12 both declare a minimum compileSdk of 37.
@@ -47,8 +64,8 @@ android {
         applicationId = "com.ritelt.countryims"
         minSdk = 29
         targetSdk = 34
-        versionCode = 17
-        versionName = "4.2.2-root-pixel-ims"
+        versionCode = resolvedVersionCode
+        versionName = resolvedVersionName
         buildConfigField "String", "GITHUB_REPOSITORY", "\"${escapedGithubRepo}\""
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Keep AGP's generated per-app language list to translations this project actually ships;
@@ -91,6 +108,9 @@ android {
     buildTypes {
         debug {
             versionNameSuffix = "-debug"
+            if (releaseSigningConfigured) {
+                signingConfig = signingConfigs.release
+            }
         }
         release {
             minifyEnabled = false
