@@ -247,6 +247,7 @@ class BootRestoreService : Service() {
                                 )
                             }
                         }
+                        SpoofWatchdog.syncServiceStateListeners(applicationContext)
                         syncOngoingNotification(store)
                         AppLogger.i(TAG, "Root boot sequence finished:\n${AppLogger.readLiveTelephonySnapshot(applicationContext)}")
                         if (succeeded || postReleaseApplied) {
@@ -289,6 +290,7 @@ class BootRestoreService : Service() {
                                 )
                             }
                         }
+                        SpoofWatchdog.syncServiceStateListeners(applicationContext)
                         syncOngoingNotification(store)
                         AppLogger.i(TAG, "Root live restore finished:\n${AppLogger.readLiveTelephonySnapshot(applicationContext)}")
                     }

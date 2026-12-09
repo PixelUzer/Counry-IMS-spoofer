@@ -121,6 +121,8 @@ android {
 }
 
 dependencies {
+    compileOnly project(":xposed-stub")
+
     // Shizuku is vendored rather than resolved, so the privileged surface is pinned to bytes that have
     // been validated on hardware. These four AARs are the whole of app/libs; the annotation jar that
     // used to ship alongside them was dropped because it duplicates the androidx.annotation classes

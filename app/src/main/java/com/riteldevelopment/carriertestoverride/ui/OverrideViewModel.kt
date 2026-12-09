@@ -680,6 +680,10 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
         AppLogger.i("ViewModel", "setSpoofNetworkOperatorRoot -> $enabled (usingRoot=${_state.value.usingRoot})")
         store.setSpoofNetworkOperatorRoot(enabled)
         _state.update { it.copy(spoofNetworkOperatorRoot = enabled) }
+        com.riteldevelopment.carriertestoverride.SpoofWatchdog.onNetworkOperatorSpoofChanged(
+            getApplication(),
+            enabled,
+        )
         viewModelScope.launch {
             if (!_state.value.usingRoot) {
                 if (enabled) {
@@ -1968,6 +1972,7 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
                         executor.restoreSilentNetworkOperatorProps(store)
                         executor.applySilentNetworkOperatorProps(remaining, store)
                     }
+                    com.riteldevelopment.carriertestoverride.SpoofWatchdog.syncServiceStateListeners(getApplication())
                 }
             }
         }

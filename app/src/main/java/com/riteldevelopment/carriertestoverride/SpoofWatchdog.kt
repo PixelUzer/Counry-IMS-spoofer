@@ -1,15 +1,23 @@
 package com.riteldevelopment.carriertestoverride
 
+import android.Manifest
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
 import android.telephony.CarrierConfigManager
+import android.telephony.PhoneStateListener
+import android.telephony.ServiceState
 import android.telephony.SubscriptionManager
+import android.telephony.TelephonyCallback
 import android.telephony.TelephonyManager
+import androidx.core.content.ContextCompat
 import com.riteldevelopment.carriertestoverride.data.FirmwareProfile
 import com.riteldevelopment.carriertestoverride.data.OverrideStore
 import com.riteldevelopment.carriertestoverride.data.PrivilegeMode
@@ -52,11 +60,14 @@ object SpoofWatchdog {
     private const val BACKOFF_LEVEL_2_MS = 15 * 60_000L
     private const val BACKOFF_LEVEL_3_MS = 60 * 60_000L
     private const val MAX_CONSECUTIVE_SAME_DRIFT_HEALS = 3
-    private const val SILENT_NET_PROP_COOLDOWN_MS = 4_000L
+    private const val SILENT_NET_PROP_COOLDOWN_MS = 2_000L
+    private const val SILENT_NET_PROP_DEBOUNCE_MS = 450L
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val registered = AtomicBoolean(false)
     private val healLock = Any()
+    private val callbackLock = Any()
+    private val serviceStateCallbacks = mutableMapOf<Int, Pair<TelephonyManager, Any>>()
     private val lastHealAttemptRealtimeMs = AtomicLong(0L)
     private val lastSilentNetPropHealRealtimeMs = AtomicLong(0L)
     @Volatile
@@ -67,6 +78,8 @@ object SpoofWatchdog {
     private var lastLoggedExternalIsoSignature: String = ""
     @Volatile
     private var debounceJob: Job? = null
+    @Volatile
+    private var silentNetDebounceJob: Job? = null
     @Volatile
     private var periodicJob: Job? = null
 
@@ -95,6 +108,7 @@ object SpoofWatchdog {
             @Suppress("DEPRECATION")
             sm?.addOnSubscriptionsChangedListener(object : SubscriptionManager.OnSubscriptionsChangedListener() {
                 override fun onSubscriptionsChanged() {
+                    syncServiceStateListeners(appContext)
                     scheduleDebouncedCheck(appContext, "subscriptions_changed")
                 }
             })
@@ -105,6 +119,7 @@ object SpoofWatchdog {
         val enabled = store.spoofWatchdogEnabled()
         AppLogger.i(TAG, "Watchdog registered (enabled=$enabled, mode=${store.privilegeMode()})")
         syncSchedule(appContext, enabled)
+        syncServiceStateListeners(appContext)
     }
 
     fun onToggleChanged(context: Context, enabled: Boolean) {
@@ -112,8 +127,17 @@ object SpoofWatchdog {
         AppLogger.i(TAG, "Watchdog toggle changed -> enabled=$enabled")
         resetBackoffState()
         syncSchedule(appContext, enabled)
+        syncServiceStateListeners(appContext)
         if (enabled) {
             scheduleDebouncedCheck(appContext, "toggle_enabled")
+        }
+    }
+
+    fun onNetworkOperatorSpoofChanged(context: Context, enabled: Boolean) {
+        val appContext = context.applicationContext ?: context
+        syncServiceStateListeners(appContext)
+        if (enabled) {
+            scheduleSilentNetMirror(appContext, "net_spoof_enabled")
         }
     }
 
@@ -127,6 +151,7 @@ object SpoofWatchdog {
         }
         val store = OverrideStore(resolveDpContext(appContext))
         syncSchedule(appContext, store.spoofWatchdogEnabled())
+        syncServiceStateListeners(appContext)
     }
 
     fun resetBackoffState() {
@@ -134,6 +159,138 @@ object SpoofWatchdog {
             lastDriftSignature = ""
             consecutiveSameDriftCount = 0
             lastLoggedExternalIsoSignature = ""
+        }
+    }
+
+    /**
+     * Registers a lightweight per-SIM [TelephonyCallback.ServiceStateListener] (or legacy
+     * [PhoneStateListener] on API 29-30) whenever the experimental Root network-operator spoof is
+     * active. Android 12+ no longer delivers `android.intent.action.SERVICE_STATE` broadcasts to
+     * normal apps, so without this callback a cell-tower handover or 4G<->5G transition could reset
+     * `gsm.operator.numeric` back to the real tower MCC/MNC until the next periodic watchdog check.
+     *
+     * Battery & Root discipline: on every `onServiceStateChanged` callback we ONLY read
+     * `SystemProperties` in-process (0 Root calls, ~0.01ms). A silent `resetprop -n` is launched
+     * ONLY when `gsm.operator.numeric`, `gsm.operator.iso-country`, or `gsm.operator.alpha`
+     * actually drifted away from the saved disguise.
+     */
+    fun syncServiceStateListeners(context: Context) {
+        val appContext = context.applicationContext ?: context
+        val store = OverrideStore(resolveDpContext(appContext))
+        val shouldListen = store.spoofNetworkOperatorRoot() &&
+            store.isOverrideActive() &&
+            store.privilegeMode() != PrivilegeMode.SHIZUKU
+
+        if (!shouldListen) {
+            unregisterAllServiceStateListeners()
+            return
+        }
+
+        if (ContextCompat.checkSelfPermission(appContext, Manifest.permission.READ_PHONE_STATE)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+
+        val tm = appContext.getSystemService(TelephonyManager::class.java) ?: return
+        val sm = appContext.getSystemService(SubscriptionManager::class.java)
+        val activeSubIds = linkedSetOf<Int>()
+        runCatching {
+            @Suppress("MissingPermission")
+            sm?.activeSubscriptionInfoList?.forEach { info ->
+                if (info.subscriptionId > 0) activeSubIds.add(info.subscriptionId)
+            }
+        }
+        store.loadAllActiveDisguises().forEach { saved ->
+            if (saved.subId > 0) activeSubIds.add(saved.subId)
+        }
+        if (activeSubIds.isEmpty()) return
+
+        synchronized(callbackLock) {
+            val staleSubIds = serviceStateCallbacks.keys.filter { it !in activeSubIds }
+            for (staleId in staleSubIds) {
+                serviceStateCallbacks.remove(staleId)?.let { (subTm, cb) ->
+                    unregisterSingleCallback(subTm, cb)
+                }
+            }
+
+            for (subId in activeSubIds) {
+                if (serviceStateCallbacks.containsKey(subId)) continue
+                val subTm = runCatching { tm.createForSubscriptionId(subId) }.getOrNull() ?: continue
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    val cb = object : TelephonyCallback(), TelephonyCallback.ServiceStateListener {
+                        override fun onServiceStateChanged(serviceState: ServiceState) {
+                            onLiveServiceStateEvent(appContext, subId)
+                        }
+                    }
+                    runCatching {
+                        subTm.registerTelephonyCallback(appContext.mainExecutor, cb)
+                        serviceStateCallbacks[subId] = subTm to cb
+                    }.onFailure { t ->
+                        AppLogger.w(TAG, "Failed to register ServiceStateListener for subId=$subId", t)
+                    }
+                } else {
+                    Handler(Looper.getMainLooper()).post {
+                        synchronized(callbackLock) {
+                            if (serviceStateCallbacks.containsKey(subId)) return@post
+                            @Suppress("DEPRECATION")
+                            val listener = object : PhoneStateListener() {
+                                @Deprecated("Deprecated in Java")
+                                override fun onServiceStateChanged(serviceState: ServiceState?) {
+                                    onLiveServiceStateEvent(appContext, subId)
+                                }
+                            }
+                            runCatching {
+                                @Suppress("DEPRECATION")
+                                subTm.listen(listener, PhoneStateListener.LISTEN_SERVICE_STATE)
+                                serviceStateCallbacks[subId] = subTm to listener
+                            }.onFailure { t ->
+                                AppLogger.w(TAG, "Failed to register PhoneStateListener for subId=$subId", t)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun unregisterAllServiceStateListeners() {
+        synchronized(callbackLock) {
+            val entries = serviceStateCallbacks.values.toList()
+            serviceStateCallbacks.clear()
+            for ((subTm, cb) in entries) {
+                unregisterSingleCallback(subTm, cb)
+            }
+        }
+    }
+
+    private fun unregisterSingleCallback(subTm: TelephonyManager, cb: Any) {
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && cb is TelephonyCallback) {
+                subTm.unregisterTelephonyCallback(cb)
+            } else if (cb is PhoneStateListener) {
+                @Suppress("DEPRECATION")
+                subTm.listen(cb, PhoneStateListener.LISTEN_NONE)
+            }
+        }
+    }
+
+    private fun onLiveServiceStateEvent(appContext: Context, subId: Int) {
+        if (BootRestoreService.isRunning()) return
+        val store = OverrideStore(resolveDpContext(appContext))
+        if (!store.spoofNetworkOperatorRoot() || !store.isOverrideActive()) return
+        if (store.privilegeMode() == PrivilegeMode.SHIZUKU) return
+        val savedDisguises = store.loadAllActiveDisguises()
+        if (!needsSilentNetOperatorRefresh(savedDisguises)) return
+        scheduleSilentNetMirror(appContext, "service_state_sub$subId")
+    }
+
+    private fun scheduleSilentNetMirror(appContext: Context, reason: String) {
+        silentNetDebounceJob?.cancel()
+        silentNetDebounceJob = scope.launch {
+            delay(SILENT_NET_PROP_DEBOUNCE_MS)
+            val store = OverrideStore(resolveDpContext(appContext))
+            maybeSilentlyMirrorNetworkOperatorProps(appContext, store, reason)
         }
     }
 
@@ -428,16 +585,7 @@ object SpoofWatchdog {
         val savedDisguises = store.loadAllActiveDisguises()
         if (savedDisguises.isEmpty()) return
 
-        val needsSilentRefresh = savedDisguises.any { saved ->
-            val currentNetNum = readSlotSystemProp("gsm.operator.numeric", saved.slotIndex)
-            val currentNetIso = readSlotSystemProp("gsm.operator.iso-country", saved.slotIndex)
-            if (currentNetNum.isEmpty() && currentNetIso.isEmpty()) return@any false
-            val expectedNum = saved.mccMnc.trim()
-            val expectedIso = saved.countryIso.trim().lowercase()
-            (expectedNum.isNotEmpty() && !currentNetNum.equals(expectedNum, ignoreCase = true)) ||
-                (expectedIso.isNotEmpty() && !currentNetIso.equals(expectedIso, ignoreCase = true))
-        }
-        if (!needsSilentRefresh) return
+        if (!needsSilentNetOperatorRefresh(savedDisguises)) return
 
         val now = SystemClock.elapsedRealtime()
         val prev = lastSilentNetPropHealRealtimeMs.get()
@@ -452,6 +600,26 @@ object SpoofWatchdog {
             }.onFailure { t ->
                 AppLogger.w(TAG, "Watchdog [$reason]: silent net-operator mirror failed", t)
             }
+        }
+    }
+
+    private fun needsSilentNetOperatorRefresh(
+        savedDisguises: List<OverrideStore.SavedDisguiseConfig>,
+    ): Boolean {
+        if (savedDisguises.isEmpty()) return false
+        return savedDisguises.any { saved ->
+            val currentNetNum = readSlotSystemProp("gsm.operator.numeric", saved.slotIndex)
+            val currentNetIso = readSlotSystemProp("gsm.operator.iso-country", saved.slotIndex)
+            val currentNetAlpha = readSlotSystemProp("gsm.operator.alpha", saved.slotIndex)
+            if (currentNetNum.isEmpty() && currentNetIso.isEmpty() && currentNetAlpha.isEmpty()) {
+                return@any false
+            }
+            val expectedNum = saved.mccMnc.trim()
+            val expectedIso = saved.countryIso.trim().lowercase()
+            val expectedAlpha = if (saved.carrierNameOverride) saved.carrierName.trim() else ""
+            (expectedNum.isNotEmpty() && !currentNetNum.equals(expectedNum, ignoreCase = true)) ||
+                (expectedIso.isNotEmpty() && !currentNetIso.equals(expectedIso, ignoreCase = true)) ||
+                (expectedAlpha.isNotEmpty() && !currentNetAlpha.equals(expectedAlpha, ignoreCase = true))
         }
     }
 

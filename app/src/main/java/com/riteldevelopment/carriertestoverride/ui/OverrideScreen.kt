@@ -1351,7 +1351,7 @@ private fun ExperimentalNetworkOperatorBlock(
     ) {
         Spacer(Modifier.height(6.dp))
         Text(
-            text = "Тихо подменяет системные свойства сетевого оператора (gsm.operator.numeric и gsm.operator.iso-country — «Код сетевого оператора» и «Страна сетевого оператора» в AIDA64) на значения активной подмены SIM через resetprop -n. Не перезагружает модем, APN, CarrierConfig и IMS, чтобы LTE, 5G, VoLTE и VoWiFi продолжали работать. При смене базовой станции автоматически тихо обновляется в фоне.",
+            text = "Тихо подменяет gsm.operator.numeric, gsm.operator.alpha и gsm.operator.iso-country через resetprop -n под активную SIM-подмену без перезагрузки модема и IMS (LTE, 5G, VoLTE и VoWiFi не рвутся) и мгновенно возвращает MCC/MNC при смене вышки. Чтобы на стоковом Android 12+ также менялась «Страна сетевого оператора» (getNetworkCountryIso), включи встроенный модуль Country IMS в LSPosed только для «Служб телефона» (com.android.phone) и перезагрузи телефон — Google Wallet и остальные приложения трогать не нужно.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

@@ -343,10 +343,15 @@ class RootSuCommandExecutor(
             return@withContext true
         }
 
+        val primaryIso = disguises.firstOrNull { it.countryIso.isNotBlank() }
+            ?.countryIso?.trim()?.lowercase()
+            ?: mergedIso.split(',').firstOrNull { it.isNotBlank() }?.trim()?.lowercase()
         val script = buildSilentResetpropScript(
             numeric = if (numChanged) mergedNum else null,
             iso = if (isoChanged) mergedIso else null,
             alpha = if (alphaChanged) mergedAlpha else null,
+            debuggableCountryOverride = primaryIso,
+            resetDebuggableCountryOverride = false,
             marker = "NET_PROP_OK",
         )
         val out = execSuCommand(script)
@@ -369,6 +374,8 @@ class RootSuCommandExecutor(
             numeric = origNum.takeIf { it.isNotEmpty() },
             iso = origIso.takeIf { it.isNotEmpty() },
             alpha = origAlpha.takeIf { it.isNotEmpty() },
+            debuggableCountryOverride = null,
+            resetDebuggableCountryOverride = true,
             marker = "NET_PROP_RESTORED",
         )
         val out = execSuCommand(script)
@@ -385,6 +392,8 @@ class RootSuCommandExecutor(
         numeric: String?,
         iso: String?,
         alpha: String?,
+        debuggableCountryOverride: String?,
+        resetDebuggableCountryOverride: Boolean,
         marker: String,
     ): String = buildString {
         append("RP=\"$(command -v resetprop 2>/dev/null)\"; ")
@@ -414,7 +423,18 @@ class RootSuCommandExecutor(
         if (alpha != null) {
             append("setprop gsm.operator.alpha ").append(shellEscape(alpha)).append("; ")
         }
-        append("fi; echo ").append(marker)
+        append("fi; ")
+        if (resetDebuggableCountryOverride) {
+            append("if [ \"$(getprop ro.debuggable 2>/dev/null)\" = \"1\" ]; then ")
+            append("am broadcast -a com.android.internal.telephony.action.COUNTRY_OVERRIDE --ez reset true >/dev/null 2>&1 || true; ")
+            append("fi; ")
+        } else if (!debuggableCountryOverride.isNullOrBlank()) {
+            append("if [ \"$(getprop ro.debuggable 2>/dev/null)\" = \"1\" ]; then ")
+            append("am broadcast -a com.android.internal.telephony.action.COUNTRY_OVERRIDE --es country ")
+                .append(shellEscape(debuggableCountryOverride)).append(" >/dev/null 2>&1 || true; ")
+            append("fi; ")
+        }
+        append("echo ").append(marker)
     }
 
     private fun readSlotPart(raw: String, slotIndex: Int): String {
