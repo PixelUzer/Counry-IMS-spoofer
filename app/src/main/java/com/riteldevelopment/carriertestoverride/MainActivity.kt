@@ -128,7 +128,6 @@ class MainActivity : ComponentActivity() {
                         onInflateSignalStrengthChange = viewModel::setInflateSignalStrength,
                         onForceLtePlusAggregationChange = viewModel::setForceLtePlusAggregation,
                         onHonestNetworkAndSignalChange = viewModel::setHonestNetworkAndSignal,
-                        onCustomRatIconsChange = viewModel::setCustomRatIconsEnabled,
                         onOpenRootManager = viewModel::openRootManager,
                         onRequestRootInteractive = viewModel::requestRootPermissionInteractive,
                         onRequestInitialRoot = viewModel::requestInitialRootOnScreenFocus,
