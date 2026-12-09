@@ -1,0 +1,269 @@
+=== Country IMS Background Diagnostic Log ===
+Generated: 2026-11-23 16:47:56
+App: com.ritelt.countryims v4.2.2-root-pixel-ims-debug (17)
+Device: Google Pixel 10 Pro XL | Android 17 (API 37)
+Build: CP3A.261005.005 | ROM: Google Pixel (Stock ROM) · Pixel Stock · CP3A.261005.005
+Mode: ROOT | autoRestoreOnBoot=true | bootRadioHold=true | watchdog=true | preserveApn=false | overrideActive=true | imsActive=true
+Tweaks: inflate5Bars=true | forceLtePlus=false | honestNetSignal=true
+Saved disguises (2):
+  slot=0 subId=4 mccMnc=310410 iso=us carrier=AT&T simLayer=true countryLayer=true rename=true
+  slot=1 subId=1 mccMnc=310410 iso=us carrier=AT&T simLayer=true countryLayer=true rename=true
+Live raw Telephony / SystemProperties / CarrierConfig:
+  props: sim.numeric=[310410,310410] sim.iso=[us,us] sim.alpha=[AT&T,AT&T] net.numeric=[25001,25011] net.iso=[us,us]
+  slot=0 subId=4 state=5 tm.simOp=[310410] tm.iso=[us] tm.name=[AT&T] | cfgErr=SecurityException
+  slot=1 subId=1 state=5 tm.simOp=[310410] tm.iso=[us] tm.name=[AT&T] | cfgErr=SecurityException
+
+=== Event Log ===
+2026-11-23 16:23:26.504 [I] [CountryImsApp] App.onCreate v4.2.2-root-pixel-ims-debug mode=ROOT bootRestore=true watchdog=true inflate5Bars=false ltePlus=false honestNet=false
+2026-11-23 16:23:26.517 [I] [SpoofWatchdog] Watchdog registered (enabled=true, mode=ROOT)
+2026-11-23 16:23:32.037 [I] [ViewModel] setPreserveApnMode -> true (usingRoot=true)
+2026-11-23 16:24:15.111 [I] [CountryImsApp] App.onCreate v4.2.2-root-pixel-ims-debug mode=ROOT bootRestore=true watchdog=true inflate5Bars=false ltePlus=false honestNet=false
+2026-11-23 16:24:15.121 [I] [SpoofWatchdog] Watchdog registered (enabled=true, mode=ROOT)
+2026-11-23 16:24:28.000 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-11-23 16:24:28.996 [I] [OverrideRepo] op=APPLY subId=4 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=4, MCC/MNC=310410, SPN/PNN=AT&T | IMSI=310410000000001; ICCID/GID/APN/privilege rules left
+2026-11-23 16:24:33.661 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-11-23 16:24:34.140 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-11-23 16:24:34.772 [I] [OverrideRepo] op=APPLY subId=1 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=1, MCC/MNC=310410, SPN/PNN=AT&T | IMSI=310410000000001; ICCID/GID/APN/privilege rules left
+2026-11-23 16:24:35.027 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[310410,310410] iso=[us,us] alpha=[AT&T,AT&T] ok=true
+2026-11-23 16:24:42.956 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-11-23 16:24:44.254 [I] [RootExecutor] syncOriginalApnsForSpoofedSim subId=4 slot=0 orig=25001 -> spoof=310410 => APN_SYNC_OK slot=0 subId=4 orig=25001 -> spoof=310410 src=builtin-fallback inserted=3/3 mvno=iccid preferApnId=291 apns=[internet.mts.ru(default,supl), mms.mts.ru(mms), ims(ims)]
+2026-11-23 16:24:47.843 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-11-23 16:24:51.612 [I] [RootExecutor] syncOriginalApnsForSpoofedSim subId=1 slot=1 orig=25011 -> spoof=310410 => APN_SYNC_OK slot=1 subId=1 orig=25011 -> spoof=310410 src=builtin-fallback inserted=2/2 mvno=iccid preferApnId=294 apns=[internet.yota(default,supl), ims(ims)]
+2026-11-23 16:25:00.581 [I] [ViewModel] setHonestNetworkAndSignal -> true (inflate5Bars=false)
+2026-11-23 16:25:00.695 [I] [OverrideRepo] applyAospCarrierTweaks subId=4 slot=0 keepCountry=true iso=us carrier=AT&T inflate5Bars=false ltePlus=false honestNet=true
+2026-11-23 16:25:01.182 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-11-23 16:25:02.441 [I] [OverrideRepo] op=APPLY subId=4 isError=false simFail=false countryFail=false msg=App country: wrote CarrierConfig override via direct ICarrierConfigLoader | subId=4, ISO=us, displayName=AT&T [honestNetSignal=true, inflate5Bars=false, forceLtePlus=false]
+2026-11-23 16:25:02.448 [I] [OverrideRepo] applyAospCarrierTweaks subId=1 slot=1 keepCountry=true iso=us carrier=AT&T inflate5Bars=false ltePlus=false honestNet=true
+2026-11-23 16:25:03.193 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-11-23 16:25:04.546 [I] [OverrideRepo] op=APPLY subId=1 isError=false simFail=false countryFail=false msg=App country: wrote CarrierConfig override via direct ICarrierConfigLoader | subId=1, ISO=us, displayName=AT&T [honestNetSignal=true, inflate5Bars=false, forceLtePlus=false]
+2026-11-23 16:25:07.348 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=310410 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-11-23 16:25:10.082 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=310410 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-11-23 16:25:10.576 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[310410,310410] iso=[us,us] alpha=[AT&T,AT&T] ok=true
+2026-11-23 16:25:14.822 [I] [ViewModel] setInflateSignalStrength -> true
+2026-11-23 16:25:14.938 [I] [OverrideRepo] applyAospCarrierTweaks subId=4 slot=0 keepCountry=true iso=us carrier=AT&T inflate5Bars=true ltePlus=false honestNet=true
+2026-11-23 16:25:15.479 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-11-23 16:25:16.676 [I] [OverrideRepo] op=APPLY subId=4 isError=false simFail=false countryFail=false msg=App country: wrote CarrierConfig override via direct ICarrierConfigLoader | subId=4, ISO=us, displayName=AT&T [honestNetSignal=true, inflate5Bars=true, forceLtePlus=false]
+2026-11-23 16:25:16.683 [I] [OverrideRepo] applyAospCarrierTweaks subId=1 slot=1 keepCountry=true iso=us carrier=AT&T inflate5Bars=true ltePlus=false honestNet=true
+2026-11-23 16:25:17.344 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-11-23 16:25:18.549 [I] [OverrideRepo] op=APPLY subId=1 isError=false simFail=false countryFail=false msg=App country: wrote CarrierConfig override via direct ICarrierConfigLoader | subId=1, ISO=us, displayName=AT&T [honestNetSignal=true, inflate5Bars=true, forceLtePlus=false]
+2026-11-23 16:25:21.396 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=310410 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-11-23 16:25:23.900 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=310410 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-11-23 16:25:24.188 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[310410,310410] iso=[us,us] alpha=[AT&T,AT&T] ok=true
+2026-11-23 16:29:21.558 [I] [CountryImsApp] App.onCreate v4.2.2-root-pixel-ims-debug mode=ROOT bootRestore=true watchdog=true inflate5Bars=true ltePlus=false honestNet=true
+2026-11-23 16:29:21.584 [I] [SpoofWatchdog] Watchdog registered (enabled=true, mode=ROOT)
+2026-11-23 16:29:21.650 [I] [BootRestoreReceiver] onReceive action=android.intent.action.LOCKED_BOOT_COMPLETED mode=ROOT autoBoot=true watchdog=true
+2026-11-23 16:29:21.657 [I] [BootRestoreReceiver] Received android.intent.action.LOCKED_BOOT_COMPLETED -> starting BootRestoreService
+2026-11-23 16:29:21.735 [I] [BootRestoreService] onStartCommand trigger=android.intent.action.LOCKED_BOOT_COMPLETED bootCompleted=false
+2026-11-23 16:29:21.914 [I] [BootRestoreService] runBootRestoreSequence trigger=android.intent.action.LOCKED_BOOT_COMPLETED useRoot=true wantShizuku=false disguises=2 hasIms=true inflate5Bars=true ltePlus=false honestNet=true
+2026-11-23 16:29:21.919 [I] [BootRestoreService] Root active on android.intent.action.LOCKED_BOOT_COMPLETED: enabling Airplane Mode (max 30s) for 2 SIM profile(s)...
+2026-11-23 16:29:21.920 [I] [RootExecutor] holdRadioDuringBootAndApply: enabling boot Airplane Mode (max=30s)
+2026-11-23 16:29:23.248 [I] [RootExecutor] holdRadioDuringBootAndApply: airplane enable result=AIRPLANE_MODE_ENABLED
+2026-11-23 16:29:24.564 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[310410,310410] iso=[us,us] alpha=[AT&T,AT&T] ok=true
+2026-11-23 16:29:26.427 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=310410 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-11-23 16:29:26.678 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-11-23 16:29:27.988 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=310410 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-11-23 16:29:28.269 [I] [RootExecutor] applyAospPixelSystemProps subId=4 slot=0 -> numeric=[310410,31041] iso=[us,us] alpha=[AT&T,AT&T] ok=true
+2026-11-23 16:29:30.049 [I] [SpoofWatchdog] Watchdog [subscriptions_changed]: skipped (BootRestoreService already running)
+2026-11-23 16:29:30.307 [I] [OverrideRepo] op=APPLY subId=4 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=4, MCC/MNC=310410, SPN/PNN=AT&T | IMSI=310410000000001; ICCID/GID/APN/privilege rules left
+2026-11-23 16:29:30.580 [I] [RootExecutor] applyAospPixelSystemProps subId=1 slot=1 -> numeric=[310410,310410] iso=[us,us] alpha=[AT&T,AT&T] ok=true
+2026-11-23 16:29:32.219 [I] [OverrideRepo] op=APPLY subId=1 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=1, MCC/MNC=310410, SPN/PNN=AT&T | IMSI=310410000000001; ICCID/GID/APN/privilege rules left
+2026-11-23 16:29:33.720 [I] [RootExecutor] applyPixelImsFeatures subIds=[4,1] inflate5Bars=true forceLtePlus=false honestNet=true iso=us carrier=AT&T -> IMS_APPLY_OK (2 SIMs) -> subId=4: overrideConfig(persistent=false fallback) OK | subId=1: overrideConfig(persistent=false fallback) OK
+2026-11-23 16:29:35.745 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=310410 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-11-23 16:29:36.886 [I] [SpoofWatchdog] Watchdog [subscriptions_changed]: skipped (BootRestoreService already running)
+2026-11-23 16:29:37.410 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=310410 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-11-23 16:29:37.595 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[310410,310410] iso=[us,us] alpha=[AT&T,AT&T] ok=true
+2026-11-23 16:29:37.744 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-11-23 16:29:37.759 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-11-23 16:29:37.771 [I] [BootRestoreReceiver] onReceive action=android.intent.action.BOOT_COMPLETED mode=ROOT autoBoot=true watchdog=true
+2026-11-23 16:29:37.781 [I] [BootRestoreReceiver] Received android.intent.action.BOOT_COMPLETED -> starting BootRestoreService
+2026-11-23 16:29:37.786 [I] [BootRestoreService] onStartCommand trigger=android.intent.action.BOOT_COMPLETED bootCompleted=false
+2026-11-23 16:29:37.800 [I] [BootRestoreService] BootRestoreService job already active; extended deadline on android.intent.action.BOOT_COMPLETED
+2026-11-23 16:29:37.802 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-11-23 16:29:37.820 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-11-23 16:29:37.830 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-11-23 16:29:37.839 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-11-23 16:29:37.853 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-11-23 16:29:37.869 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-11-23 16:29:41.584 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-11-23 16:29:43.800 [I] [SpoofWatchdog] Watchdog [manifest_carrier_config_changed]: skipped (BootRestoreService already running)
+2026-11-23 16:29:45.109 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-11-23 16:29:46.535 [I] [RootExecutor] syncOriginalApnsForSpoofedSim subId=4 slot=0 orig=25001 -> spoof=310410 => APN_SYNC_OK slot=0 subId=4 orig=25001 -> spoof=310410 src=builtin-fallback inserted=3/3 mvno=iccid preferApnId=301 apns=[internet.mts.ru(default,supl), mms.mts.ru(mms), ims(ims)]
+2026-11-23 16:29:47.622 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-11-23 16:29:49.832 [I] [SpoofWatchdog] Watchdog [manifest_carrier_config_changed]: skipped (BootRestoreService already running)
+2026-11-23 16:29:51.568 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-11-23 16:29:53.100 [I] [RootExecutor] syncOriginalApnsForSpoofedSim subId=1 slot=1 orig=25011 -> spoof=310410 => APN_SYNC_OK slot=1 subId=1 orig=25011 -> spoof=310410 src=builtin-fallback inserted=2/2 mvno=iccid preferApnId=304 apns=[internet.yota(default,supl), ims(ims)]
+2026-11-23 16:29:58.520 [I] [RootExecutor] holdRadioDuringBootAndApply: airplane release result=AIRPLANE_MODE_DISABLED
+2026-11-23 16:30:00.168 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[310410,310410] iso=[us,us] alpha=[AT&T,AT&T] ok=true
+2026-11-23 16:30:00.327 [I] [SpoofWatchdog] Watchdog [subscriptions_changed]: skipped (BootRestoreService already running)
+2026-11-23 16:30:01.768 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=310410 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-11-23 16:30:03.070 [I] [SpoofWatchdog] Watchdog [subscriptions_changed]: skipped (BootRestoreService already running)
+2026-11-23 16:30:03.471 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=310410 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-11-23 16:30:03.618 [I] [RootExecutor] applyAospPixelSystemProps subId=4 slot=0 -> numeric=[310410,310410] iso=[us,us] alpha=[AT&T,AT&T] ok=true
+2026-11-23 16:30:05.043 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-11-23 16:30:05.569 [I] [OverrideRepo] op=APPLY subId=4 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=4, MCC/MNC=310410, SPN/PNN=AT&T | IMSI=310410000000001; ICCID/GID/APN/privilege rules left
+2026-11-23 16:30:05.730 [I] [RootExecutor] applyAospPixelSystemProps subId=1 slot=1 -> numeric=[310410,310410] iso=[us,us] alpha=[AT&T,AT&T] ok=true
+2026-11-23 16:30:06.473 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-11-23 16:30:07.567 [I] [OverrideRepo] op=APPLY subId=1 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=1, MCC/MNC=310410, SPN/PNN=AT&T | IMSI=310410000000001; ICCID/GID/APN/privilege rules left
+2026-11-23 16:30:08.540 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-11-23 16:30:08.562 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-11-23 16:30:08.910 [I] [RootExecutor] applyPixelImsFeatures subIds=[4,1] inflate5Bars=true forceLtePlus=false honestNet=true iso=us carrier=AT&T -> IMS_APPLY_OK (2 SIMs) -> subId=4: overrideConfig(persistent=false fallback) OK | subId=1: overrideConfig(persistent=false fallback) OK
+2026-11-23 16:30:10.659 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=310410 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-11-23 16:30:10.776 [I] [SpoofWatchdog] Watchdog [manifest_carrier_config_changed]: skipped (BootRestoreService already running)
+2026-11-23 16:30:12.401 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=310410 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-11-23 16:30:12.557 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[310410,310410] iso=[us,us] alpha=[AT&T,AT&T] ok=true
+2026-11-23 16:30:14.057 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-11-23 16:30:18.095 [I] [SpoofWatchdog] Watchdog [subscriptions_changed]: skipped (BootRestoreService already running)
+2026-11-23 16:30:20.061 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-11-23 16:30:21.436 [I] [RootExecutor] syncOriginalApnsForSpoofedSim subId=4 slot=0 orig=25001 -> spoof=310410 => APN_SYNC_OK slot=0 subId=4 orig=25001 -> spoof=310410 src=builtin-fallback inserted=3/3 mvno=iccid preferApnId=306 apns=[internet.mts.ru(default,supl), mms.mts.ru(mms), ims(ims)]
+2026-11-23 16:30:22.394 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-11-23 16:30:23.645 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-11-23 16:30:24.611 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-11-23 16:30:26.929 [I] [SpoofWatchdog] Watchdog [subscriptions_changed]: skipped (BootRestoreService already running)
+2026-11-23 16:30:28.520 [I] [RootExecutor] syncOriginalApnsForSpoofedSim subId=1 slot=1 orig=25011 -> spoof=310410 => APN_SYNC_OK slot=1 subId=1 orig=25011 -> spoof=310410 src=builtin-fallback inserted=2/2 mvno=iccid preferApnId=309 apns=[internet.yota(default,supl), ims(ims)]
+2026-11-23 16:30:28.540 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-11-23 16:30:30.759 [I] [SpoofWatchdog] Watchdog [manifest_carrier_config_changed]: skipped (BootRestoreService already running)
+2026-11-23 16:30:32.563 [I] [BootRestoreService] Root boot sequence finished: |   props: sim.numeric=[310410,310410] sim.iso=[us,us] sim.alpha=[AT&T,AT&T] net.numeric=[25001,25011] net.iso=[us,us] |   slot=0 subId=4 state=5 tm.simOp=[310410] tm.iso=[us] tm.name=[AT&T] | cfgErr=SecurityException |   slot=1 subId=1 state=5 tm.simOp=[310410] tm.iso=[us] tm.name=[AT&T] | cfgErr=SecurityException | 
+2026-11-23 16:34:29.784 [I] [CountryImsApp] App.onCreate v4.2.2-root-pixel-ims-debug mode=ROOT bootRestore=true watchdog=true inflate5Bars=true ltePlus=false honestNet=true
+2026-11-23 16:34:29.800 [I] [SpoofWatchdog] Watchdog registered (enabled=true, mode=ROOT)
+2026-11-23 16:34:29.837 [I] [BootRestoreReceiver] onReceive action=android.intent.action.LOCKED_BOOT_COMPLETED mode=ROOT autoBoot=true watchdog=true
+2026-11-23 16:34:29.843 [I] [BootRestoreReceiver] Received android.intent.action.LOCKED_BOOT_COMPLETED -> starting BootRestoreService
+2026-11-23 16:34:29.877 [I] [BootRestoreService] onStartCommand trigger=android.intent.action.LOCKED_BOOT_COMPLETED bootCompleted=false
+2026-11-23 16:34:30.009 [I] [BootRestoreService] runBootRestoreSequence trigger=android.intent.action.LOCKED_BOOT_COMPLETED useRoot=true wantShizuku=false disguises=2 hasIms=true inflate5Bars=true ltePlus=false honestNet=true
+2026-11-23 16:34:30.014 [I] [BootRestoreService] Root active on android.intent.action.LOCKED_BOOT_COMPLETED: enabling Airplane Mode (max 30s) for 2 SIM profile(s)...
+2026-11-23 16:34:30.016 [I] [RootExecutor] holdRadioDuringBootAndApply: enabling boot Airplane Mode (max=30s)
+2026-11-23 16:34:31.256 [I] [RootExecutor] holdRadioDuringBootAndApply: airplane enable result=AIRPLANE_MODE_ENABLED
+2026-11-23 16:34:32.689 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[310410,310410] iso=[us,us] alpha=[AT&T,AT&T] ok=true
+2026-11-23 16:34:33.154 [I] [SpoofWatchdog] Watchdog [broadcast:android.intent.action.AIRPLANE_MODE]: skipped (BootRestoreService already running)
+2026-11-23 16:34:34.499 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=310410 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-11-23 16:34:36.134 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=310410 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-11-23 16:34:36.290 [I] [RootExecutor] applyAospPixelSystemProps subId=4 slot=0 -> numeric=[310410,310410] iso=[us,us] alpha=[AT&T,AT&T] ok=true
+2026-11-23 16:34:38.664 [I] [OverrideRepo] op=APPLY subId=4 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=4, MCC/MNC=310410, SPN/PNN=AT&T | IMSI=310410000000001; ICCID/GID/APN/privilege rules left
+2026-11-23 16:34:38.862 [I] [RootExecutor] applyAospPixelSystemProps subId=1 slot=1 -> numeric=[310410,310410] iso=[us,us] alpha=[AT&T,AT&T] ok=true
+2026-11-23 16:34:41.235 [I] [OverrideRepo] op=APPLY subId=1 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=1, MCC/MNC=310410, SPN/PNN=AT&T | IMSI=310410000000001; ICCID/GID/APN/privilege rules left
+2026-11-23 16:34:41.993 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-11-23 16:34:42.019 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-11-23 16:34:42.042 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-11-23 16:34:42.064 [I] [BootRestoreReceiver] onReceive action=android.intent.action.BOOT_COMPLETED mode=ROOT autoBoot=true watchdog=true
+2026-11-23 16:34:42.083 [I] [BootRestoreReceiver] Received android.intent.action.BOOT_COMPLETED -> starting BootRestoreService
+2026-11-23 16:34:42.121 [I] [BootRestoreService] onStartCommand trigger=android.intent.action.BOOT_COMPLETED bootCompleted=false
+2026-11-23 16:34:42.161 [I] [BootRestoreService] BootRestoreService job already active; extended deadline on android.intent.action.BOOT_COMPLETED
+2026-11-23 16:34:42.171 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-11-23 16:34:42.223 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-11-23 16:34:42.269 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-11-23 16:34:42.724 [I] [RootExecutor] applyPixelImsFeatures subIds=[4,1] inflate5Bars=true forceLtePlus=false honestNet=true iso=us carrier=AT&T -> IMS_APPLY_OK (2 SIMs) -> subId=4: overrideConfig(persistent=false fallback) OK | subId=1: overrideConfig(persistent=false fallback) OK
+2026-11-23 16:34:44.486 [I] [SpoofWatchdog] Watchdog [manifest_carrier_config_changed]: skipped (BootRestoreService already running)
+2026-11-23 16:34:44.619 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=310410 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-11-23 16:34:46.125 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=310410 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-11-23 16:34:46.377 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[310410,310410] iso=[us,us] alpha=[AT&T,AT&T] ok=true
+2026-11-23 16:34:48.016 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-11-23 16:34:50.229 [I] [SpoofWatchdog] Watchdog [manifest_carrier_config_changed]: skipped (BootRestoreService already running)
+2026-11-23 16:34:54.467 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-11-23 16:34:55.999 [I] [RootExecutor] syncOriginalApnsForSpoofedSim subId=4 slot=0 orig=25001 -> spoof=310410 => APN_SYNC_OK slot=0 subId=4 orig=25001 -> spoof=310410 src=builtin-fallback inserted=3/3 mvno=iccid preferApnId=311 apns=[internet.mts.ru(default,supl), mms.mts.ru(mms), ims(ims)]
+2026-11-23 16:34:56.894 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-11-23 16:34:59.110 [I] [SpoofWatchdog] Watchdog [manifest_carrier_config_changed]: skipped (BootRestoreService already running)
+2026-11-23 16:35:01.400 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-11-23 16:35:02.877 [I] [RootExecutor] syncOriginalApnsForSpoofedSim subId=1 slot=1 orig=25011 -> spoof=310410 => APN_SYNC_OK slot=1 subId=1 orig=25011 -> spoof=310410 src=builtin-fallback inserted=2/2 mvno=iccid preferApnId=314 apns=[internet.yota(default,supl), ims(ims)]
+2026-11-23 16:35:02.878 [W] [BootRestoreService] Root APN sync failed for slot=1 subId=1 :: TimeoutCancellationException: Timed out waiting for 30000 ms
+2026-11-23 16:35:08.206 [I] [RootExecutor] holdRadioDuringBootAndApply: airplane release result=AIRPLANE_MODE_DISABLED
+2026-11-23 16:35:09.892 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[310410,310410] iso=[us,us] alpha=[AT&T,AT&T] ok=true
+2026-11-23 16:35:11.957 [I] [SpoofWatchdog] Watchdog [subscriptions_changed]: skipped (BootRestoreService already running)
+2026-11-23 16:35:12.335 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=310410 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-11-23 16:35:14.458 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=310410 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-11-23 16:35:14.615 [I] [RootExecutor] applyAospPixelSystemProps subId=4 slot=0 -> numeric=[310410,310410] iso=[us,us] alpha=[AT&T,AT&T] ok=true
+2026-11-23 16:35:15.380 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-11-23 16:35:16.100 [I] [OverrideRepo] op=APPLY subId=4 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=4, MCC/MNC=310410, SPN/PNN=AT&T | IMSI=310410000000001; ICCID/GID/APN/privilege rules left
+2026-11-23 16:35:16.297 [I] [RootExecutor] applyAospPixelSystemProps subId=1 slot=1 -> numeric=[310410,310410] iso=[us,us] alpha=[AT&T,AT&T] ok=true
+2026-11-23 16:35:17.156 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-11-23 16:35:17.984 [I] [OverrideRepo] op=APPLY subId=1 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=1, MCC/MNC=310410, SPN/PNN=AT&T | IMSI=310410000000001; ICCID/GID/APN/privilege rules left
+2026-11-23 16:35:19.761 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-11-23 16:35:19.782 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-11-23 16:35:19.959 [I] [RootExecutor] applyPixelImsFeatures subIds=[4,1] inflate5Bars=true forceLtePlus=false honestNet=true iso=us carrier=AT&T -> IMS_APPLY_OK (2 SIMs) -> subId=4: overrideConfig(persistent=false fallback) OK | subId=1: overrideConfig(persistent=false fallback) OK
+2026-11-23 16:35:21.486 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=310410 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-11-23 16:35:22.000 [I] [SpoofWatchdog] Watchdog [manifest_carrier_config_changed]: skipped (BootRestoreService already running)
+2026-11-23 16:35:22.958 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=310410 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-11-23 16:35:23.174 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[310410,310410] iso=[us,us] alpha=[AT&T,AT&T] ok=true
+2026-11-23 16:35:24.935 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-11-23 16:35:28.695 [I] [SpoofWatchdog] Watchdog [subscriptions_changed]: skipped (BootRestoreService already running)
+2026-11-23 16:35:30.349 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-11-23 16:35:32.127 [I] [RootExecutor] syncOriginalApnsForSpoofedSim subId=4 slot=0 orig=25001 -> spoof=310410 => APN_SYNC_OK slot=0 subId=4 orig=25001 -> spoof=310410 src=builtin-fallback inserted=3/3 mvno=iccid preferApnId=316 apns=[internet.mts.ru(default,supl), mms.mts.ru(mms), ims(ims)]
+2026-11-23 16:35:32.583 [I] [SpoofWatchdog] Watchdog [manifest_carrier_config_changed]: skipped (BootRestoreService already running)
+2026-11-23 16:35:34.112 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-11-23 16:35:35.398 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-11-23 16:35:37.676 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-11-23 16:35:38.695 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-11-23 16:35:40.121 [I] [RootExecutor] syncOriginalApnsForSpoofedSim subId=1 slot=1 orig=25011 -> spoof=310410 => APN_SYNC_OK slot=1 subId=1 orig=25011 -> spoof=310410 src=builtin-fallback inserted=2/2 mvno=iccid preferApnId=319 apns=[internet.yota(default,supl), ims(ims)]
+2026-11-23 16:35:40.978 [I] [SpoofWatchdog] Watchdog [subscriptions_changed]: skipped (BootRestoreService already running)
+2026-11-23 16:35:44.146 [I] [BootRestoreService] Root boot sequence finished: |   props: sim.numeric=[310410,310410] sim.iso=[us,us] sim.alpha=[AT&T,AT&T] net.numeric=[25001,25011] net.iso=[us,us] |   slot=0 subId=4 state=5 tm.simOp=[310410] tm.iso=[us] tm.name=[AT&T] | cfgErr=SecurityException |   slot=1 subId=1 state=5 tm.simOp=[310410] tm.iso=[us] tm.name=[AT&T] | cfgErr=SecurityException | 
+2026-11-23 16:36:29.842 [I] [SpoofWatchdog] Watchdog [periodic_2m]: OK (all SIM layers & CarrierConfig tweaks intact)
+2026-11-23 16:38:09.476 [I] [ViewModel] requestApply subId=1 slot=1 target=310410/us/AT&T layers=LayerSelection(simIdentity=true, appCountry=true, carrierNameOverride=true) usingRoot=true preserveApn=true
+2026-11-23 16:38:13.004 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-11-23 16:38:14.031 [I] [OverrideRepo] op=APPLY subId=1 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=1, MCC/MNC=310410, SPN/PNN=AT&T | IMSI=310410000000001; ICCID/GID/APN/privilege rules left
+2026-11-23 16:38:14.185 [I] [RootExecutor] applyAospPixelSystemProps subId=1 slot=1 -> numeric=[310410,310410] iso=[us,us] alpha=[AT&T,AT&T] ok=true
+2026-11-23 16:38:15.323 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-11-23 16:38:16.443 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-11-23 16:38:21.345 [I] [RootExecutor] syncOriginalApnsForSpoofedSim subId=1 slot=1 orig=25011 -> spoof=310410 => APN_SYNC_OK slot=1 subId=1 orig=25011 -> spoof=310410 src=builtin-fallback inserted=2/2 mvno=iccid preferApnId=319 apns=[internet.yota(default,supl), ims(ims)]
+2026-11-23 16:41:53.582 [I] [SpoofWatchdog] Watchdog [periodic_2m]: OK (all SIM layers & CarrierConfig tweaks intact)
+2026-11-23 16:41:57.885 [I] [ViewModel] setPreserveApnMode -> false (usingRoot=true)
+2026-11-23 16:41:58.808 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-11-23 16:42:01.397 [I] [RootExecutor] clearAutoApnsForSim subId=4 slot=0 => APN_CLEAR_OK slot=0 subId=4 tag=[AutoAPN-S1]
+2026-11-23 16:42:02.055 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-11-23 16:42:02.566 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-11-23 16:42:03.397 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-11-23 16:42:03.890 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-11-23 16:42:04.810 [I] [RootExecutor] clearAutoApnsForSim subId=1 slot=1 => APN_CLEAR_OK slot=1 subId=1 tag=[AutoAPN-S2]
+2026-11-23 16:42:37.923 [I] [CountryImsApp] App.onCreate v4.2.2-root-pixel-ims-debug mode=ROOT bootRestore=true watchdog=true inflate5Bars=true ltePlus=false honestNet=true
+2026-11-23 16:42:37.947 [I] [SpoofWatchdog] Watchdog registered (enabled=true, mode=ROOT)
+2026-11-23 16:42:37.988 [I] [BootRestoreReceiver] onReceive action=android.intent.action.LOCKED_BOOT_COMPLETED mode=ROOT autoBoot=true watchdog=true
+2026-11-23 16:42:37.997 [I] [BootRestoreReceiver] Received android.intent.action.LOCKED_BOOT_COMPLETED -> starting BootRestoreService
+2026-11-23 16:42:38.076 [I] [BootRestoreService] onStartCommand trigger=android.intent.action.LOCKED_BOOT_COMPLETED bootCompleted=false
+2026-11-23 16:42:38.216 [I] [BootRestoreService] runBootRestoreSequence trigger=android.intent.action.LOCKED_BOOT_COMPLETED useRoot=true wantShizuku=false disguises=2 hasIms=true inflate5Bars=true ltePlus=false honestNet=true
+2026-11-23 16:42:38.218 [I] [BootRestoreService] Root active on android.intent.action.LOCKED_BOOT_COMPLETED: enabling Airplane Mode (max 30s) for 2 SIM profile(s)...
+2026-11-23 16:42:38.219 [I] [RootExecutor] holdRadioDuringBootAndApply: enabling boot Airplane Mode (max=30s)
+2026-11-23 16:42:39.400 [I] [RootExecutor] holdRadioDuringBootAndApply: airplane enable result=AIRPLANE_MODE_ENABLED
+2026-11-23 16:42:40.571 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[310410,310410] iso=[us,us] alpha=[AT&T,AT&T] ok=true
+2026-11-23 16:42:42.236 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=310410 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-11-23 16:42:42.672 [I] [SpoofWatchdog] Watchdog [subscriptions_changed]: skipped (BootRestoreService already running)
+2026-11-23 16:42:44.682 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=310410 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-11-23 16:42:44.911 [I] [SpoofWatchdog] Watchdog [subscriptions_changed]: skipped (BootRestoreService already running)
+2026-11-23 16:42:44.957 [I] [RootExecutor] applyAospPixelSystemProps subId=4 slot=0 -> numeric=[310410,31041] iso=[us,us] alpha=[AT&T,AT&T] ok=true
+2026-11-23 16:42:46.872 [I] [OverrideRepo] op=APPLY subId=4 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=4, MCC/MNC=310410, SPN/PNN=AT&T | IMSI=310410000000001; ICCID/GID/APN/privilege rules left
+2026-11-23 16:42:47.069 [I] [RootExecutor] applyAospPixelSystemProps subId=1 slot=1 -> numeric=[310410,310410] iso=[us,us] alpha=[AT&T,AT&T] ok=true
+2026-11-23 16:42:47.711 [I] [SpoofWatchdog] Watchdog [subscriptions_changed]: skipped (BootRestoreService already running)
+2026-11-23 16:42:49.830 [I] [OverrideRepo] op=APPLY subId=1 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=1, MCC/MNC=310410, SPN/PNN=AT&T | IMSI=310410000000001; ICCID/GID/APN/privilege rules left
+2026-11-23 16:42:52.096 [I] [RootExecutor] applyPixelImsFeatures subIds=[4,1] inflate5Bars=true forceLtePlus=false honestNet=true iso=us carrier=AT&T -> IMS_APPLY_OK (2 SIMs) -> subId=4: overrideConfig(persistent=false fallback) OK | subId=1: overrideConfig(persistent=false fallback) OK
+2026-11-23 16:42:52.239 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-11-23 16:42:52.268 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-11-23 16:42:52.281 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-11-23 16:42:52.336 [I] [BootRestoreReceiver] onReceive action=android.intent.action.BOOT_COMPLETED mode=ROOT autoBoot=true watchdog=true
+2026-11-23 16:42:52.347 [I] [BootRestoreReceiver] Received android.intent.action.BOOT_COMPLETED -> starting BootRestoreService
+2026-11-23 16:42:52.362 [I] [BootRestoreService] onStartCommand trigger=android.intent.action.BOOT_COMPLETED bootCompleted=false
+2026-11-23 16:42:52.390 [I] [BootRestoreService] BootRestoreService job already active; extended deadline on android.intent.action.BOOT_COMPLETED
+2026-11-23 16:42:52.394 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-11-23 16:42:52.451 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-11-23 16:42:52.478 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-11-23 16:42:53.833 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=310410 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-11-23 16:42:54.709 [I] [SpoofWatchdog] Watchdog [manifest_carrier_config_changed]: skipped (BootRestoreService already running)
+2026-11-23 16:42:55.707 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=310410 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-11-23 16:42:55.926 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[310410,310410] iso=[us,us] alpha=[AT&T,AT&T] ok=true
+2026-11-23 16:43:02.735 [I] [RootExecutor] holdRadioDuringBootAndApply: airplane release result=AIRPLANE_MODE_DISABLED
+2026-11-23 16:43:04.406 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[310410,310410] iso=[us,us] alpha=[AT&T,AT&T] ok=true
+2026-11-23 16:43:04.987 [I] [SpoofWatchdog] Watchdog [subscriptions_changed]: skipped (BootRestoreService already running)
+2026-11-23 16:43:06.061 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=310410 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-11-23 16:43:07.508 [I] [SpoofWatchdog] Watchdog [subscriptions_changed]: skipped (BootRestoreService already running)
+2026-11-23 16:43:07.743 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=310410 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-11-23 16:43:07.980 [I] [RootExecutor] applyAospPixelSystemProps subId=4 slot=0 -> numeric=[310410,310410] iso=[us,us] alpha=[AT&T,AT&T] ok=true
+2026-11-23 16:43:09.986 [I] [OverrideRepo] op=APPLY subId=4 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=4, MCC/MNC=310410, SPN/PNN=AT&T | IMSI=310410000000001; ICCID/GID/APN/privilege rules left
+2026-11-23 16:43:10.207 [I] [RootExecutor] applyAospPixelSystemProps subId=1 slot=1 -> numeric=[310410,310410] iso=[us,us] alpha=[AT&T,AT&T] ok=true
+2026-11-23 16:43:10.243 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-11-23 16:43:11.824 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-11-23 16:43:12.451 [I] [OverrideRepo] op=APPLY subId=1 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=1, MCC/MNC=310410, SPN/PNN=AT&T | IMSI=310410000000001; ICCID/GID/APN/privilege rules left
+2026-11-23 16:43:13.473 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-11-23 16:43:13.490 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-11-23 16:43:13.766 [I] [RootExecutor] applyPixelImsFeatures subIds=[4,1] inflate5Bars=true forceLtePlus=false honestNet=true iso=us carrier=AT&T -> IMS_APPLY_OK (2 SIMs) -> subId=4: overrideConfig(persistent=false fallback) OK | subId=1: overrideConfig(persistent=false fallback) OK
+2026-11-23 16:43:15.702 [I] [SpoofWatchdog] Watchdog [manifest_carrier_config_changed]: skipped (BootRestoreService already running)
+2026-11-23 16:43:15.963 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=310410 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-11-23 16:43:17.683 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=310410 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-11-23 16:43:17.907 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[310410,310410] iso=[us,us] alpha=[AT&T,AT&T] ok=true
+2026-11-23 16:43:21.974 [I] [BootRestoreService] Root boot sequence finished: |   props: sim.numeric=[310410,310410] sim.iso=[us,us] sim.alpha=[AT&T,AT&T] net.numeric=[25001,25011] net.iso=[us,us] |   slot=0 subId=4 state=5 tm.simOp=[310410] tm.iso=[us] tm.name=[AT&T] | cfgErr=SecurityException |   slot=1 subId=1 state=5 tm.simOp=[310410] tm.iso=[us] tm.name=[AT&T] | cfgErr=SecurityException | 
+2026-11-23 16:43:51.031 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-11-23 16:46:06.999 [I] [SpoofWatchdog] Watchdog [periodic_2m]: OK (all SIM layers & CarrierConfig tweaks intact)

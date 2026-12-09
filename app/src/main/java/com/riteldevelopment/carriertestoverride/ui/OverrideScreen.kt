@@ -96,6 +96,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.riteldevelopment.carriertestoverride.R
+import com.riteldevelopment.carriertestoverride.data.GitHubRelease
 import com.riteldevelopment.carriertestoverride.data.OverrideRepository
 import com.riteldevelopment.carriertestoverride.data.PrivilegeMode
 import com.riteldevelopment.carriertestoverride.data.RootStatus
@@ -180,6 +181,11 @@ data class OverrideActions(
     val onCopyLogs: () -> Unit = {},
     val onShareLogs: () -> Unit = {},
     val onClearLogs: () -> Unit = {},
+    val onCheckUpdates: () -> Unit = {},
+    val onOpenUpdateDialog: () -> Unit = {},
+    val onDownloadUpdate: (GitHubRelease) -> Unit = {},
+    val onInstallDownloadedApk: (GitHubRelease, String) -> Unit = { _, _ -> },
+    val onOpenReleasePage: (String) -> Unit = {},
 )
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -252,6 +258,7 @@ fun OverrideScreen(
 
     OverrideDialogs(
         dialog = state.dialog,
+        appUpdate = state.appUpdate,
         targetAppsAreDefault = state.targetAppsAreDefault,
         onDismiss = actions.onDismissDialog,
         onConfirmRestore = actions.onConfirmRestoreWithoutMarkers,
@@ -264,6 +271,10 @@ fun OverrideScreen(
         onCopyLogs = actions.onCopyLogs,
         onShareLogs = actions.onShareLogs,
         onClearLogs = actions.onClearLogs,
+        onCheckUpdates = actions.onCheckUpdates,
+        onDownloadUpdate = actions.onDownloadUpdate,
+        onInstallDownloadedApk = actions.onInstallDownloadedApk,
+        onOpenReleasePage = actions.onOpenReleasePage,
     )
 }
 
@@ -341,6 +352,18 @@ private fun CompactBody(
         contentPadding = contentPadding,
         verticalArrangement = Arrangement.spacedBy(BlockGap),
     ) {
+        if (state.appUpdate is AppUpdateUiState.Available ||
+            state.appUpdate is AppUpdateUiState.Downloading ||
+            state.appUpdate is AppUpdateUiState.ReadyToInstall
+        ) {
+            item("github-update-banner") {
+                UpdateAvailableBanner(
+                    state = state.appUpdate,
+                    onClick = actions.onOpenUpdateDialog,
+                    modifier = Modifier.animateItem(),
+                )
+            }
+        }
         if (state.shizukuBootAutoRestoreActive) {
             item("shizuku-boot-banner") {
                 HazardNote(
@@ -409,6 +432,19 @@ private fun WideBody(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(BlockGap),
     ) {
+        if (state.appUpdate is AppUpdateUiState.Available ||
+            state.appUpdate is AppUpdateUiState.Downloading ||
+            state.appUpdate is AppUpdateUiState.ReadyToInstall
+        ) {
+            item("wide-github-update-banner") {
+                WideContainer(modifier = Modifier.animateItem()) {
+                    UpdateAvailableBanner(
+                        state = state.appUpdate,
+                        onClick = actions.onOpenUpdateDialog,
+                    )
+                }
+            }
+        }
         if (state.shizukuBootAutoRestoreActive) {
             item("wide-shizuku-boot-banner") {
                 WideContainer(modifier = Modifier.animateItem()) {
@@ -720,6 +756,17 @@ private fun OverflowMenu(state: OverrideUiState, actions: OverrideActions) {
             modifier = itemModifier,
             leadingIcon = { Icon(Icons.Filled.Settings, contentDescription = null) },
             enabled = !state.isBusy,
+            colors = MenuDefaults.itemColors(),
+        )
+        DropdownMenuItem(
+            onClick = {
+                expanded = false
+                actions.onCheckUpdates()
+            },
+            text = { Text("Проверить обновления (GitHub)") },
+            shape = itemShape,
+            modifier = itemModifier,
+            leadingIcon = { Icon(Icons.Filled.Refresh, contentDescription = null) },
             colors = MenuDefaults.itemColors(),
         )
         DropdownMenuItem(
@@ -1279,7 +1326,7 @@ private fun WatchdogBlock(
     LayerSection(
         title = "Автоконтроль и защита от слёта подмены",
         subtitle = if (state.spoofWatchdogEnabled) {
-            "Активно · проверка каждые 2 мин и при переподключении сети (Root / Shizuku)"
+            "Активно · проверка каждые 10 мин и при смене состояния сети (Root / Shizuku)"
         } else {
             "Выключено · фоновый контроль слёта отключён"
         },
@@ -1292,7 +1339,7 @@ private fun WatchdogBlock(
     ) {
         Spacer(Modifier.height(6.dp))
         Text(
-            text = "Автоматически проверяет каждые 2 минуты (а также сразу после потери и возврата сотовой связи, перерегистрации SIM-карты, смены вышки или выхода из авиарежима), действует ли подмена страны и оператора. Если подмена слетела — мгновенно восстанавливает её в фоне без открытия приложения как в режиме Root, так и в режиме Shizuku.",
+            text = "Автоматически проверяет каждые 10 минут (а также после потери/возврата сети, перерегистрации SIM или выхода из авиарежима), активна ли подмена. Использует постоянную root-сессию и защиту от зацикливания, чтобы не дёргать Root-права повторно.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -1507,6 +1554,24 @@ private fun BootAndRootBlock(
         }
         Spacer(Modifier.height(10.dp))
         OutlinedButton(
+            onClick = actions.onCheckUpdates,
+            shapes = ButtonDefaults.shapes(),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Refresh,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = "Проверить обновления (GitHub Releases)",
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        OutlinedButton(
             onClick = actions.onOpenLogs,
             shapes = ButtonDefaults.shapes(),
             modifier = Modifier.fillMaxWidth(),
@@ -1545,6 +1610,58 @@ private fun BootAndRootBlock(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
+        }
+    }
+}
+
+@Composable
+private fun UpdateAvailableBanner(
+    state: AppUpdateUiState,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val headline = when (state) {
+        is AppUpdateUiState.Available -> "Доступно обновление ${state.release.tagName}"
+        is AppUpdateUiState.Downloading -> "Скачивание ${state.release.tagName} (${state.progressPercent}%)"
+        is AppUpdateUiState.ReadyToInstall -> "Обновление ${state.release.tagName} готово к установке"
+        else -> return
+    }
+    val subline = when (state) {
+        is AppUpdateUiState.Available -> "GitHub Releases · нажмите, чтобы посмотреть изменения и установить"
+        is AppUpdateUiState.Downloading -> "Нажмите, чтобы открыть ход загрузки"
+        is AppUpdateUiState.ReadyToInstall -> "Нажмите, чтобы установить скачанный APK"
+        else -> ""
+    }
+    Surface(
+        onClick = onClick,
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Refresh,
+                contentDescription = null,
+                modifier = Modifier.size(22.dp),
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = headline,
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                Text(
+                    text = subline,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
+                )
+            }
         }
     }
 }

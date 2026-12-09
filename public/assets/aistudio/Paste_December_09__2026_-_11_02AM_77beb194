@@ -1,0 +1,775 @@
+=== Country IMS Background Diagnostic Log ===
+Generated: 2026-12-09 11:03:10
+App: com.ritelt.countryims v4.2.2-root-pixel-ims-debug (17)
+Device: Google Pixel 10 Pro XL | Android 17 (API 37)
+Build: CP4A.261205.008.B3 | ROM: Google Pixel (Stock ROM) · Pixel Stock · CP4A.261205.008.B3
+Mode: ROOT | autoRestoreOnBoot=true | bootRadioHold=true | watchdog=true | overrideActive=true | imsActive=true
+Tweaks: inflate5Bars=true | forceLtePlus=false | honestNetSignal=true
+Saved disguises (2):
+  slot=0 subId=4 mccMnc=50503 iso=au carrier=Vodafone simLayer=true countryLayer=true rename=true
+  slot=1 subId=1 mccMnc=50503 iso=au carrier=Vodafone simLayer=true countryLayer=true rename=true
+Live raw Telephony / SystemProperties / CarrierConfig:
+  props: sim.numeric=[50503,50503] sim.iso=[au,au] sim.alpha=[Vodafone,Vodafone] net.numeric=[25001,25002] net.iso=[us,us]
+  slot=0 subId=4 state=5 tm.simOp=[50503] tm.iso=[au] tm.name=[Vodafone] | cfgErr=SecurityException
+  slot=1 subId=1 state=5 tm.simOp=[50503] tm.iso=[au] tm.name=[Vodafone] | cfgErr=SecurityException
+
+=== Event Log ===
+... (обрезано, показаны последние 150000 символов) ...
+] [SpoofWatchdog] Watchdog [periodic_2m] DETECTED DROP (SIM_ISO_DROPPED(slot=0,subId=4,expected=au,tm=us,prop=us); SIM_ISO_DROPPED(slot=1,subId=1,expected=au,tm=us,prop=us)) -> launching BootRestoreService(WATCHDOG_RESTORE)
+2026-12-09 07:36:07.449 [W] [SpoofWatchdog] Watchdog [alarm_watchdog_check] DETECTED DROP (SIM_ISO_DROPPED(slot=0,subId=4,expected=au,tm=us,prop=us); SIM_ISO_DROPPED(slot=1,subId=1,expected=au,tm=us,prop=us)) -> launching BootRestoreService(WATCHDOG_RESTORE)
+2026-12-09 07:36:07.459 [I] [BootRestoreService] onStartCommand trigger=com.ritelt.regionoverride.action.WATCHDOG_RESTORE bootCompleted=true
+2026-12-09 07:36:07.470 [I] [BootRestoreService] onStartCommand trigger=com.ritelt.regionoverride.action.WATCHDOG_RESTORE bootCompleted=true
+2026-12-09 07:36:07.475 [I] [BootRestoreService] BootRestoreService job already active; extended deadline on com.ritelt.regionoverride.action.WATCHDOG_RESTORE
+2026-12-09 07:36:07.743 [I] [BootRestoreService] runBootRestoreSequence trigger=com.ritelt.regionoverride.action.WATCHDOG_RESTORE useRoot=true wantShizuku=false disguises=2 hasIms=true inflate5Bars=true ltePlus=false honestNet=true
+2026-12-09 07:36:07.754 [I] [BootRestoreService] Root active on com.ritelt.regionoverride.action.WATCHDOG_RESTORE (live/watchdog/post-unlock): restoring 2 SIM profile(s) without Airplane Mode...
+2026-12-09 07:36:08.098 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 07:36:09.594 [I] [SpoofWatchdog] Watchdog [broadcast:android.intent.action.SCREEN_ON]: skipped (BootRestoreService already running)
+2026-12-09 07:36:10.485 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 07:36:12.875 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 07:36:13.189 [I] [RootExecutor] applyAospPixelSystemProps subId=4 slot=0 -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 07:36:13.850 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 07:36:14.915 [I] [OverrideRepo] op=APPLY subId=4 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=4, MCC/MNC=50503, SPN/PNN=Vodafone | IMSI=505030000000001; ICCID/GID/APN/privilege rules l
+2026-12-09 07:36:15.258 [I] [RootExecutor] applyAospPixelSystemProps subId=1 slot=1 -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 07:36:16.057 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 07:36:17.227 [I] [OverrideRepo] op=APPLY subId=1 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=1, MCC/MNC=50503, SPN/PNN=Vodafone | IMSI=505030000000001; ICCID/GID/APN/privilege rules l
+2026-12-09 07:36:17.795 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 07:36:18.213 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 07:36:18.486 [I] [RootExecutor] applyPixelImsFeatures subIds=[4,1] inflate5Bars=true forceLtePlus=false honestNet=true iso=au carrier=Vodafone -> IMS_APPLY_OK (2 SIMs) -> subId=4: overrideConfig(persistent=false fallback) OK | subId=1: overrideConfig(persistent=false fallback) OK
+2026-12-09 07:36:20.223 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 07:36:20.430 [I] [SpoofWatchdog] Watchdog [manifest_carrier_config_changed]: skipped (BootRestoreService already running)
+2026-12-09 07:36:22.580 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 07:36:22.966 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 07:36:24.829 [I] [BootRestoreService] Root live restore finished: |   props: sim.numeric=[50503,50503] sim.iso=[au,au] sim.alpha=[Vodafone,Vodafone] net.numeric=[25001,25011] net.iso=[us,us] |   slot=0 subId=4 state=5 tm.simOp=[50503] tm.iso=[au] tm.name=[Vodafone] | cfgErr=SecurityException |   slot=1 subId=1 state=5 tm.simOp=[50503] tm.iso=[au] tm.name=[Vodafone] | cfgErr=SecurityException | 
+2026-12-09 07:51:45.700 [I] [BootRestoreReceiver] onReceive action=com.ritelt.regionoverride.action.WATCHDOG_CHECK mode=ROOT autoBoot=true watchdog=true
+2026-12-09 07:51:45.774 [W] [SpoofWatchdog] Watchdog [alarm_watchdog_check] DETECTED DROP (SIM_ISO_DROPPED(slot=0,subId=4,expected=au,tm=us,prop=us); SIM_ISO_DROPPED(slot=1,subId=1,expected=au,tm=us,prop=us)) -> launching BootRestoreService(WATCHDOG_RESTORE)
+2026-12-09 07:51:45.785 [I] [BootRestoreService] onStartCommand trigger=com.ritelt.regionoverride.action.WATCHDOG_RESTORE bootCompleted=true
+2026-12-09 07:51:45.906 [I] [BootRestoreService] runBootRestoreSequence trigger=com.ritelt.regionoverride.action.WATCHDOG_RESTORE useRoot=true wantShizuku=false disguises=2 hasIms=true inflate5Bars=true ltePlus=false honestNet=true
+2026-12-09 07:51:45.911 [I] [BootRestoreService] Root active on com.ritelt.regionoverride.action.WATCHDOG_RESTORE (live/watchdog/post-unlock): restoring 2 SIM profile(s) without Airplane Mode...
+2026-12-09 07:51:46.144 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 07:51:47.886 [I] [SpoofWatchdog] Watchdog [broadcast:android.intent.action.SCREEN_ON]: skipped (BootRestoreService already running)
+2026-12-09 07:51:48.540 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 07:51:51.254 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 07:51:51.566 [I] [RootExecutor] applyAospPixelSystemProps subId=4 slot=0 -> numeric=[50503,50503] iso=[au,us] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 07:51:52.263 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 07:51:53.435 [I] [OverrideRepo] op=APPLY subId=4 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=4, MCC/MNC=50503, SPN/PNN=Vodafone | IMSI=505030000000001; ICCID/GID/APN/privilege rules l
+2026-12-09 07:51:53.727 [I] [RootExecutor] applyAospPixelSystemProps subId=1 slot=1 -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 07:51:54.490 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 07:51:55.603 [I] [OverrideRepo] op=APPLY subId=1 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=1, MCC/MNC=50503, SPN/PNN=Vodafone | IMSI=505030000000001; ICCID/GID/APN/privilege rules l
+2026-12-09 07:51:56.135 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 07:51:56.605 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 07:51:56.895 [I] [RootExecutor] applyPixelImsFeatures subIds=[4,1] inflate5Bars=true forceLtePlus=false honestNet=true iso=au carrier=Vodafone -> IMS_APPLY_OK (2 SIMs) -> subId=4: overrideConfig(persistent=false fallback) OK | subId=1: overrideConfig(persistent=false fallback) OK
+2026-12-09 07:51:58.822 [I] [SpoofWatchdog] Watchdog [manifest_carrier_config_changed]: skipped (BootRestoreService already running)
+2026-12-09 07:51:58.838 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 07:52:01.127 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 07:52:01.502 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 07:52:03.500 [I] [BootRestoreService] Root live restore finished: |   props: sim.numeric=[50503,50503] sim.iso=[au,au] sim.alpha=[Vodafone,Vodafone] net.numeric=[25001,25011] net.iso=[us,us] |   slot=0 subId=4 state=5 tm.simOp=[50503] tm.iso=[au] tm.name=[Vodafone] | cfgErr=SecurityException |   slot=1 subId=1 state=5 tm.simOp=[50503] tm.iso=[au] tm.name=[Vodafone] | cfgErr=SecurityException | 
+2026-12-09 08:07:45.734 [I] [BootRestoreReceiver] onReceive action=com.ritelt.regionoverride.action.WATCHDOG_CHECK mode=ROOT autoBoot=true watchdog=true
+2026-12-09 08:07:45.832 [W] [SpoofWatchdog] Watchdog [alarm_watchdog_check] DETECTED DROP (SIM_ISO_DROPPED(slot=0,subId=4,expected=au,tm=us,prop=us); SIM_ISO_DROPPED(slot=1,subId=1,expected=au,tm=us,prop=us)) -> launching BootRestoreService(WATCHDOG_RESTORE)
+2026-12-09 08:07:45.850 [I] [BootRestoreService] onStartCommand trigger=com.ritelt.regionoverride.action.WATCHDOG_RESTORE bootCompleted=true
+2026-12-09 08:07:46.048 [I] [BootRestoreService] runBootRestoreSequence trigger=com.ritelt.regionoverride.action.WATCHDOG_RESTORE useRoot=true wantShizuku=false disguises=2 hasIms=true inflate5Bars=true ltePlus=false honestNet=true
+2026-12-09 08:07:46.055 [I] [BootRestoreService] Root active on com.ritelt.regionoverride.action.WATCHDOG_RESTORE (live/watchdog/post-unlock): restoring 2 SIM profile(s) without Airplane Mode...
+2026-12-09 08:07:46.368 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 08:07:47.961 [I] [SpoofWatchdog] Watchdog [broadcast:android.intent.action.SCREEN_ON]: skipped (BootRestoreService already running)
+2026-12-09 08:07:48.686 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 08:07:51.303 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 08:07:51.632 [I] [RootExecutor] applyAospPixelSystemProps subId=4 slot=0 -> numeric=[50503,50503] iso=[au,us] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 08:07:52.275 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 08:07:53.395 [I] [OverrideRepo] op=APPLY subId=4 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=4, MCC/MNC=50503, SPN/PNN=Vodafone | IMSI=505030000000001; ICCID/GID/APN/privilege rules l
+2026-12-09 08:07:53.662 [I] [RootExecutor] applyAospPixelSystemProps subId=1 slot=1 -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 08:07:54.260 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 08:07:55.479 [I] [OverrideRepo] op=APPLY subId=1 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=1, MCC/MNC=50503, SPN/PNN=Vodafone | IMSI=505030000000001; ICCID/GID/APN/privilege rules l
+2026-12-09 08:07:56.166 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 08:07:56.422 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 08:07:56.888 [I] [RootExecutor] applyPixelImsFeatures subIds=[4,1] inflate5Bars=true forceLtePlus=false honestNet=true iso=au carrier=Vodafone -> IMS_APPLY_OK (2 SIMs) -> subId=4: overrideConfig(persistent=false fallback) OK | subId=1: overrideConfig(persistent=false fallback) OK
+2026-12-09 08:07:58.632 [I] [SpoofWatchdog] Watchdog [manifest_carrier_config_changed]: skipped (BootRestoreService already running)
+2026-12-09 08:07:58.989 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 08:08:01.266 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 08:08:01.571 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 08:08:03.534 [I] [BootRestoreService] Root live restore finished: |   props: sim.numeric=[50503,50503] sim.iso=[au,au] sim.alpha=[Vodafone,Vodafone] net.numeric=[25001,25011] net.iso=[us,us] |   slot=0 subId=4 state=5 tm.simOp=[50503] tm.iso=[au] tm.name=[Vodafone] | cfgErr=SecurityException |   slot=1 subId=1 state=5 tm.simOp=[50503] tm.iso=[au] tm.name=[Vodafone] | cfgErr=SecurityException | 
+2026-12-09 08:23:45.641 [I] [BootRestoreReceiver] onReceive action=com.ritelt.regionoverride.action.WATCHDOG_CHECK mode=ROOT autoBoot=true watchdog=true
+2026-12-09 08:23:45.644 [W] [SpoofWatchdog] Watchdog [periodic_2m] DETECTED DROP (SIM_ISO_DROPPED(slot=0,subId=4,expected=au,tm=us,prop=us); SIM_ISO_DROPPED(slot=1,subId=1,expected=au,tm=us,prop=us)) -> launching BootRestoreService(WATCHDOG_RESTORE)
+2026-12-09 08:23:45.677 [I] [BootRestoreService] onStartCommand trigger=com.ritelt.regionoverride.action.WATCHDOG_RESTORE bootCompleted=true
+2026-12-09 08:23:45.763 [I] [BootRestoreService] runBootRestoreSequence trigger=com.ritelt.regionoverride.action.WATCHDOG_RESTORE useRoot=true wantShizuku=false disguises=2 hasIms=true inflate5Bars=true ltePlus=false honestNet=true
+2026-12-09 08:23:45.767 [I] [BootRestoreService] Root active on com.ritelt.regionoverride.action.WATCHDOG_RESTORE (live/watchdog/post-unlock): restoring 2 SIM profile(s) without Airplane Mode...
+2026-12-09 08:23:45.910 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 08:23:47.778 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 08:23:47.842 [I] [SpoofWatchdog] Watchdog [broadcast:android.intent.action.SCREEN_ON]: skipped (BootRestoreService already running)
+2026-12-09 08:23:49.599 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 08:23:49.881 [I] [RootExecutor] applyAospPixelSystemProps subId=4 slot=0 -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 08:23:50.331 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 08:23:51.340 [I] [OverrideRepo] op=APPLY subId=4 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=4, MCC/MNC=50503, SPN/PNN=Vodafone | IMSI=505030000000001; ICCID/GID/APN/privilege rules l
+2026-12-09 08:23:51.495 [I] [RootExecutor] applyAospPixelSystemProps subId=1 slot=1 -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 08:23:51.874 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 08:23:52.923 [I] [OverrideRepo] op=APPLY subId=1 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=1, MCC/MNC=50503, SPN/PNN=Vodafone | IMSI=505030000000001; ICCID/GID/APN/privilege rules l
+2026-12-09 08:23:53.394 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 08:23:53.727 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 08:23:54.137 [I] [RootExecutor] applyPixelImsFeatures subIds=[4,1] inflate5Bars=true forceLtePlus=false honestNet=true iso=au carrier=Vodafone -> IMS_APPLY_OK (2 SIMs) -> subId=4: overrideConfig(persistent=false fallback) OK | subId=1: overrideConfig(persistent=false fallback) OK
+2026-12-09 08:23:55.823 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 08:23:55.959 [I] [SpoofWatchdog] Watchdog [manifest_carrier_config_changed]: skipped (BootRestoreService already running)
+2026-12-09 08:23:57.436 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 08:23:57.553 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 08:23:59.381 [I] [BootRestoreService] Root live restore finished: |   props: sim.numeric=[50503,50503] sim.iso=[au,au] sim.alpha=[Vodafone,Vodafone] net.numeric=[25001,25011] net.iso=[us,us] |   slot=0 subId=4 state=5 tm.simOp=[50503] tm.iso=[au] tm.name=[Vodafone] | cfgErr=SecurityException |   slot=1 subId=1 state=5 tm.simOp=[50503] tm.iso=[au] tm.name=[Vodafone] | cfgErr=SecurityException | 
+2026-12-09 08:35:37.110 [I] [CountryImsApp] App.onCreate v4.2.2-root-pixel-ims-debug mode=ROOT bootRestore=true watchdog=true inflate5Bars=true ltePlus=false honestNet=true
+2026-12-09 08:35:37.127 [I] [SpoofWatchdog] Watchdog registered (enabled=true, mode=ROOT)
+2026-12-09 08:35:37.156 [I] [BootRestoreReceiver] onReceive action=android.intent.action.LOCKED_BOOT_COMPLETED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 08:35:37.164 [I] [BootRestoreReceiver] Received android.intent.action.LOCKED_BOOT_COMPLETED -> starting BootRestoreService
+2026-12-09 08:35:37.179 [I] [BootRestoreService] onStartCommand trigger=android.intent.action.LOCKED_BOOT_COMPLETED bootCompleted=false
+2026-12-09 08:35:37.273 [I] [BootRestoreService] runBootRestoreSequence trigger=android.intent.action.LOCKED_BOOT_COMPLETED useRoot=true wantShizuku=false disguises=2 hasIms=true inflate5Bars=true ltePlus=false honestNet=true
+2026-12-09 08:35:37.277 [I] [BootRestoreService] Root active on android.intent.action.LOCKED_BOOT_COMPLETED: enabling Airplane Mode (max 30s) for 2 SIM profile(s)...
+2026-12-09 08:35:37.284 [I] [RootExecutor] holdRadioDuringBootAndApply: enabling boot Airplane Mode (max=30s)
+2026-12-09 08:35:38.378 [I] [RootExecutor] holdRadioDuringBootAndApply: airplane enable result=AIRPLANE_MODE_ENABLED
+2026-12-09 08:35:39.733 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 08:35:41.412 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 08:35:43.250 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 08:35:43.557 [I] [RootExecutor] applyAospPixelSystemProps subId=4 slot=0 -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 08:35:43.854 [I] [SpoofWatchdog] Watchdog [subscriptions_changed]: skipped (BootRestoreService already running)
+2026-12-09 08:35:45.986 [I] [OverrideRepo] op=APPLY subId=4 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=4, MCC/MNC=50503, SPN/PNN=Vodafone | IMSI=505030000000001; ICCID/GID/APN/privilege rules l
+2026-12-09 08:35:46.165 [I] [RootExecutor] applyAospPixelSystemProps subId=1 slot=1 -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 08:35:47.890 [I] [OverrideRepo] op=APPLY subId=1 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=1, MCC/MNC=50503, SPN/PNN=Vodafone | IMSI=505030000000001; ICCID/GID/APN/privilege rules l
+2026-12-09 08:35:48.470 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 08:35:48.508 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 08:35:48.538 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 08:35:48.563 [I] [BootRestoreReceiver] onReceive action=android.intent.action.BOOT_COMPLETED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 08:35:48.574 [I] [BootRestoreReceiver] Received android.intent.action.BOOT_COMPLETED -> starting BootRestoreService
+2026-12-09 08:35:48.587 [I] [BootRestoreService] onStartCommand trigger=android.intent.action.BOOT_COMPLETED bootCompleted=false
+2026-12-09 08:35:48.603 [I] [BootRestoreService] BootRestoreService job already active; extended deadline on android.intent.action.BOOT_COMPLETED
+2026-12-09 08:35:49.313 [I] [RootExecutor] applyPixelImsFeatures subIds=[4,1] inflate5Bars=true forceLtePlus=false honestNet=true iso=au carrier=Vodafone -> IMS_APPLY_OK (2 SIMs) -> subId=4: overrideConfig(persistent=false fallback) OK | subId=1: overrideConfig(persistent=false fallback) OK
+2026-12-09 08:35:50.552 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 08:35:50.573 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 08:35:50.805 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 08:35:52.339 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 08:35:52.504 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 08:35:52.721 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 08:35:53.072 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 08:35:59.305 [I] [RootExecutor] holdRadioDuringBootAndApply: airplane release result=AIRPLANE_MODE_DISABLED
+2026-12-09 08:36:00.939 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 08:36:02.385 [I] [SpoofWatchdog] Watchdog [subscriptions_changed]: skipped (BootRestoreService already running)
+2026-12-09 08:36:02.387 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 08:36:03.789 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 08:36:03.960 [I] [RootExecutor] applyAospPixelSystemProps subId=4 slot=0 -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 08:36:04.874 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 08:36:05.562 [I] [OverrideRepo] op=APPLY subId=4 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=4, MCC/MNC=50503, SPN/PNN=Vodafone | IMSI=505030000000001; ICCID/GID/APN/privilege rules l
+2026-12-09 08:36:05.745 [I] [RootExecutor] applyAospPixelSystemProps subId=1 slot=1 -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 08:36:06.724 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 08:36:07.337 [I] [OverrideRepo] op=APPLY subId=1 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=1, MCC/MNC=50503, SPN/PNN=Vodafone | IMSI=505030000000001; ICCID/GID/APN/privilege rules l
+2026-12-09 08:36:08.195 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 08:36:08.216 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 08:36:08.546 [I] [RootExecutor] applyPixelImsFeatures subIds=[4,1] inflate5Bars=true forceLtePlus=false honestNet=true iso=au carrier=Vodafone -> IMS_APPLY_OK (2 SIMs) -> subId=4: overrideConfig(persistent=false fallback) OK | subId=1: overrideConfig(persistent=false fallback) OK
+2026-12-09 08:36:10.030 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 08:36:10.431 [I] [SpoofWatchdog] Watchdog [manifest_carrier_config_changed]: skipped (BootRestoreService already running)
+2026-12-09 08:36:11.481 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 08:36:11.624 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 08:36:15.643 [W] [BootRestoreService] Root post-boot settle guard detected late drift: SIM_ISO_DROPPED(slot=0,subId=4,expected=au,tm=us,prop=us); SIM_ISO_DROPPED(slot=1,subId=1,expected=au,tm=us,prop=us) -> re-applying...
+2026-12-09 08:36:15.779 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 08:36:17.736 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 08:36:18.974 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 08:36:19.104 [I] [RootExecutor] applyAospPixelSystemProps subId=4 slot=0 -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 08:36:19.539 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 08:36:20.503 [I] [OverrideRepo] op=APPLY subId=4 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=4, MCC/MNC=50503, SPN/PNN=Vodafone | IMSI=505030000000001; ICCID/GID/APN/privilege rules l
+2026-12-09 08:36:20.622 [I] [RootExecutor] applyAospPixelSystemProps subId=1 slot=1 -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 08:36:21.117 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 08:36:22.045 [I] [OverrideRepo] op=APPLY subId=1 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=1, MCC/MNC=50503, SPN/PNN=Vodafone | IMSI=505030000000001; ICCID/GID/APN/privilege rules l
+2026-12-09 08:36:22.624 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 08:36:23.089 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 08:36:23.399 [I] [RootExecutor] applyPixelImsFeatures subIds=[4,1] inflate5Bars=true forceLtePlus=false honestNet=true iso=au carrier=Vodafone -> IMS_APPLY_OK (2 SIMs) -> subId=4: overrideConfig(persistent=false fallback) OK | subId=1: overrideConfig(persistent=false fallback) OK
+2026-12-09 08:36:24.790 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 08:36:25.312 [I] [SpoofWatchdog] Watchdog [manifest_carrier_config_changed]: skipped (BootRestoreService already running)
+2026-12-09 08:36:26.397 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 08:36:26.595 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 08:36:26.665 [I] [BootRestoreService] Root boot sequence finished: |   props: sim.numeric=[50503,50503] sim.iso=[au,au] sim.alpha=[Vodafone,Vodafone] net.numeric=[25001,25011] net.iso=[us,us] |   slot=0 subId=4 state=5 tm.simOp=[50503] tm.iso=[au] tm.name=[Vodafone] | cfgErr=SecurityException |   slot=1 subId=1 state=5 tm.simOp=[50503] tm.iso=[au] tm.name=[Vodafone] | cfgErr=SecurityException | 
+2026-12-09 08:37:28.990 [W] [SpoofWatchdog] Watchdog [subscriptions_changed] DETECTED DROP (SIM_ISO_DROPPED(slot=0,subId=4,expected=au,tm=us,prop=us); SIM_ISO_DROPPED(slot=1,subId=1,expected=au,tm=us,prop=us)) -> launching BootRestoreService(WATCHDOG_RESTORE)
+2026-12-09 08:37:29.020 [I] [BootRestoreService] onStartCommand trigger=com.ritelt.regionoverride.action.WATCHDOG_RESTORE bootCompleted=true
+2026-12-09 08:37:29.169 [I] [BootRestoreService] runBootRestoreSequence trigger=com.ritelt.regionoverride.action.WATCHDOG_RESTORE useRoot=true wantShizuku=false disguises=2 hasIms=true inflate5Bars=true ltePlus=false honestNet=true
+2026-12-09 08:37:29.172 [I] [BootRestoreService] Root active on com.ritelt.regionoverride.action.WATCHDOG_RESTORE (live/watchdog/post-unlock): restoring 2 SIM profile(s) without Airplane Mode...
+2026-12-09 08:37:29.346 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 08:37:31.151 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 08:37:33.034 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 08:37:33.270 [I] [RootExecutor] applyAospPixelSystemProps subId=4 slot=0 -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 08:37:33.748 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 08:37:34.823 [I] [OverrideRepo] op=APPLY subId=4 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=4, MCC/MNC=50503, SPN/PNN=Vodafone | IMSI=505030000000001; ICCID/GID/APN/privilege rules l
+2026-12-09 08:37:35.063 [I] [RootExecutor] applyAospPixelSystemProps subId=1 slot=1 -> numeric=[50503,50503] iso=[us,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 08:37:35.606 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 08:37:36.789 [I] [OverrideRepo] op=APPLY subId=1 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=1, MCC/MNC=50503, SPN/PNN=Vodafone | IMSI=505030000000001; ICCID/GID/APN/privilege rules l
+2026-12-09 08:37:37.176 [I] [SpoofWatchdog] Watchdog [periodic_2m]: skipped (BootRestoreService already running)
+2026-12-09 08:37:37.230 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 08:37:37.446 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 08:37:37.943 [I] [RootExecutor] applyPixelImsFeatures subIds=[4,1] inflate5Bars=true forceLtePlus=false honestNet=true iso=au carrier=Vodafone -> IMS_APPLY_OK (2 SIMs) -> subId=4: overrideConfig(persistent=false fallback) OK | subId=1: overrideConfig(persistent=false fallback) OK
+2026-12-09 08:37:39.615 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 08:37:39.656 [I] [SpoofWatchdog] Watchdog [manifest_carrier_config_changed]: skipped (BootRestoreService already running)
+2026-12-09 08:37:41.313 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 08:37:41.564 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 08:37:43.402 [I] [BootRestoreService] Root live restore finished: |   props: sim.numeric=[50503,50503] sim.iso=[au,au] sim.alpha=[Vodafone,Vodafone] net.numeric=[25001,25011] net.iso=[us,us] |   slot=0 subId=4 state=5 tm.simOp=[50503] tm.iso=[au] tm.name=[Vodafone] | cfgErr=SecurityException |   slot=1 subId=1 state=5 tm.simOp=[50503] tm.iso=[au] tm.name=[Vodafone] | cfgErr=SecurityException | 
+2026-12-09 08:39:21.779 [I] [CountryImsApp] App.onCreate v4.2.2-root-pixel-ims-debug mode=ROOT bootRestore=true watchdog=true inflate5Bars=true ltePlus=false honestNet=true
+2026-12-09 08:39:21.805 [I] [SpoofWatchdog] Watchdog registered (enabled=true, mode=ROOT)
+2026-12-09 08:39:21.892 [I] [BootRestoreReceiver] onReceive action=android.intent.action.LOCKED_BOOT_COMPLETED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 08:39:21.918 [I] [BootRestoreReceiver] Received android.intent.action.LOCKED_BOOT_COMPLETED -> starting BootRestoreService
+2026-12-09 08:39:21.970 [I] [BootRestoreService] onStartCommand trigger=android.intent.action.LOCKED_BOOT_COMPLETED bootCompleted=false
+2026-12-09 08:39:22.124 [I] [BootRestoreService] runBootRestoreSequence trigger=android.intent.action.LOCKED_BOOT_COMPLETED useRoot=true wantShizuku=false disguises=2 hasIms=true inflate5Bars=true ltePlus=false honestNet=true
+2026-12-09 08:39:22.131 [I] [BootRestoreService] Root active on android.intent.action.LOCKED_BOOT_COMPLETED: enabling Airplane Mode (max 30s) for 2 SIM profile(s)...
+2026-12-09 08:39:22.135 [I] [RootExecutor] holdRadioDuringBootAndApply: enabling boot Airplane Mode (max=30s)
+2026-12-09 08:39:23.325 [I] [RootExecutor] holdRadioDuringBootAndApply: airplane enable result=AIRPLANE_MODE_ENABLED
+2026-12-09 08:39:24.555 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 08:39:26.319 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 08:39:27.909 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 08:39:28.131 [I] [RootExecutor] applyAospPixelSystemProps subId=4 slot=0 -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 08:39:29.800 [I] [SpoofWatchdog] Watchdog [subscriptions_changed]: skipped (BootRestoreService already running)
+2026-12-09 08:39:29.981 [I] [OverrideRepo] op=APPLY subId=4 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=4, MCC/MNC=50503, SPN/PNN=Vodafone | IMSI=505030000000001; ICCID/GID/APN/privilege rules l
+2026-12-09 08:39:30.162 [I] [RootExecutor] applyAospPixelSystemProps subId=1 slot=1 -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 08:39:31.721 [I] [OverrideRepo] op=APPLY subId=1 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=1, MCC/MNC=50503, SPN/PNN=Vodafone | IMSI=505030000000001; ICCID/GID/APN/privilege rules l
+2026-12-09 08:39:32.093 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 08:39:32.109 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 08:39:32.182 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 08:39:32.255 [I] [BootRestoreReceiver] onReceive action=android.intent.action.BOOT_COMPLETED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 08:39:32.274 [I] [BootRestoreReceiver] Received android.intent.action.BOOT_COMPLETED -> starting BootRestoreService
+2026-12-09 08:39:32.294 [I] [BootRestoreService] onStartCommand trigger=android.intent.action.BOOT_COMPLETED bootCompleted=false
+2026-12-09 08:39:32.368 [I] [BootRestoreService] BootRestoreService job already active; extended deadline on android.intent.action.BOOT_COMPLETED
+2026-12-09 08:39:32.381 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 08:39:32.436 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 08:39:32.464 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 08:39:32.486 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 08:39:33.077 [I] [RootExecutor] applyPixelImsFeatures subIds=[4,1] inflate5Bars=true forceLtePlus=false honestNet=true iso=au carrier=Vodafone -> IMS_APPLY_OK (2 SIMs) -> subId=4: overrideConfig(persistent=false fallback) OK | subId=1: overrideConfig(persistent=false fallback) OK
+2026-12-09 08:39:34.367 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 08:39:34.711 [I] [SpoofWatchdog] Watchdog [manifest_carrier_config_changed]: skipped (BootRestoreService already running)
+2026-12-09 08:39:36.237 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 08:39:36.423 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 08:39:43.224 [I] [RootExecutor] holdRadioDuringBootAndApply: airplane release result=AIRPLANE_MODE_DISABLED
+2026-12-09 08:39:44.849 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 08:39:46.187 [I] [SpoofWatchdog] Watchdog [subscriptions_changed]: skipped (BootRestoreService already running)
+2026-12-09 08:39:46.330 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 08:39:47.764 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 08:39:47.958 [I] [RootExecutor] applyAospPixelSystemProps subId=4 slot=0 -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 08:39:48.958 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 08:39:49.734 [I] [OverrideRepo] op=APPLY subId=4 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=4, MCC/MNC=50503, SPN/PNN=Vodafone | IMSI=505030000000001; ICCID/GID/APN/privilege rules l
+2026-12-09 08:39:49.867 [I] [RootExecutor] applyAospPixelSystemProps subId=1 slot=1 -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 08:39:50.817 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 08:39:51.479 [I] [OverrideRepo] op=APPLY subId=1 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=1, MCC/MNC=50503, SPN/PNN=Vodafone | IMSI=505030000000001; ICCID/GID/APN/privilege rules l
+2026-12-09 08:39:52.177 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 08:39:52.184 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 08:39:52.716 [I] [RootExecutor] applyPixelImsFeatures subIds=[4,1] inflate5Bars=true forceLtePlus=false honestNet=true iso=au carrier=Vodafone -> IMS_APPLY_OK (2 SIMs) -> subId=4: overrideConfig(persistent=false fallback) OK | subId=1: overrideConfig(persistent=false fallback) OK
+2026-12-09 08:39:54.151 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 08:39:54.398 [I] [SpoofWatchdog] Watchdog [manifest_carrier_config_changed]: skipped (BootRestoreService already running)
+2026-12-09 08:39:55.623 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 08:39:55.771 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 08:39:59.901 [W] [BootRestoreService] Root post-boot settle guard detected late drift: SIM_ISO_DROPPED(slot=0,subId=4,expected=au,tm=us,prop=us); SIM_ISO_DROPPED(slot=1,subId=1,expected=au,tm=us,prop=us) -> re-applying...
+2026-12-09 08:40:00.100 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 08:40:01.650 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 08:40:03.210 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 08:40:03.333 [I] [RootExecutor] applyAospPixelSystemProps subId=4 slot=0 -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 08:40:04.175 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 08:40:04.940 [I] [OverrideRepo] op=APPLY subId=4 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=4, MCC/MNC=50503, SPN/PNN=Vodafone | IMSI=505030000000001; ICCID/GID/APN/privilege rules l
+2026-12-09 08:40:05.098 [I] [RootExecutor] applyAospPixelSystemProps subId=1 slot=1 -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 08:40:06.271 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 08:40:07.273 [I] [OverrideRepo] op=APPLY subId=1 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=1, MCC/MNC=50503, SPN/PNN=Vodafone | IMSI=505030000000001; ICCID/GID/APN/privilege rules l
+2026-12-09 08:40:07.944 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 08:40:08.413 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 08:40:08.493 [I] [RootExecutor] applyPixelImsFeatures subIds=[4,1] inflate5Bars=true forceLtePlus=false honestNet=true iso=au carrier=Vodafone -> IMS_APPLY_OK (2 SIMs) -> subId=4: overrideConfig(persistent=false fallback) OK | subId=1: overrideConfig(persistent=false fallback) OK
+2026-12-09 08:40:10.135 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 08:40:10.641 [I] [SpoofWatchdog] Watchdog [manifest_carrier_config_changed]: skipped (BootRestoreService already running)
+2026-12-09 08:40:11.543 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 08:40:11.672 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 08:40:11.802 [I] [BootRestoreService] Root boot sequence finished: |   props: sim.numeric=[50503,50503] sim.iso=[au,au] sim.alpha=[Vodafone,Vodafone] net.numeric=[25001,25011] net.iso=[us,us] |   slot=0 subId=4 state=5 tm.simOp=[50503] tm.iso=[au] tm.name=[Vodafone] | cfgErr=SecurityException |   slot=1 subId=1 state=5 tm.simOp=[50503] tm.iso=[au] tm.name=[Vodafone] | cfgErr=SecurityException | 
+2026-12-09 08:41:21.901 [W] [SpoofWatchdog] Watchdog [periodic_2m] DETECTED DROP (SIM_ISO_DROPPED(slot=0,subId=4,expected=au,tm=us,prop=us); SIM_ISO_DROPPED(slot=1,subId=1,expected=au,tm=us,prop=us)) -> launching BootRestoreService(WATCHDOG_RESTORE)
+2026-12-09 08:41:21.950 [I] [BootRestoreService] onStartCommand trigger=com.ritelt.regionoverride.action.WATCHDOG_RESTORE bootCompleted=true
+2026-12-09 08:41:22.140 [I] [BootRestoreService] runBootRestoreSequence trigger=com.ritelt.regionoverride.action.WATCHDOG_RESTORE useRoot=true wantShizuku=false disguises=2 hasIms=true inflate5Bars=true ltePlus=false honestNet=true
+2026-12-09 08:41:22.149 [I] [BootRestoreService] Root active on com.ritelt.regionoverride.action.WATCHDOG_RESTORE (live/watchdog/post-unlock): restoring 2 SIM profile(s) without Airplane Mode...
+2026-12-09 08:41:22.383 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 08:41:24.025 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 08:41:25.951 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 08:41:26.275 [I] [RootExecutor] applyAospPixelSystemProps subId=4 slot=0 -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 08:41:26.955 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 08:41:27.941 [I] [OverrideRepo] op=APPLY subId=4 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=4, MCC/MNC=50503, SPN/PNN=Vodafone | IMSI=505030000000001; ICCID/GID/APN/privilege rules l
+2026-12-09 08:41:28.175 [I] [RootExecutor] applyAospPixelSystemProps subId=1 slot=1 -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 08:41:28.769 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 08:41:29.922 [I] [OverrideRepo] op=APPLY subId=1 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=1, MCC/MNC=50503, SPN/PNN=Vodafone | IMSI=505030000000001; ICCID/GID/APN/privilege rules l
+2026-12-09 08:41:30.457 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 08:41:30.470 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 08:41:31.176 [I] [RootExecutor] applyPixelImsFeatures subIds=[4,1] inflate5Bars=true forceLtePlus=false honestNet=true iso=au carrier=Vodafone -> IMS_APPLY_OK (2 SIMs) -> subId=4: overrideConfig(persistent=false fallback) OK | subId=1: overrideConfig(persistent=false fallback) OK
+2026-12-09 08:41:32.698 [I] [SpoofWatchdog] Watchdog [manifest_carrier_config_changed]: skipped (BootRestoreService already running)
+2026-12-09 08:41:32.909 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 08:41:34.998 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 08:41:35.239 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 08:41:37.122 [I] [BootRestoreService] Root live restore finished: |   props: sim.numeric=[50503,50503] sim.iso=[au,au] sim.alpha=[Vodafone,Vodafone] net.numeric=[25001,25011] net.iso=[us,us] |   slot=0 subId=4 state=5 tm.simOp=[50503] tm.iso=[au] tm.name=[Vodafone] | cfgErr=SecurityException |   slot=1 subId=1 state=5 tm.simOp=[50503] tm.iso=[au] tm.name=[Vodafone] | cfgErr=SecurityException | 
+2026-12-09 08:44:52.971 [I] [CountryImsApp] App.onCreate v4.2.2-root-pixel-ims-debug mode=ROOT bootRestore=true watchdog=true inflate5Bars=true ltePlus=false honestNet=true
+2026-12-09 08:44:52.991 [I] [SpoofWatchdog] Watchdog registered (enabled=true, mode=ROOT)
+2026-12-09 08:44:53.063 [I] [BootRestoreReceiver] onReceive action=android.intent.action.LOCKED_BOOT_COMPLETED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 08:44:53.088 [I] [BootRestoreReceiver] Received android.intent.action.LOCKED_BOOT_COMPLETED -> starting BootRestoreService
+2026-12-09 08:44:53.157 [I] [BootRestoreService] onStartCommand trigger=android.intent.action.LOCKED_BOOT_COMPLETED bootCompleted=false
+2026-12-09 08:44:53.250 [I] [BootRestoreService] runBootRestoreSequence trigger=android.intent.action.LOCKED_BOOT_COMPLETED useRoot=true wantShizuku=false disguises=2 hasIms=true inflate5Bars=true ltePlus=false honestNet=true
+2026-12-09 08:44:53.254 [I] [BootRestoreService] Root active on android.intent.action.LOCKED_BOOT_COMPLETED: enabling Airplane Mode (max 30s) for 2 SIM profile(s)...
+2026-12-09 08:44:53.257 [I] [RootExecutor] holdRadioDuringBootAndApply: enabling boot Airplane Mode (max=30s)
+2026-12-09 08:44:54.482 [I] [RootExecutor] holdRadioDuringBootAndApply: airplane enable result=AIRPLANE_MODE_ENABLED
+2026-12-09 08:44:55.548 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 08:44:55.711 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 08:44:57.281 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 08:44:59.269 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 08:44:59.551 [I] [RootExecutor] applyAospPixelSystemProps subId=4 slot=0 -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 08:45:00.506 [I] [SpoofWatchdog] Watchdog [subscriptions_changed]: skipped (BootRestoreService already running)
+2026-12-09 08:45:01.635 [I] [OverrideRepo] op=APPLY subId=4 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=4, MCC/MNC=50503, SPN/PNN=Vodafone | IMSI=505030000000001; ICCID/GID/APN/privilege rules l
+2026-12-09 08:45:01.801 [I] [RootExecutor] applyAospPixelSystemProps subId=1 slot=1 -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 08:45:03.605 [I] [OverrideRepo] op=APPLY subId=1 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=1, MCC/MNC=50503, SPN/PNN=Vodafone | IMSI=505030000000001; ICCID/GID/APN/privilege rules l
+2026-12-09 08:45:03.893 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 08:45:03.902 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 08:45:03.915 [I] [BootRestoreReceiver] onReceive action=android.intent.action.BOOT_COMPLETED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 08:45:03.922 [I] [BootRestoreReceiver] Received android.intent.action.BOOT_COMPLETED -> starting BootRestoreService
+2026-12-09 08:45:03.931 [I] [BootRestoreService] onStartCommand trigger=android.intent.action.BOOT_COMPLETED bootCompleted=false
+2026-12-09 08:45:03.942 [I] [BootRestoreService] BootRestoreService job already active; extended deadline on android.intent.action.BOOT_COMPLETED
+2026-12-09 08:45:03.977 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 08:45:04.005 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 08:45:05.072 [I] [RootExecutor] applyPixelImsFeatures subIds=[4,1] inflate5Bars=true forceLtePlus=false honestNet=true iso=au carrier=Vodafone -> IMS_APPLY_OK (2 SIMs) -> subId=4: overrideConfig(persistent=false fallback) OK | subId=1: overrideConfig(persistent=false fallback) OK
+2026-12-09 08:45:06.246 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 08:45:06.280 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 08:45:06.845 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 08:45:08.388 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 08:45:08.501 [I] [SpoofWatchdog] Watchdog [manifest_carrier_config_changed]: skipped (BootRestoreService already running)
+2026-12-09 08:45:08.535 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 08:45:15.349 [I] [RootExecutor] holdRadioDuringBootAndApply: airplane release result=AIRPLANE_MODE_DISABLED
+2026-12-09 08:45:19.038 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 08:45:20.554 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 08:45:20.808 [I] [SpoofWatchdog] Watchdog [subscriptions_changed]: skipped (BootRestoreService already running)
+2026-12-09 08:45:21.947 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 08:45:22.090 [I] [RootExecutor] applyAospPixelSystemProps subId=4 slot=0 -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 08:45:22.973 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 08:45:23.635 [I] [OverrideRepo] op=APPLY subId=4 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=4, MCC/MNC=50503, SPN/PNN=Vodafone | IMSI=505030000000001; ICCID/GID/APN/privilege rules l
+2026-12-09 08:45:23.771 [I] [RootExecutor] applyAospPixelSystemProps subId=1 slot=1 -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 08:45:24.524 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 08:45:25.190 [I] [OverrideRepo] op=APPLY subId=1 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=1, MCC/MNC=50503, SPN/PNN=Vodafone | IMSI=505030000000001; ICCID/GID/APN/privilege rules l
+2026-12-09 08:45:25.653 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 08:45:26.114 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 08:45:26.273 [I] [RootExecutor] applyPixelImsFeatures subIds=[4,1] inflate5Bars=true forceLtePlus=false honestNet=true iso=au carrier=Vodafone -> IMS_APPLY_OK (2 SIMs) -> subId=4: overrideConfig(persistent=false fallback) OK | subId=1: overrideConfig(persistent=false fallback) OK
+2026-12-09 08:45:27.861 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 08:45:28.337 [I] [SpoofWatchdog] Watchdog [manifest_carrier_config_changed]: skipped (BootRestoreService already running)
+2026-12-09 08:45:29.488 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 08:45:29.642 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 08:45:33.657 [W] [BootRestoreService] Root post-boot settle guard detected late drift: SIM_ISO_DROPPED(slot=0,subId=4,expected=au,tm=us,prop=us); SIM_ISO_DROPPED(slot=1,subId=1,expected=au,tm=us,prop=us) -> re-applying...
+2026-12-09 08:45:33.913 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 08:45:35.426 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 08:45:36.950 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 08:45:37.119 [I] [RootExecutor] applyAospPixelSystemProps subId=4 slot=0 -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 08:45:37.633 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 08:45:38.589 [I] [OverrideRepo] op=APPLY subId=4 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=4, MCC/MNC=50503, SPN/PNN=Vodafone | IMSI=505030000000001; ICCID/GID/APN/privilege rules l
+2026-12-09 08:45:38.732 [I] [RootExecutor] applyAospPixelSystemProps subId=1 slot=1 -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 08:45:39.317 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 08:45:40.181 [I] [OverrideRepo] op=APPLY subId=1 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=1, MCC/MNC=50503, SPN/PNN=Vodafone | IMSI=505030000000001; ICCID/GID/APN/privilege rules l
+2026-12-09 08:45:40.609 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 08:45:40.817 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 08:45:41.343 [I] [RootExecutor] applyPixelImsFeatures subIds=[4,1] inflate5Bars=true forceLtePlus=false honestNet=true iso=au carrier=Vodafone -> IMS_APPLY_OK (2 SIMs) -> subId=4: overrideConfig(persistent=false fallback) OK | subId=1: overrideConfig(persistent=false fallback) OK
+2026-12-09 08:45:42.788 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 08:45:43.037 [I] [SpoofWatchdog] Watchdog [manifest_carrier_config_changed]: skipped (BootRestoreService already running)
+2026-12-09 08:45:44.210 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 08:45:44.347 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 08:45:44.450 [I] [BootRestoreService] Root boot sequence finished: |   props: sim.numeric=[50503,50503] sim.iso=[au,au] sim.alpha=[Vodafone,Vodafone] net.numeric=[25001,25011] net.iso=[us,us] |   slot=0 subId=4 state=5 tm.simOp=[50503] tm.iso=[au] tm.name=[Vodafone] | cfgErr=SecurityException |   slot=1 subId=1 state=5 tm.simOp=[50503] tm.iso=[au] tm.name=[Vodafone] | cfgErr=SecurityException | 
+2026-12-09 08:46:55.163 [W] [SpoofWatchdog] Watchdog [periodic_2m] DETECTED DROP (SIM_ISO_DROPPED(slot=0,subId=4,expected=au,tm=us,prop=us); SIM_ISO_DROPPED(slot=1,subId=1,expected=au,tm=us,prop=us)) -> launching BootRestoreService(WATCHDOG_RESTORE)
+2026-12-09 08:46:55.201 [I] [BootRestoreService] onStartCommand trigger=com.ritelt.regionoverride.action.WATCHDOG_RESTORE bootCompleted=true
+2026-12-09 08:46:55.376 [I] [BootRestoreService] runBootRestoreSequence trigger=com.ritelt.regionoverride.action.WATCHDOG_RESTORE useRoot=true wantShizuku=false disguises=2 hasIms=true inflate5Bars=true ltePlus=false honestNet=true
+2026-12-09 08:46:55.382 [I] [BootRestoreService] Root active on com.ritelt.regionoverride.action.WATCHDOG_RESTORE (live/watchdog/post-unlock): restoring 2 SIM profile(s) without Airplane Mode...
+2026-12-09 08:46:55.526 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 08:46:57.268 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 08:46:59.270 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 08:46:59.476 [I] [RootExecutor] applyAospPixelSystemProps subId=4 slot=0 -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 08:47:00.097 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 08:47:01.033 [I] [OverrideRepo] op=APPLY subId=4 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=4, MCC/MNC=50503, SPN/PNN=Vodafone | IMSI=505030000000001; ICCID/GID/APN/privilege rules l
+2026-12-09 08:47:01.164 [I] [RootExecutor] applyAospPixelSystemProps subId=1 slot=1 -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 08:47:01.495 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 08:47:02.553 [I] [OverrideRepo] op=APPLY subId=1 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=1, MCC/MNC=50503, SPN/PNN=Vodafone | IMSI=505030000000001; ICCID/GID/APN/privilege rules l
+2026-12-09 08:47:02.995 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 08:47:03.206 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 08:47:03.756 [I] [RootExecutor] applyPixelImsFeatures subIds=[4,1] inflate5Bars=true forceLtePlus=false honestNet=true iso=au carrier=Vodafone -> IMS_APPLY_OK (2 SIMs) -> subId=4: overrideConfig(persistent=false fallback) OK | subId=1: overrideConfig(persistent=false fallback) OK
+2026-12-09 08:47:05.353 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 08:47:05.418 [I] [SpoofWatchdog] Watchdog [manifest_carrier_config_changed]: skipped (BootRestoreService already running)
+2026-12-09 08:47:06.911 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 08:47:07.155 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 08:47:09.019 [I] [BootRestoreService] Root live restore finished: |   props: sim.numeric=[50503,50503] sim.iso=[au,au] sim.alpha=[Vodafone,Vodafone] net.numeric=[25001,25011] net.iso=[us,us] |   slot=0 subId=4 state=5 tm.simOp=[50503] tm.iso=[au] tm.name=[Vodafone] | cfgErr=SecurityException |   slot=1 subId=1 state=5 tm.simOp=[50503] tm.iso=[au] tm.name=[Vodafone] | cfgErr=SecurityException | 
+2026-12-09 09:02:57.146 [W] [SpoofWatchdog] Watchdog [periodic_2m] DETECTED DROP (SIM_ISO_DROPPED(slot=0,subId=4,expected=au,tm=us,prop=us); SIM_ISO_DROPPED(slot=1,subId=1,expected=au,tm=us,prop=us)) -> launching BootRestoreService(WATCHDOG_RESTORE)
+2026-12-09 09:02:57.195 [I] [BootRestoreService] onStartCommand trigger=com.ritelt.regionoverride.action.WATCHDOG_RESTORE bootCompleted=true
+2026-12-09 09:02:57.212 [I] [BootRestoreReceiver] onReceive action=com.ritelt.regionoverride.action.WATCHDOG_CHECK mode=ROOT autoBoot=true watchdog=true
+2026-12-09 09:02:57.221 [I] [SpoofWatchdog] Watchdog [alarm_watchdog_check]: skipped (BootRestoreService already running)
+2026-12-09 09:02:57.299 [I] [BootRestoreService] runBootRestoreSequence trigger=com.ritelt.regionoverride.action.WATCHDOG_RESTORE useRoot=true wantShizuku=false disguises=2 hasIms=true inflate5Bars=true ltePlus=false honestNet=true
+2026-12-09 09:02:57.303 [I] [BootRestoreService] Root active on com.ritelt.regionoverride.action.WATCHDOG_RESTORE (live/watchdog/post-unlock): restoring 2 SIM profile(s) without Airplane Mode...
+2026-12-09 09:02:57.405 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 09:02:58.910 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 09:02:59.292 [I] [SpoofWatchdog] Watchdog [broadcast:android.intent.action.SCREEN_ON]: skipped (BootRestoreService already running)
+2026-12-09 09:03:00.678 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 09:03:00.988 [I] [RootExecutor] applyAospPixelSystemProps subId=4 slot=0 -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 09:03:01.592 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 09:03:02.566 [I] [OverrideRepo] op=APPLY subId=4 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=4, MCC/MNC=50503, SPN/PNN=Vodafone | IMSI=505030000000001; ICCID/GID/APN/privilege rules l
+2026-12-09 09:03:02.733 [I] [RootExecutor] applyAospPixelSystemProps subId=1 slot=1 -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 09:03:03.208 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 09:03:04.330 [I] [OverrideRepo] op=APPLY subId=1 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=1, MCC/MNC=50503, SPN/PNN=Vodafone | IMSI=505030000000001; ICCID/GID/APN/privilege rules l
+2026-12-09 09:03:04.713 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 09:03:04.939 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 09:03:05.485 [I] [RootExecutor] applyPixelImsFeatures subIds=[4,1] inflate5Bars=true forceLtePlus=false honestNet=true iso=au carrier=Vodafone -> IMS_APPLY_OK (2 SIMs) -> subId=4: overrideConfig(persistent=false fallback) OK | subId=1: overrideConfig(persistent=false fallback) OK
+2026-12-09 09:03:07.238 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 09:03:07.469 [I] [SpoofWatchdog] Watchdog [subscriptions_changed]: skipped (BootRestoreService already running)
+2026-12-09 09:03:08.611 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 09:03:08.864 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 09:03:10.740 [I] [BootRestoreService] Root live restore finished: |   props: sim.numeric=[50503,50503] sim.iso=[au,au] sim.alpha=[Vodafone,Vodafone] net.numeric=[25001,25002] net.iso=[us,us] |   slot=0 subId=4 state=5 tm.simOp=[50503] tm.iso=[au] tm.name=[Vodafone] | cfgErr=SecurityException |   slot=1 subId=1 state=5 tm.simOp=[50503] tm.iso=[au] tm.name=[Vodafone] | cfgErr=SecurityException | 
+2026-12-09 09:18:14.168 [I] [BootRestoreReceiver] onReceive action=com.ritelt.regionoverride.action.WATCHDOG_CHECK mode=ROOT autoBoot=true watchdog=true
+2026-12-09 09:18:14.190 [W] [SpoofWatchdog] Watchdog [periodic_2m] DETECTED DROP (SIM_ISO_DROPPED(slot=0,subId=4,expected=au,tm=us,prop=us); SIM_ISO_DROPPED(slot=1,subId=1,expected=au,tm=us,prop=us)) -> launching BootRestoreService(WATCHDOG_RESTORE)
+2026-12-09 09:18:14.190 [W] [SpoofWatchdog] Watchdog [alarm_watchdog_check] DETECTED DROP (SIM_ISO_DROPPED(slot=0,subId=4,expected=au,tm=us,prop=us); SIM_ISO_DROPPED(slot=1,subId=1,expected=au,tm=us,prop=us)) -> launching BootRestoreService(WATCHDOG_RESTORE)
+2026-12-09 09:18:14.206 [I] [BootRestoreService] onStartCommand trigger=com.ritelt.regionoverride.action.WATCHDOG_RESTORE bootCompleted=true
+2026-12-09 09:18:14.220 [I] [BootRestoreService] onStartCommand trigger=com.ritelt.regionoverride.action.WATCHDOG_RESTORE bootCompleted=true
+2026-12-09 09:18:14.227 [I] [BootRestoreService] BootRestoreService job already active; extended deadline on com.ritelt.regionoverride.action.WATCHDOG_RESTORE
+2026-12-09 09:18:14.375 [I] [BootRestoreService] runBootRestoreSequence trigger=com.ritelt.regionoverride.action.WATCHDOG_RESTORE useRoot=true wantShizuku=false disguises=2 hasIms=true inflate5Bars=true ltePlus=false honestNet=true
+2026-12-09 09:18:14.382 [I] [BootRestoreService] Root active on com.ritelt.regionoverride.action.WATCHDOG_RESTORE (live/watchdog/post-unlock): restoring 2 SIM profile(s) without Airplane Mode...
+2026-12-09 09:18:14.526 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 09:18:16.330 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 09:18:16.373 [I] [SpoofWatchdog] Watchdog [subscriptions_changed]: skipped (BootRestoreService already running)
+2026-12-09 09:18:18.223 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 09:18:18.558 [I] [RootExecutor] applyAospPixelSystemProps subId=4 slot=0 -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 09:18:19.246 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 09:18:20.294 [I] [OverrideRepo] op=APPLY subId=4 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=4, MCC/MNC=50503, SPN/PNN=Vodafone | IMSI=505030000000001; ICCID/GID/APN/privilege rules l
+2026-12-09 09:18:20.602 [I] [RootExecutor] applyAospPixelSystemProps subId=1 slot=1 -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 09:18:21.171 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 09:18:22.225 [I] [OverrideRepo] op=APPLY subId=1 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=1, MCC/MNC=50503, SPN/PNN=Vodafone | IMSI=505030000000001; ICCID/GID/APN/privilege rules l
+2026-12-09 09:18:22.722 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 09:18:22.981 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 09:18:23.412 [I] [RootExecutor] applyPixelImsFeatures subIds=[4,1] inflate5Bars=true forceLtePlus=false honestNet=true iso=au carrier=Vodafone -> IMS_APPLY_OK (2 SIMs) -> subId=4: overrideConfig(persistent=false fallback) OK | subId=1: overrideConfig(persistent=false fallback) OK
+2026-12-09 09:18:24.740 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 09:18:25.198 [I] [SpoofWatchdog] Watchdog [manifest_carrier_config_changed]: skipped (BootRestoreService already running)
+2026-12-09 09:18:26.135 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 09:18:26.371 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 09:18:28.203 [I] [BootRestoreService] Root live restore finished: |   props: sim.numeric=[50503,50503] sim.iso=[au,au] sim.alpha=[Vodafone,Vodafone] net.numeric=[25001,25002] net.iso=[us,us] |   slot=0 subId=4 state=5 tm.simOp=[50503] tm.iso=[au] tm.name=[Vodafone] | cfgErr=SecurityException |   slot=1 subId=1 state=5 tm.simOp=[50503] tm.iso=[au] tm.name=[Vodafone] | cfgErr=SecurityException | 
+2026-12-09 09:34:27.169 [I] [BootRestoreReceiver] onReceive action=com.ritelt.regionoverride.action.WATCHDOG_CHECK mode=ROOT autoBoot=true watchdog=true
+2026-12-09 09:34:27.233 [W] [SpoofWatchdog] Watchdog [alarm_watchdog_check] DETECTED DROP (SIM_ISO_DROPPED(slot=0,subId=4,expected=au,tm=us,prop=us); SIM_ISO_DROPPED(slot=1,subId=1,expected=au,tm=us,prop=us)) -> launching BootRestoreService(WATCHDOG_RESTORE)
+2026-12-09 09:34:27.263 [I] [BootRestoreService] onStartCommand trigger=com.ritelt.regionoverride.action.WATCHDOG_RESTORE bootCompleted=true
+2026-12-09 09:34:27.480 [I] [BootRestoreService] runBootRestoreSequence trigger=com.ritelt.regionoverride.action.WATCHDOG_RESTORE useRoot=true wantShizuku=false disguises=2 hasIms=true inflate5Bars=true ltePlus=false honestNet=true
+2026-12-09 09:34:27.491 [I] [BootRestoreService] Root active on com.ritelt.regionoverride.action.WATCHDOG_RESTORE (live/watchdog/post-unlock): restoring 2 SIM profile(s) without Airplane Mode...
+2026-12-09 09:34:27.670 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 09:34:29.340 [I] [SpoofWatchdog] Watchdog [broadcast:android.intent.action.SCREEN_ON]: skipped (BootRestoreService already running)
+2026-12-09 09:34:29.674 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 09:34:31.729 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 09:34:32.021 [I] [RootExecutor] applyAospPixelSystemProps subId=4 slot=0 -> numeric=[50503,50503] iso=[au,us] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 09:34:32.865 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 09:34:33.961 [I] [OverrideRepo] op=APPLY subId=4 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=4, MCC/MNC=50503, SPN/PNN=Vodafone | IMSI=505030000000001; ICCID/GID/APN/privilege rules l
+2026-12-09 09:34:34.184 [I] [RootExecutor] applyAospPixelSystemProps subId=1 slot=1 -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 09:34:34.865 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 09:34:36.010 [I] [OverrideRepo] op=APPLY subId=1 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=1, MCC/MNC=50503, SPN/PNN=Vodafone | IMSI=505030000000001; ICCID/GID/APN/privilege rules l
+2026-12-09 09:34:36.632 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 09:34:36.882 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 09:34:37.392 [I] [RootExecutor] applyPixelImsFeatures subIds=[4,1] inflate5Bars=true forceLtePlus=false honestNet=true iso=au carrier=Vodafone -> IMS_APPLY_OK (2 SIMs) -> subId=4: overrideConfig(persistent=false fallback) OK | subId=1: overrideConfig(persistent=false fallback) OK
+2026-12-09 09:34:39.097 [I] [SpoofWatchdog] Watchdog [manifest_carrier_config_changed]: skipped (BootRestoreService already running)
+2026-12-09 09:34:39.104 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 09:34:40.993 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 09:34:41.309 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 09:34:43.189 [I] [BootRestoreService] Root live restore finished: |   props: sim.numeric=[50503,50503] sim.iso=[au,au] sim.alpha=[Vodafone,Vodafone] net.numeric=[25001,25002] net.iso=[us,us] |   slot=0 subId=4 state=5 tm.simOp=[50503] tm.iso=[au] tm.name=[Vodafone] | cfgErr=SecurityException |   slot=1 subId=1 state=5 tm.simOp=[50503] tm.iso=[au] tm.name=[Vodafone] | cfgErr=SecurityException | 
+2026-12-09 09:50:27.151 [I] [BootRestoreReceiver] onReceive action=com.ritelt.regionoverride.action.WATCHDOG_CHECK mode=ROOT autoBoot=true watchdog=true
+2026-12-09 09:50:27.219 [W] [SpoofWatchdog] Watchdog [alarm_watchdog_check] DETECTED DROP (SIM_ISO_DROPPED(slot=0,subId=4,expected=au,tm=us,prop=us); SIM_ISO_DROPPED(slot=1,subId=1,expected=au,tm=us,prop=us)) -> launching BootRestoreService(WATCHDOG_RESTORE)
+2026-12-09 09:50:27.239 [I] [BootRestoreService] onStartCommand trigger=com.ritelt.regionoverride.action.WATCHDOG_RESTORE bootCompleted=true
+2026-12-09 09:50:27.468 [I] [BootRestoreService] runBootRestoreSequence trigger=com.ritelt.regionoverride.action.WATCHDOG_RESTORE useRoot=true wantShizuku=false disguises=2 hasIms=true inflate5Bars=true ltePlus=false honestNet=true
+2026-12-09 09:50:27.477 [I] [BootRestoreService] Root active on com.ritelt.regionoverride.action.WATCHDOG_RESTORE (live/watchdog/post-unlock): restoring 2 SIM profile(s) without Airplane Mode...
+2026-12-09 09:50:27.663 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 09:50:29.340 [I] [SpoofWatchdog] Watchdog [broadcast:android.intent.action.SCREEN_ON]: skipped (BootRestoreService already running)
+2026-12-09 09:50:29.708 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 09:50:31.700 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 09:50:32.020 [I] [RootExecutor] applyAospPixelSystemProps subId=4 slot=0 -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 09:50:32.776 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 09:50:33.918 [I] [OverrideRepo] op=APPLY subId=4 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=4, MCC/MNC=50503, SPN/PNN=Vodafone | IMSI=505030000000001; ICCID/GID/APN/privilege rules l
+2026-12-09 09:50:34.220 [I] [RootExecutor] applyAospPixelSystemProps subId=1 slot=1 -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 09:50:34.860 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 09:50:36.081 [I] [OverrideRepo] op=APPLY subId=1 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=1, MCC/MNC=50503, SPN/PNN=Vodafone | IMSI=505030000000001; ICCID/GID/APN/privilege rules l
+2026-12-09 09:50:36.776 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 09:50:37.100 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 09:50:37.477 [I] [RootExecutor] applyPixelImsFeatures subIds=[4,1] inflate5Bars=true forceLtePlus=false honestNet=true iso=au carrier=Vodafone -> IMS_APPLY_OK (2 SIMs) -> subId=4: overrideConfig(persistent=false fallback) OK | subId=1: overrideConfig(persistent=false fallback) OK
+2026-12-09 09:50:39.155 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 09:50:39.318 [I] [SpoofWatchdog] Watchdog [manifest_carrier_config_changed]: skipped (BootRestoreService already running)
+2026-12-09 09:50:40.996 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 09:50:41.260 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 09:50:43.187 [I] [BootRestoreService] Root live restore finished: |   props: sim.numeric=[50503,50503] sim.iso=[au,au] sim.alpha=[Vodafone,Vodafone] net.numeric=[25001,25002] net.iso=[us,us] |   slot=0 subId=4 state=5 tm.simOp=[50503] tm.iso=[au] tm.name=[Vodafone] | cfgErr=SecurityException |   slot=1 subId=1 state=5 tm.simOp=[50503] tm.iso=[au] tm.name=[Vodafone] | cfgErr=SecurityException | 
+2026-12-09 10:06:27.139 [I] [BootRestoreReceiver] onReceive action=com.ritelt.regionoverride.action.WATCHDOG_CHECK mode=ROOT autoBoot=true watchdog=true
+2026-12-09 10:06:27.221 [W] [SpoofWatchdog] Watchdog [periodic_2m] DETECTED DROP (SIM_ISO_DROPPED(slot=0,subId=4,expected=au,tm=us,prop=us); SIM_ISO_DROPPED(slot=1,subId=1,expected=au,tm=us,prop=us)) -> launching BootRestoreService(WATCHDOG_RESTORE)
+2026-12-09 10:06:27.221 [W] [SpoofWatchdog] Watchdog [alarm_watchdog_check] DETECTED DROP (SIM_ISO_DROPPED(slot=0,subId=4,expected=au,tm=us,prop=us); SIM_ISO_DROPPED(slot=1,subId=1,expected=au,tm=us,prop=us)) -> launching BootRestoreService(WATCHDOG_RESTORE)
+2026-12-09 10:06:27.236 [I] [BootRestoreService] onStartCommand trigger=com.ritelt.regionoverride.action.WATCHDOG_RESTORE bootCompleted=true
+2026-12-09 10:06:27.247 [I] [BootRestoreService] onStartCommand trigger=com.ritelt.regionoverride.action.WATCHDOG_RESTORE bootCompleted=true
+2026-12-09 10:06:27.256 [I] [BootRestoreService] BootRestoreService job already active; extended deadline on com.ritelt.regionoverride.action.WATCHDOG_RESTORE
+2026-12-09 10:06:27.387 [I] [BootRestoreService] runBootRestoreSequence trigger=com.ritelt.regionoverride.action.WATCHDOG_RESTORE useRoot=true wantShizuku=false disguises=2 hasIms=true inflate5Bars=true ltePlus=false honestNet=true
+2026-12-09 10:06:27.390 [I] [BootRestoreService] Root active on com.ritelt.regionoverride.action.WATCHDOG_RESTORE (live/watchdog/post-unlock): restoring 2 SIM profile(s) without Airplane Mode...
+2026-12-09 10:06:27.532 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 10:06:29.334 [I] [SpoofWatchdog] Watchdog [broadcast:android.intent.action.SCREEN_ON]: skipped (BootRestoreService already running)
+2026-12-09 10:06:29.402 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 10:06:31.292 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 10:06:31.615 [I] [RootExecutor] applyAospPixelSystemProps subId=4 slot=0 -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 10:06:32.251 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 10:06:33.330 [I] [OverrideRepo] op=APPLY subId=4 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=4, MCC/MNC=50503, SPN/PNN=Vodafone | IMSI=505030000000001; ICCID/GID/APN/privilege rules l
+2026-12-09 10:06:33.558 [I] [RootExecutor] applyAospPixelSystemProps subId=1 slot=1 -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 10:06:34.032 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 10:06:35.116 [I] [OverrideRepo] op=APPLY subId=1 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=1, MCC/MNC=50503, SPN/PNN=Vodafone | IMSI=505030000000001; ICCID/GID/APN/privilege rules l
+2026-12-09 10:06:35.702 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 10:06:35.722 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 10:06:36.412 [I] [RootExecutor] applyPixelImsFeatures subIds=[4,1] inflate5Bars=true forceLtePlus=false honestNet=true iso=au carrier=Vodafone -> IMS_APPLY_OK (2 SIMs) -> subId=4: overrideConfig(persistent=false fallback) OK | subId=1: overrideConfig(persistent=false fallback) OK
+2026-12-09 10:06:37.931 [I] [SpoofWatchdog] Watchdog [manifest_carrier_config_changed]: skipped (BootRestoreService already running)
+2026-12-09 10:06:38.237 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 10:06:39.865 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 10:06:40.159 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 10:06:42.020 [I] [BootRestoreService] Root live restore finished: |   props: sim.numeric=[50503,50503] sim.iso=[au,au] sim.alpha=[Vodafone,Vodafone] net.numeric=[25001,25002] net.iso=[us,us] |   slot=0 subId=4 state=5 tm.simOp=[50503] tm.iso=[au] tm.name=[Vodafone] | cfgErr=SecurityException |   slot=1 subId=1 state=5 tm.simOp=[50503] tm.iso=[au] tm.name=[Vodafone] | cfgErr=SecurityException | 
+2026-12-09 10:22:27.240 [I] [BootRestoreReceiver] onReceive action=com.ritelt.regionoverride.action.WATCHDOG_CHECK mode=ROOT autoBoot=true watchdog=true
+2026-12-09 10:22:27.298 [W] [SpoofWatchdog] Watchdog [alarm_watchdog_check] DETECTED DROP (SIM_ISO_DROPPED(slot=0,subId=4,expected=au,tm=us,prop=us); SIM_ISO_DROPPED(slot=1,subId=1,expected=au,tm=us,prop=us)) -> launching BootRestoreService(WATCHDOG_RESTORE)
+2026-12-09 10:22:27.335 [I] [BootRestoreService] onStartCommand trigger=com.ritelt.regionoverride.action.WATCHDOG_RESTORE bootCompleted=true
+2026-12-09 10:22:27.510 [I] [BootRestoreService] runBootRestoreSequence trigger=com.ritelt.regionoverride.action.WATCHDOG_RESTORE useRoot=true wantShizuku=false disguises=2 hasIms=true inflate5Bars=true ltePlus=false honestNet=true
+2026-12-09 10:22:27.518 [I] [BootRestoreService] Root active on com.ritelt.regionoverride.action.WATCHDOG_RESTORE (live/watchdog/post-unlock): restoring 2 SIM profile(s) without Airplane Mode...
+2026-12-09 10:22:27.713 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 10:22:29.391 [I] [SpoofWatchdog] Watchdog [broadcast:android.intent.action.SCREEN_ON]: skipped (BootRestoreService already running)
+2026-12-09 10:22:29.792 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 10:22:31.869 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 10:22:33.367 [I] [RootExecutor] applyAospPixelSystemProps subId=4 slot=0 -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 10:22:34.110 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 10:22:35.191 [I] [OverrideRepo] op=APPLY subId=4 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=4, MCC/MNC=50503, SPN/PNN=Vodafone | IMSI=505030000000001; ICCID/GID/APN/privilege rules l
+2026-12-09 10:22:35.397 [I] [RootExecutor] applyAospPixelSystemProps subId=1 slot=1 -> numeric=[50503,50503] iso=[us,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 10:22:36.051 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 10:22:37.249 [I] [OverrideRepo] op=APPLY subId=1 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=1, MCC/MNC=50503, SPN/PNN=Vodafone | IMSI=505030000000001; ICCID/GID/APN/privilege rules l
+2026-12-09 10:22:37.782 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 10:22:37.955 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 10:22:38.535 [I] [RootExecutor] applyPixelImsFeatures subIds=[4,1] inflate5Bars=true forceLtePlus=false honestNet=true iso=au carrier=Vodafone -> IMS_APPLY_OK (2 SIMs) -> subId=4: overrideConfig(persistent=false fallback) OK | subId=1: overrideConfig(persistent=false fallback) OK
+2026-12-09 10:22:40.188 [I] [SpoofWatchdog] Watchdog [manifest_carrier_config_changed]: skipped (BootRestoreService already running)
+2026-12-09 10:22:40.271 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 10:22:42.140 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 10:22:42.396 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 10:22:43.306 [I] [SpoofWatchdog] Watchdog [broadcast:android.intent.action.SCREEN_ON]: skipped (BootRestoreService already running)
+2026-12-09 10:22:44.208 [W] [BootRestoreService] Root live heal verification still sees drift: SIM_ISO_DROPPED(slot=0,subId=4,expected=au,tm=us,prop=us); SIM_ISO_DROPPED(slot=1,subId=1,expected=au,tm=us,prop=us) -> running one confirmation pass
+2026-12-09 10:22:44.339 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 10:22:45.741 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 10:22:47.581 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 10:22:47.781 [I] [RootExecutor] applyAospPixelSystemProps subId=4 slot=0 -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 10:22:48.317 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 10:22:49.371 [I] [OverrideRepo] op=APPLY subId=4 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=4, MCC/MNC=50503, SPN/PNN=Vodafone | IMSI=505030000000001; ICCID/GID/APN/privilege rules l
+2026-12-09 10:22:49.619 [I] [RootExecutor] applyAospPixelSystemProps subId=1 slot=1 -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 10:22:50.225 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 10:22:51.335 [I] [OverrideRepo] op=APPLY subId=1 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=1, MCC/MNC=50503, SPN/PNN=Vodafone | IMSI=505030000000001; ICCID/GID/APN/privilege rules l
+2026-12-09 10:22:51.811 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 10:22:52.110 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 10:22:52.580 [I] [RootExecutor] applyPixelImsFeatures subIds=[4,1] inflate5Bars=true forceLtePlus=false honestNet=true iso=au carrier=Vodafone -> IMS_APPLY_OK (2 SIMs) -> subId=4: overrideConfig(persistent=false fallback) OK | subId=1: overrideConfig(persistent=false fallback) OK
+2026-12-09 10:22:54.306 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 10:22:54.335 [I] [SpoofWatchdog] Watchdog [manifest_carrier_config_changed]: skipped (BootRestoreService already running)
+2026-12-09 10:22:56.005 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 10:22:56.278 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 10:22:56.347 [I] [BootRestoreService] Root live restore finished: |   props: sim.numeric=[50503,50503] sim.iso=[au,au] sim.alpha=[Vodafone,Vodafone] net.numeric=[25001,25002] net.iso=[us,us] |   slot=0 subId=4 state=5 tm.simOp=[50503] tm.iso=[au] tm.name=[Vodafone] | cfgErr=SecurityException |   slot=1 subId=1 state=5 tm.simOp=[50503] tm.iso=[au] tm.name=[Vodafone] | cfgErr=SecurityException | 
+2026-12-09 10:29:38.690 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 10:29:38.704 [W] [SpoofWatchdog] Watchdog [periodic_2m] DETECTED DROP (SIM_ISO_DROPPED(slot=0,subId=4,expected=au,tm=us,prop=us)) -> launching BootRestoreService(WATCHDOG_RESTORE)
+2026-12-09 10:29:38.754 [I] [BootRestoreService] onStartCommand trigger=com.ritelt.regionoverride.action.WATCHDOG_RESTORE bootCompleted=true
+2026-12-09 10:29:38.930 [I] [BootRestoreService] runBootRestoreSequence trigger=com.ritelt.regionoverride.action.WATCHDOG_RESTORE useRoot=true wantShizuku=false disguises=2 hasIms=true inflate5Bars=true ltePlus=false honestNet=true
+2026-12-09 10:29:38.938 [I] [BootRestoreService] Root active on com.ritelt.regionoverride.action.WATCHDOG_RESTORE (live/watchdog/post-unlock): restoring 2 SIM profile(s) without Airplane Mode...
+2026-12-09 10:29:39.052 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 10:29:40.578 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 10:29:40.917 [I] [SpoofWatchdog] Watchdog [manifest_carrier_config_changed]: skipped (BootRestoreService already running)
+2026-12-09 10:29:41.992 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 10:29:42.169 [I] [RootExecutor] applyAospPixelSystemProps subId=4 slot=0 -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 10:29:42.594 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 10:30:11.781 [I] [CountryImsApp] App.onCreate v4.2.2-root-pixel-ims-debug mode=ROOT bootRestore=true watchdog=true inflate5Bars=true ltePlus=false honestNet=true
+2026-12-09 10:30:11.799 [I] [SpoofWatchdog] Watchdog registered (enabled=true, mode=ROOT)
+2026-12-09 10:30:11.830 [I] [BootRestoreReceiver] onReceive action=android.intent.action.LOCKED_BOOT_COMPLETED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 10:30:11.842 [I] [BootRestoreReceiver] Received android.intent.action.LOCKED_BOOT_COMPLETED -> starting BootRestoreService
+2026-12-09 10:30:11.862 [I] [BootRestoreService] onStartCommand trigger=android.intent.action.LOCKED_BOOT_COMPLETED bootCompleted=false
+2026-12-09 10:30:12.035 [I] [BootRestoreService] runBootRestoreSequence trigger=android.intent.action.LOCKED_BOOT_COMPLETED useRoot=true wantShizuku=false disguises=2 hasIms=true inflate5Bars=true ltePlus=false honestNet=true
+2026-12-09 10:30:12.038 [I] [BootRestoreService] Root active on android.intent.action.LOCKED_BOOT_COMPLETED: enabling Airplane Mode (max 30s) for 2 SIM profile(s)...
+2026-12-09 10:30:12.042 [I] [RootExecutor] holdRadioDuringBootAndApply: enabling boot Airplane Mode (max=30s)
+2026-12-09 10:30:13.253 [I] [RootExecutor] holdRadioDuringBootAndApply: airplane enable result=AIRPLANE_MODE_ENABLED
+2026-12-09 10:30:14.579 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 10:30:16.714 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 10:30:18.515 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 10:30:18.748 [I] [RootExecutor] applyAospPixelSystemProps subId=4 slot=0 -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 10:30:20.461 [I] [OverrideRepo] op=APPLY subId=4 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=4, MCC/MNC=50503, SPN/PNN=Vodafone | IMSI=505030000000001; ICCID/GID/APN/privilege rules l
+2026-12-09 10:30:20.586 [I] [RootExecutor] applyAospPixelSystemProps subId=1 slot=1 -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 10:30:22.226 [I] [OverrideRepo] op=APPLY subId=1 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=1, MCC/MNC=50503, SPN/PNN=Vodafone | IMSI=505030000000001; ICCID/GID/APN/privilege rules l
+2026-12-09 10:30:23.609 [I] [RootExecutor] applyPixelImsFeatures subIds=[4,1] inflate5Bars=true forceLtePlus=false honestNet=true iso=au carrier=Vodafone -> IMS_APPLY_OK (2 SIMs) -> subId=4: overrideConfig(persistent=false fallback) OK | subId=1: overrideConfig(persistent=false fallback) OK
+2026-12-09 10:30:23.934 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 10:30:23.963 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 10:30:23.978 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 10:30:24.021 [I] [BootRestoreReceiver] onReceive action=android.intent.action.BOOT_COMPLETED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 10:30:24.026 [I] [BootRestoreReceiver] Received android.intent.action.BOOT_COMPLETED -> starting BootRestoreService
+2026-12-09 10:30:24.035 [I] [BootRestoreService] onStartCommand trigger=android.intent.action.BOOT_COMPLETED bootCompleted=false
+2026-12-09 10:30:24.045 [I] [BootRestoreService] BootRestoreService job already active; extended deadline on android.intent.action.BOOT_COMPLETED
+2026-12-09 10:30:24.061 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 10:30:25.022 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 10:30:26.275 [I] [SpoofWatchdog] Watchdog [manifest_carrier_config_changed]: skipped (BootRestoreService already running)
+2026-12-09 10:30:26.507 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 10:30:26.709 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 10:30:27.120 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 10:30:27.150 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 10:30:29.383 [I] [SpoofWatchdog] Watchdog [manifest_carrier_config_changed]: skipped (BootRestoreService already running)
+2026-12-09 10:30:33.466 [I] [RootExecutor] holdRadioDuringBootAndApply: airplane release result=AIRPLANE_MODE_DISABLED
+2026-12-09 10:30:35.145 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 10:30:36.661 [I] [SpoofWatchdog] Watchdog [subscriptions_changed]: skipped (BootRestoreService already running)
+2026-12-09 10:30:36.695 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 10:30:38.126 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 10:30:38.247 [I] [RootExecutor] applyAospPixelSystemProps subId=4 slot=0 -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 10:30:39.137 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 10:30:39.752 [I] [OverrideRepo] op=APPLY subId=4 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=4, MCC/MNC=50503, SPN/PNN=Vodafone | IMSI=505030000000001; ICCID/GID/APN/privilege rules l
+2026-12-09 10:30:39.934 [I] [RootExecutor] applyAospPixelSystemProps subId=1 slot=1 -> numeric=[50503,50503] iso=[us,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 10:30:40.593 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 10:30:41.360 [I] [OverrideRepo] op=APPLY subId=1 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=1, MCC/MNC=50503, SPN/PNN=Vodafone | IMSI=505030000000001; ICCID/GID/APN/privilege rules l
+2026-12-09 10:30:42.000 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 10:30:42.007 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 10:30:42.498 [I] [RootExecutor] applyPixelImsFeatures subIds=[4,1] inflate5Bars=true forceLtePlus=false honestNet=true iso=au carrier=Vodafone -> IMS_APPLY_OK (2 SIMs) -> subId=4: overrideConfig(persistent=false fallback) OK | subId=1: overrideConfig(persistent=false fallback) OK
+2026-12-09 10:30:44.051 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 10:30:44.220 [I] [SpoofWatchdog] Watchdog [subscriptions_changed]: skipped (BootRestoreService already running)
+2026-12-09 10:30:45.447 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 10:30:45.689 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 10:30:49.695 [W] [BootRestoreService] Root post-boot settle guard detected late drift: SIM_ISO_DROPPED(slot=0,subId=4,expected=au,tm=us,prop=us); SIM_ISO_DROPPED(slot=1,subId=1,expected=au,tm=us,prop=us) -> re-applying...
+2026-12-09 10:30:49.839 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 10:30:51.204 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 10:30:52.648 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 10:30:52.830 [I] [RootExecutor] applyAospPixelSystemProps subId=4 slot=0 -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 10:30:53.797 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 10:30:54.698 [I] [OverrideRepo] op=APPLY subId=4 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=4, MCC/MNC=50503, SPN/PNN=Vodafone | IMSI=505030000000001; ICCID/GID/APN/privilege rules l
+2026-12-09 10:30:54.866 [I] [RootExecutor] applyAospPixelSystemProps subId=1 slot=1 -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 10:30:55.711 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 10:30:56.594 [I] [OverrideRepo] op=APPLY subId=1 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=1, MCC/MNC=50503, SPN/PNN=Vodafone | IMSI=505030000000001; ICCID/GID/APN/privilege rules l
+2026-12-09 10:30:57.219 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 10:30:57.229 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 10:30:57.814 [I] [RootExecutor] applyPixelImsFeatures subIds=[4,1] inflate5Bars=true forceLtePlus=false honestNet=true iso=au carrier=Vodafone -> IMS_APPLY_OK (2 SIMs) -> subId=4: overrideConfig(persistent=false fallback) OK | subId=1: overrideConfig(persistent=false fallback) OK
+2026-12-09 10:30:59.302 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 10:30:59.451 [I] [SpoofWatchdog] Watchdog [manifest_carrier_config_changed]: skipped (BootRestoreService already running)
+2026-12-09 10:31:00.792 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 10:31:00.964 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 10:31:01.030 [I] [BootRestoreService] Root boot sequence finished: |   props: sim.numeric=[50503,50503] sim.iso=[au,au] sim.alpha=[Vodafone,Vodafone] net.numeric=[25001,25011] net.iso=[us,us] |   slot=0 subId=4 state=5 tm.simOp=[50503] tm.iso=[au] tm.name=[Vodafone] | cfgErr=SecurityException |   slot=1 subId=1 state=5 tm.simOp=[50503] tm.iso=[au] tm.name=[Vodafone] | cfgErr=SecurityException | 
+2026-12-09 10:32:11.845 [W] [SpoofWatchdog] Watchdog [periodic_2m] DETECTED DROP (SIM_ISO_DROPPED(slot=0,subId=4,expected=au,tm=us,prop=us); SIM_ISO_DROPPED(slot=1,subId=1,expected=au,tm=us,prop=us)) -> launching BootRestoreService(WATCHDOG_RESTORE)
+2026-12-09 10:32:11.861 [I] [BootRestoreService] onStartCommand trigger=com.ritelt.regionoverride.action.WATCHDOG_RESTORE bootCompleted=true
+2026-12-09 10:32:11.939 [I] [BootRestoreService] runBootRestoreSequence trigger=com.ritelt.regionoverride.action.WATCHDOG_RESTORE useRoot=true wantShizuku=false disguises=2 hasIms=true inflate5Bars=true ltePlus=false honestNet=true
+2026-12-09 10:32:11.941 [I] [BootRestoreService] Root active on com.ritelt.regionoverride.action.WATCHDOG_RESTORE (live/watchdog/post-unlock): restoring 2 SIM profile(s) without Airplane Mode...
+2026-12-09 10:32:12.019 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 10:32:13.764 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 10:32:15.592 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 10:32:15.928 [I] [RootExecutor] applyAospPixelSystemProps subId=4 slot=0 -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 10:32:16.630 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 10:32:17.705 [I] [OverrideRepo] op=APPLY subId=4 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=4, MCC/MNC=50503, SPN/PNN=Vodafone | IMSI=505030000000001; ICCID/GID/APN/privilege rules l
+2026-12-09 10:32:18.009 [I] [RootExecutor] applyAospPixelSystemProps subId=1 slot=1 -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 10:32:18.601 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 10:32:19.736 [I] [OverrideRepo] op=APPLY subId=1 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=1, MCC/MNC=50503, SPN/PNN=Vodafone | IMSI=505030000000001; ICCID/GID/APN/privilege rules l
+2026-12-09 10:32:20.234 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 10:32:20.428 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 10:32:20.962 [I] [RootExecutor] applyPixelImsFeatures subIds=[4,1] inflate5Bars=true forceLtePlus=false honestNet=true iso=au carrier=Vodafone -> IMS_APPLY_OK (2 SIMs) -> subId=4: overrideConfig(persistent=false fallback) OK | subId=1: overrideConfig(persistent=false fallback) OK
+2026-12-09 10:32:22.646 [I] [SpoofWatchdog] Watchdog [manifest_carrier_config_changed]: skipped (BootRestoreService already running)
+2026-12-09 10:32:22.656 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 10:32:24.497 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 10:32:24.834 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 10:32:26.731 [I] [BootRestoreService] Root live restore finished: |   props: sim.numeric=[50503,50503] sim.iso=[au,au] sim.alpha=[Vodafone,Vodafone] net.numeric=[25001,25011] net.iso=[us,us] |   slot=0 subId=4 state=5 tm.simOp=[50503] tm.iso=[au] tm.name=[Vodafone] | cfgErr=SecurityException |   slot=1 subId=1 state=5 tm.simOp=[50503] tm.iso=[au] tm.name=[Vodafone] | cfgErr=SecurityException | 
+2026-12-09 10:41:57.129 [I] [CountryImsApp] App.onCreate v4.2.2-root-pixel-ims-debug mode=ROOT bootRestore=true watchdog=true inflate5Bars=true ltePlus=false honestNet=true
+2026-12-09 10:41:57.149 [I] [SpoofWatchdog] Watchdog registered (enabled=true, mode=ROOT)
+2026-12-09 10:41:57.171 [I] [BootRestoreReceiver] onReceive action=android.intent.action.LOCKED_BOOT_COMPLETED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 10:41:57.183 [I] [BootRestoreReceiver] Received android.intent.action.LOCKED_BOOT_COMPLETED -> starting BootRestoreService
+2026-12-09 10:41:57.199 [I] [BootRestoreService] onStartCommand trigger=android.intent.action.LOCKED_BOOT_COMPLETED bootCompleted=false
+2026-12-09 10:41:57.312 [I] [BootRestoreService] runBootRestoreSequence trigger=android.intent.action.LOCKED_BOOT_COMPLETED useRoot=true wantShizuku=false disguises=2 hasIms=true inflate5Bars=true ltePlus=false honestNet=true
+2026-12-09 10:41:57.317 [I] [BootRestoreService] Root active on android.intent.action.LOCKED_BOOT_COMPLETED: enabling Airplane Mode (max 30s) for 2 SIM profile(s)...
+2026-12-09 10:41:57.320 [I] [RootExecutor] holdRadioDuringBootAndApply: enabling boot Airplane Mode (max=30s)
+2026-12-09 10:41:58.478 [I] [RootExecutor] holdRadioDuringBootAndApply: airplane enable result=AIRPLANE_MODE_ENABLED
+2026-12-09 10:41:59.697 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 10:42:00.547 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 10:42:01.415 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 10:42:02.232 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 10:42:02.874 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 10:42:03.230 [I] [RootExecutor] applyAospPixelSystemProps subId=4 slot=0 -> numeric=[50503,50503] iso=[au,ru] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 10:42:05.106 [I] [OverrideRepo] op=APPLY subId=4 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=4, MCC/MNC=50503, SPN/PNN=Vodafone | IMSI=505030000000001; ICCID/GID/APN/privilege rules l
+2026-12-09 10:42:05.280 [I] [RootExecutor] applyAospPixelSystemProps subId=1 slot=1 -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 10:42:07.048 [I] [OverrideRepo] op=APPLY subId=1 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=1, MCC/MNC=50503, SPN/PNN=Vodafone | IMSI=505030000000001; ICCID/GID/APN/privilege rules l
+2026-12-09 10:42:08.963 [I] [RootExecutor] applyPixelImsFeatures subIds=[4,1] inflate5Bars=true forceLtePlus=false honestNet=true iso=au carrier=Vodafone -> IMS_APPLY_OK (2 SIMs) -> subId=4: overrideConfig(persistent=false fallback) OK | subId=1: overrideConfig(persistent=false fallback) OK
+2026-12-09 10:42:10.534 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 10:42:10.781 [I] [SpoofWatchdog] Watchdog [subscriptions_changed]: skipped (BootRestoreService already running)
+2026-12-09 10:42:11.188 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 10:42:11.201 [I] [BootRestoreReceiver] onReceive action=android.intent.action.BOOT_COMPLETED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 10:42:11.203 [I] [BootRestoreReceiver] Received android.intent.action.BOOT_COMPLETED -> starting BootRestoreService
+2026-12-09 10:42:11.217 [I] [BootRestoreService] onStartCommand trigger=android.intent.action.BOOT_COMPLETED bootCompleted=false
+2026-12-09 10:42:11.231 [I] [BootRestoreService] BootRestoreService job already active; extended deadline on android.intent.action.BOOT_COMPLETED
+2026-12-09 10:42:11.252 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 10:42:11.284 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 10:42:11.297 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 10:42:11.316 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 10:42:11.331 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 10:42:11.986 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 10:42:12.145 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 10:42:13.550 [I] [SpoofWatchdog] Watchdog [manifest_carrier_config_changed]: skipped (BootRestoreService already running)
+2026-12-09 10:42:18.985 [I] [RootExecutor] holdRadioDuringBootAndApply: airplane release result=AIRPLANE_MODE_DISABLED
+2026-12-09 10:42:20.606 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 10:42:22.022 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 10:42:22.641 [I] [SpoofWatchdog] Watchdog [subscriptions_changed]: skipped (BootRestoreService already running)
+2026-12-09 10:42:23.375 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 10:42:23.586 [I] [RootExecutor] applyAospPixelSystemProps subId=4 slot=0 -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 10:42:24.183 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 10:42:25.090 [I] [OverrideRepo] op=APPLY subId=4 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=4, MCC/MNC=50503, SPN/PNN=Vodafone | IMSI=505030000000001; ICCID/GID/APN/privilege rules l
+2026-12-09 10:42:25.213 [I] [RootExecutor] applyAospPixelSystemProps subId=1 slot=1 -> numeric=[50503,50503] iso=[us,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 10:42:25.808 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 10:42:26.586 [I] [OverrideRepo] op=APPLY subId=1 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=1, MCC/MNC=50503, SPN/PNN=Vodafone | IMSI=505030000000001; ICCID/GID/APN/privilege rules l
+2026-12-09 10:42:27.102 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 10:42:27.325 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 10:42:27.787 [I] [RootExecutor] applyPixelImsFeatures subIds=[4,1] inflate5Bars=true forceLtePlus=false honestNet=true iso=au carrier=Vodafone -> IMS_APPLY_OK (2 SIMs) -> subId=4: overrideConfig(persistent=false fallback) OK | subId=1: overrideConfig(persistent=false fallback) OK
+2026-12-09 10:42:29.343 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 10:42:29.531 [I] [SpoofWatchdog] Watchdog [manifest_carrier_config_changed]: skipped (BootRestoreService already running)
+2026-12-09 10:42:30.838 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 10:42:30.949 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 10:42:34.974 [W] [BootRestoreService] Root post-boot settle guard detected late drift: SIM_ISO_DROPPED(slot=0,subId=4,expected=au,tm=us,prop=us); SIM_ISO_DROPPED(slot=1,subId=1,expected=au,tm=us,prop=us) -> re-applying...
+2026-12-09 10:42:35.201 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 10:42:36.954 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 10:42:38.526 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 10:42:38.648 [I] [RootExecutor] applyAospPixelSystemProps subId=4 slot=0 -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 10:42:39.321 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 10:42:40.270 [I] [OverrideRepo] op=APPLY subId=4 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=4, MCC/MNC=50503, SPN/PNN=Vodafone | IMSI=505030000000001; ICCID/GID/APN/privilege rules l
+2026-12-09 10:42:40.391 [I] [RootExecutor] applyAospPixelSystemProps subId=1 slot=1 -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 10:42:41.000 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 10:42:41.885 [I] [OverrideRepo] op=APPLY subId=1 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=1, MCC/MNC=50503, SPN/PNN=Vodafone | IMSI=505030000000001; ICCID/GID/APN/privilege rules l
+2026-12-09 10:42:42.707 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 10:42:42.750 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 10:42:43.314 [I] [RootExecutor] applyPixelImsFeatures subIds=[4,1] inflate5Bars=true forceLtePlus=false honestNet=true iso=au carrier=Vodafone -> IMS_APPLY_OK (2 SIMs) -> subId=4: overrideConfig(persistent=false fallback) OK | subId=1: overrideConfig(persistent=false fallback) OK
+2026-12-09 10:42:44.936 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 10:42:44.964 [I] [SpoofWatchdog] Watchdog [manifest_carrier_config_changed]: skipped (BootRestoreService already running)
+2026-12-09 10:42:46.349 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 10:42:46.517 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 10:42:46.577 [I] [BootRestoreService] Root boot sequence finished: |   props: sim.numeric=[50503,50503] sim.iso=[au,au] sim.alpha=[Vodafone,Vodafone] net.numeric=[25001,25011] net.iso=[us,us] |   slot=0 subId=4 state=5 tm.simOp=[50503] tm.iso=[au] tm.name=[Vodafone] | cfgErr=SecurityException |   slot=1 subId=1 state=5 tm.simOp=[50503] tm.iso=[au] tm.name=[Vodafone] | cfgErr=SecurityException | 
+2026-12-09 10:43:57.189 [W] [SpoofWatchdog] Watchdog [periodic_2m] DETECTED DROP (SIM_ISO_DROPPED(slot=0,subId=4,expected=au,tm=us,prop=us); SIM_ISO_DROPPED(slot=1,subId=1,expected=au,tm=us,prop=us)) -> launching BootRestoreService(WATCHDOG_RESTORE)
+2026-12-09 10:43:57.195 [I] [BootRestoreService] onStartCommand trigger=com.ritelt.regionoverride.action.WATCHDOG_RESTORE bootCompleted=true
+2026-12-09 10:43:57.258 [I] [BootRestoreService] runBootRestoreSequence trigger=com.ritelt.regionoverride.action.WATCHDOG_RESTORE useRoot=true wantShizuku=false disguises=2 hasIms=true inflate5Bars=true ltePlus=false honestNet=true
+2026-12-09 10:43:57.259 [I] [BootRestoreService] Root active on com.ritelt.regionoverride.action.WATCHDOG_RESTORE (live/watchdog/post-unlock): restoring 2 SIM profile(s) without Airplane Mode...
+2026-12-09 10:43:57.363 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 10:43:58.887 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 10:44:00.739 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 10:44:00.886 [I] [RootExecutor] applyAospPixelSystemProps subId=4 slot=0 -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 10:44:01.266 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 10:44:02.195 [I] [OverrideRepo] op=APPLY subId=4 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=4, MCC/MNC=50503, SPN/PNN=Vodafone | IMSI=505030000000001; ICCID/GID/APN/privilege rules l
+2026-12-09 10:44:02.331 [I] [RootExecutor] applyAospPixelSystemProps subId=1 slot=1 -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 10:44:02.716 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 10:44:03.714 [I] [OverrideRepo] op=APPLY subId=1 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=1, MCC/MNC=50503, SPN/PNN=Vodafone | IMSI=505030000000001; ICCID/GID/APN/privilege rules l
+2026-12-09 10:44:04.316 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 10:44:04.463 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 10:44:05.016 [I] [RootExecutor] applyPixelImsFeatures subIds=[4,1] inflate5Bars=true forceLtePlus=false honestNet=true iso=au carrier=Vodafone -> IMS_APPLY_OK (2 SIMs) -> subId=4: overrideConfig(persistent=false fallback) OK | subId=1: overrideConfig(persistent=false fallback) OK
+2026-12-09 10:44:06.662 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 10:44:06.673 [I] [SpoofWatchdog] Watchdog [manifest_carrier_config_changed]: skipped (BootRestoreService already running)
+2026-12-09 10:44:08.499 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 10:44:08.757 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 10:44:10.615 [I] [BootRestoreService] Root live restore finished: |   props: sim.numeric=[50503,50503] sim.iso=[au,au] sim.alpha=[Vodafone,Vodafone] net.numeric=[25001,25011] net.iso=[us,us] |   slot=0 subId=4 state=5 tm.simOp=[50503] tm.iso=[au] tm.name=[Vodafone] | cfgErr=SecurityException |   slot=1 subId=1 state=5 tm.simOp=[50503] tm.iso=[au] tm.name=[Vodafone] | cfgErr=SecurityException | 
+2026-12-09 10:59:33.995 [I] [BootRestoreReceiver] onReceive action=com.ritelt.regionoverride.action.WATCHDOG_CHECK mode=ROOT autoBoot=true watchdog=true
+2026-12-09 10:59:34.072 [W] [SpoofWatchdog] Watchdog [alarm_watchdog_check] DETECTED DROP (SIM_ISO_DROPPED(slot=0,subId=4,expected=au,tm=us,prop=us); SIM_ISO_DROPPED(slot=1,subId=1,expected=au,tm=us,prop=us)) -> launching BootRestoreService(WATCHDOG_RESTORE)
+2026-12-09 10:59:34.095 [I] [BootRestoreService] onStartCommand trigger=com.ritelt.regionoverride.action.WATCHDOG_RESTORE bootCompleted=true
+2026-12-09 10:59:34.385 [I] [BootRestoreService] runBootRestoreSequence trigger=com.ritelt.regionoverride.action.WATCHDOG_RESTORE useRoot=true wantShizuku=false disguises=2 hasIms=true inflate5Bars=true ltePlus=false honestNet=true
+2026-12-09 10:59:34.392 [I] [BootRestoreService] Root active on com.ritelt.regionoverride.action.WATCHDOG_RESTORE (live/watchdog/post-unlock): restoring 2 SIM profile(s) without Airplane Mode...
+2026-12-09 10:59:34.674 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 10:59:36.154 [I] [SpoofWatchdog] Watchdog [broadcast:android.intent.action.SCREEN_ON]: skipped (BootRestoreService already running)
+2026-12-09 10:59:37.173 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 10:59:39.753 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 10:59:39.991 [I] [RootExecutor] applyAospPixelSystemProps subId=4 slot=0 -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 10:59:40.635 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 10:59:41.916 [I] [OverrideRepo] op=APPLY subId=4 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=4, MCC/MNC=50503, SPN/PNN=Vodafone | IMSI=505030000000001; ICCID/GID/APN/privilege rules l
+2026-12-09 10:59:42.232 [I] [RootExecutor] applyAospPixelSystemProps subId=1 slot=1 -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 10:59:42.919 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 10:59:44.325 [I] [OverrideRepo] op=APPLY subId=1 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=1, MCC/MNC=50503, SPN/PNN=Vodafone | IMSI=505030000000001; ICCID/GID/APN/privilege rules l
+2026-12-09 10:59:44.955 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 10:59:45.241 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 10:59:45.697 [I] [RootExecutor] applyPixelImsFeatures subIds=[4,1] inflate5Bars=true forceLtePlus=false honestNet=true iso=au carrier=Vodafone -> IMS_APPLY_OK (2 SIMs) -> subId=4: overrideConfig(persistent=false fallback) OK | subId=1: overrideConfig(persistent=false fallback) OK
+2026-12-09 10:59:47.763 [I] [SpoofWatchdog] Watchdog [subscriptions_changed]: skipped (BootRestoreService already running)
+2026-12-09 10:59:47.874 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 10:59:50.284 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 10:59:50.734 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 10:59:52.643 [I] [BootRestoreService] Root live restore finished: |   props: sim.numeric=[50503,50503] sim.iso=[au,au] sim.alpha=[Vodafone,Vodafone] net.numeric=[25001,25002] net.iso=[us,us] |   slot=0 subId=4 state=5 tm.simOp=[50503] tm.iso=[au] tm.name=[Vodafone] | cfgErr=SecurityException |   slot=1 subId=1 state=5 tm.simOp=[50503] tm.iso=[au] tm.name=[Vodafone] | cfgErr=SecurityException | 
+2026-12-09 11:02:59.251 [W] [SpoofWatchdog] Watchdog [periodic_2m] DETECTED DROP (SIM_ISO_DROPPED(slot=0,subId=4,expected=au,tm=us,prop=us); SIM_ISO_DROPPED(slot=1,subId=1,expected=au,tm=us,prop=us)) -> launching BootRestoreService(WATCHDOG_RESTORE)
+2026-12-09 11:02:59.304 [I] [BootRestoreService] onStartCommand trigger=com.ritelt.regionoverride.action.WATCHDOG_RESTORE bootCompleted=true
+2026-12-09 11:02:59.360 [I] [BootRestoreService] runBootRestoreSequence trigger=com.ritelt.regionoverride.action.WATCHDOG_RESTORE useRoot=true wantShizuku=false disguises=2 hasIms=true inflate5Bars=true ltePlus=false honestNet=true
+2026-12-09 11:02:59.361 [I] [BootRestoreService] Root active on com.ritelt.regionoverride.action.WATCHDOG_RESTORE (live/watchdog/post-unlock): restoring 2 SIM profile(s) without Airplane Mode...
+2026-12-09 11:02:59.434 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 11:03:01.409 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 11:03:01.507 [I] [SpoofWatchdog] Watchdog [broadcast:android.intent.action.SCREEN_ON]: skipped (BootRestoreService already running)
+2026-12-09 11:03:03.796 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-09 11:03:04.187 [I] [RootExecutor] applyAospPixelSystemProps subId=4 slot=0 -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 11:03:04.844 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 11:03:05.909 [I] [OverrideRepo] op=APPLY subId=4 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=4, MCC/MNC=50503, SPN/PNN=Vodafone | IMSI=505030000000001; ICCID/GID/APN/privilege rules l
+2026-12-09 11:03:06.266 [I] [RootExecutor] applyAospPixelSystemProps subId=1 slot=1 -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-09 11:03:07.080 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 11:03:08.234 [I] [OverrideRepo] op=APPLY subId=1 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=1, MCC/MNC=50503, SPN/PNN=Vodafone | IMSI=505030000000001; ICCID/GID/APN/privilege rules l
+2026-12-09 11:03:08.805 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 11:03:08.946 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-09 11:03:09.522 [I] [RootExecutor] applyPixelImsFeatures subIds=[4,1] inflate5Bars=true forceLtePlus=false honestNet=true iso=au carrier=Vodafone -> IMS_APPLY_OK (2 SIMs) -> subId=4: overrideConfig(persistent=false fallback) OK | subId=1: overrideConfig(persistent=false fallback) OK

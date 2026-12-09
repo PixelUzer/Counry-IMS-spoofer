@@ -42,14 +42,24 @@ import java.util.concurrent.atomic.AtomicLong
  */
 object SpoofWatchdog {
     private const val TAG = "SpoofWatchdog"
-    const val WATCHDOG_ALARM_INTERVAL_MS = 15 * 60_000L
-    private const val IN_PROCESS_CHECK_INTERVAL_MS = 120_000L
-    private const val EVENT_DEBOUNCE_MS = 2_200L
-    private const val HEAL_COOLDOWN_MS = 12_000L
+    const val WATCHDOG_ALARM_INTERVAL_MS = 30 * 60_000L
+    private const val IN_PROCESS_CHECK_INTERVAL_MS = 10 * 60_000L
+    private const val EVENT_DEBOUNCE_MS = 3_000L
+    private const val BASE_HEAL_COOLDOWN_MS = 60_000L
+    private const val BACKOFF_LEVEL_2_MS = 15 * 60_000L
+    private const val BACKOFF_LEVEL_3_MS = 60 * 60_000L
+    private const val MAX_CONSECUTIVE_SAME_DRIFT_HEALS = 3
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val registered = AtomicBoolean(false)
+    private val healLock = Any()
     private val lastHealAttemptRealtimeMs = AtomicLong(0L)
+    @Volatile
+    private var lastDriftSignature: String = ""
+    @Volatile
+    private var consecutiveSameDriftCount: Int = 0
+    @Volatile
+    private var lastLoggedExternalIsoSignature: String = ""
     @Volatile
     private var debounceJob: Job? = null
     @Volatile
@@ -95,6 +105,7 @@ object SpoofWatchdog {
     fun onToggleChanged(context: Context, enabled: Boolean) {
         val appContext = context.applicationContext ?: context
         AppLogger.i(TAG, "Watchdog toggle changed -> enabled=$enabled")
+        resetBackoffState()
         syncSchedule(appContext, enabled)
         if (enabled) {
             scheduleDebouncedCheck(appContext, "toggle_enabled")
@@ -103,9 +114,22 @@ object SpoofWatchdog {
 
     fun onDisguiseApplied(context: Context) {
         val appContext = context.applicationContext ?: context
-        lastHealAttemptRealtimeMs.set(SystemClock.elapsedRealtime())
+        synchronized(healLock) {
+            lastHealAttemptRealtimeMs.set(SystemClock.elapsedRealtime())
+            lastDriftSignature = ""
+            consecutiveSameDriftCount = 0
+            lastLoggedExternalIsoSignature = ""
+        }
         val store = OverrideStore(resolveDpContext(appContext))
         syncSchedule(appContext, store.spoofWatchdogEnabled())
+    }
+
+    fun resetBackoffState() {
+        synchronized(healLock) {
+            lastDriftSignature = ""
+            consecutiveSameDriftCount = 0
+            lastLoggedExternalIsoSignature = ""
+        }
     }
 
     private fun syncSchedule(appContext: Context, enabled: Boolean) {
@@ -119,7 +143,7 @@ object SpoofWatchdog {
                     // Do not run periodic polling while screen is off; telephony broadcasts and
                     // ACTION_SCREEN_ON handle any state change without keeping the CPU busy.
                     if (powerManager?.isInteractive != false) {
-                        checkAndHealIfNeeded(appContext, "periodic_2m")
+                        checkAndHealIfNeeded(appContext, "periodic_10m")
                     }
                 }
             }
@@ -145,6 +169,14 @@ object SpoofWatchdog {
     /**
      * Inspects raw `TelephonyManager`, `SystemProperties`, and `CarrierConfigManager` values for
      * every ready SIM slot and returns a descriptive list of dropped layers/tweaks (empty if all OK).
+     *
+     * Important guard against infinite Root loops:
+     * If `saved.simIdentity` is active and BOTH `tm.simOperator` and `gsm.sim.operator.numeric`
+     * still equal the spoofed `saved.mccMnc` (SIM identity is 100% masked), while ONLY
+     * `simCountryIso` differs to a DIFFERENT foreign country (NOT the real SIM country from snapshot,
+     * e.g. `us` forced by another module/ROM hook while real SIM is `ru` and target is `au`),
+     * we do NOT flag a fatal drop — otherwise Watchdog would hammer Root forever every few minutes
+     * fighting an external hook that immediately writes `us` back 1 second later.
      */
     fun detectDroppedReasons(context: Context, store: OverrideStore): List<String> {
         val hasDisguise = store.isOverrideActive()
@@ -164,6 +196,7 @@ object SpoofWatchdog {
         val expectHonestNet = store.honestNetworkAndSignal()
 
         val drops = mutableListOf<String>()
+        val externalIsoNotes = mutableListOf<String>()
 
         for (saved in savedDisguises) {
             val sim = readySims.firstOrNull { it.slotIndex == saved.slotIndex }
@@ -176,6 +209,7 @@ object SpoofWatchdog {
             val rawTmIso = runCatching { subTm?.simCountryIso.orEmpty() }.getOrDefault("")
             val rawPropIso = readSlotSystemProp("gsm.sim.operator.iso-country", sim.slotIndex)
 
+            var simMccMncIntact = false
             if (saved.simIdentity && saved.mccMnc.isNotBlank()) {
                 val tmMismatch = rawTmNumeric.isNotBlank() &&
                     !rawTmNumeric.equals(saved.mccMnc, ignoreCase = true)
@@ -186,6 +220,10 @@ object SpoofWatchdog {
                         "SIM_MCC_MNC_DROPPED(slot=${sim.slotIndex},subId=${sim.subId}," +
                             "expected=${saved.mccMnc},tm=$rawTmNumeric,prop=$rawPropNumeric)"
                     )
+                } else if (rawTmNumeric.equals(saved.mccMnc, ignoreCase = true) ||
+                    rawPropNumeric.equals(saved.mccMnc, ignoreCase = true)
+                ) {
+                    simMccMncIntact = true
                 }
             }
 
@@ -195,12 +233,46 @@ object SpoofWatchdog {
                 val propIsoMismatch = rawPropIso.isNotBlank() &&
                     !rawPropIso.equals(saved.countryIso, ignoreCase = true)
                 if (tmIsoMismatch || propIsoMismatch) {
-                    drops.add(
-                        "SIM_ISO_DROPPED(slot=${sim.slotIndex},subId=${sim.subId}," +
-                            "expected=${saved.countryIso},tm=$rawTmIso,prop=$rawPropIso)"
-                    )
+                    val snapshot = store.snapshot(sim.subId)
+                    val realIso = snapshot.countryIso?.trim()?.lowercase()
+                        ?.takeIf { it.length == 2 }
+                        ?: snapshot.mccMnc?.let {
+                            com.riteldevelopment.carriertestoverride.data.countryIsoForMccMnc(it).lowercase()
+                        }?.takeIf { it.length == 2 }
+                        ?: sim.realCountryIso.trim().lowercase().takeIf { it.length == 2 }
+                        ?: ""
+                    val revertedToRealCountry = realIso.isNotEmpty() &&
+                        (rawTmIso.equals(realIso, ignoreCase = true) ||
+                            rawPropIso.equals(realIso, ignoreCase = true))
+
+                    if (simMccMncIntact && realIso.isNotEmpty() && !revertedToRealCountry) {
+                        // SIM MCC/MNC is still spoofed and ISO is a different foreign country (not the real SIM
+                        // country) — almost certainly written by an external module/system hook. Ignore to avoid
+                        // looping Root every few minutes.
+                        externalIsoNotes.add(
+                            "slot=${sim.slotIndex},subId=${sim.subId},expected=${saved.countryIso},tm=$rawTmIso,prop=$rawPropIso,real=$realIso"
+                        )
+                    } else {
+                        drops.add(
+                            "SIM_ISO_DROPPED(slot=${sim.slotIndex},subId=${sim.subId}," +
+                                "expected=${saved.countryIso},tm=$rawTmIso,prop=$rawPropIso)"
+                        )
+                    }
                 }
             }
+        }
+
+        if (externalIsoNotes.isNotEmpty()) {
+            val sig = externalIsoNotes.joinToString(";")
+            if (sig != lastLoggedExternalIsoSignature) {
+                lastLoggedExternalIsoSignature = sig
+                AppLogger.i(
+                    TAG,
+                    "Watchdog: SIM MCC/MNC intact; ignoring external foreign ISO override ($sig) to prevent Root heal loop"
+                )
+            }
+        } else {
+            lastLoggedExternalIsoSignature = ""
         }
 
         if (hasTweaks && ccm != null) {
@@ -246,13 +318,6 @@ object SpoofWatchdog {
             if (!store.spoofWatchdogEnabled()) return
             if (!store.isOverrideActive() && !store.hasAnyAospCarrierTweakEnabled()) return
             if (BootRestoreService.isRunning()) {
-                AppLogger.i(TAG, "Watchdog [$reason]: skipped (BootRestoreService already running)")
-                return
-            }
-
-            val now = SystemClock.elapsedRealtime()
-            val sinceLastHeal = now - lastHealAttemptRealtimeMs.get()
-            if (sinceLastHeal < HEAL_COOLDOWN_MS) {
                 return
             }
 
@@ -263,15 +328,68 @@ object SpoofWatchdog {
             }
 
             val drops = detectDroppedReasons(appContext, store)
-            if (drops.isNotEmpty()) {
-                lastHealAttemptRealtimeMs.set(now)
+            if (drops.isEmpty()) {
+                synchronized(healLock) {
+                    if (consecutiveSameDriftCount > 0) {
+                        lastDriftSignature = ""
+                        consecutiveSameDriftCount = 0
+                    }
+                }
+                if (reason == "alarm_watchdog_check" || reason == "periodic_10m" || reason == "toggle_enabled") {
+                    AppLogger.i(TAG, "Watchdog [$reason]: OK (all SIM layers & CarrierConfig tweaks intact)")
+                }
+                return
+            }
+
+            val signature = drops.joinToString("; ")
+            val now = SystemClock.elapsedRealtime()
+            val shouldStartHeal: Boolean
+            var backoffLogMessage: String? = null
+
+            synchronized(healLock) {
+                if (BootRestoreService.isRunning()) {
+                    shouldStartHeal = false
+                } else {
+                    val isSameDrift = signature == lastDriftSignature
+                    val attemptCount = if (isSameDrift) consecutiveSameDriftCount else 0
+                    val requiredCooldownMs = when (attemptCount) {
+                        0 -> BASE_HEAL_COOLDOWN_MS
+                        1 -> BACKOFF_LEVEL_2_MS
+                        2 -> BACKOFF_LEVEL_3_MS
+                        else -> Long.MAX_VALUE
+                    }
+                    val sinceLastHeal = now - lastHealAttemptRealtimeMs.get()
+                    if (attemptCount >= MAX_CONSECUTIVE_SAME_DRIFT_HEALS) {
+                        shouldStartHeal = false
+                        if (reason == "alarm_watchdog_check" || reason == "periodic_10m") {
+                            backoffLogMessage =
+                                "Watchdog [$reason]: paused repeated heal for unchanged drift ($signature) after $attemptCount attempts to prevent Root spam"
+                        }
+                    } else if (sinceLastHeal < requiredCooldownMs) {
+                        shouldStartHeal = false
+                    } else {
+                        lastHealAttemptRealtimeMs.set(now)
+                        if (isSameDrift) {
+                            consecutiveSameDriftCount += 1
+                        } else {
+                            lastDriftSignature = signature
+                            consecutiveSameDriftCount = 1
+                        }
+                        shouldStartHeal = true
+                    }
+                }
+            }
+
+            if (backoffLogMessage != null) {
+                AppLogger.i(TAG, backoffLogMessage!!)
+            }
+
+            if (shouldStartHeal) {
                 AppLogger.w(
                     TAG,
-                    "Watchdog [$reason] DETECTED DROP (${drops.joinToString("; ")}) -> launching BootRestoreService(WATCHDOG_RESTORE)"
+                    "Watchdog [$reason] DETECTED DROP ($signature) [attempt=$consecutiveSameDriftCount/$MAX_CONSECUTIVE_SAME_DRIFT_HEALS] -> launching BootRestoreService(WATCHDOG_RESTORE)"
                 )
                 BootRestoreService.start(dpContext, BootRestoreReceiver.ACTION_WATCHDOG_RESTORE)
-            } else if (reason == "alarm_watchdog_check" || reason == "periodic_2m" || reason == "toggle_enabled") {
-                AppLogger.i(TAG, "Watchdog [$reason]: OK (all SIM layers & CarrierConfig tweaks intact)")
             }
         }.onFailure { t ->
             AppLogger.e(TAG, "Watchdog check failed ($reason)", t)

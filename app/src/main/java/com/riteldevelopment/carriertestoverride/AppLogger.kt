@@ -200,6 +200,7 @@ object AppLogger {
             .append(" | autoRestoreOnBoot=").append(store.autoRestoreOnBoot())
             .append(" | bootRadioHold=").append(store.bootRadioHoldEnabled())
             .append(" | watchdog=").append(store.spoofWatchdogEnabled())
+            .append(" | preserveApn=").append(store.preserveApnMode())
             .append(" | overrideActive=").append(store.isOverrideActive())
             .append(" | imsActive=").append(store.isImsActive()).append('\n')
         sb.append("Tweaks: inflate5Bars=").append(store.inflateSignalStrength())

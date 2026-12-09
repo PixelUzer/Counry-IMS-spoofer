@@ -569,10 +569,11 @@ class BootRestoreService : Service() {
                     disguise
                 }
             }
+            var dualPropsPreApplied = false
             if (useRoot && effectiveDisguises.size >= 2) {
                 val first = effectiveDisguises.first()
                 if (effectiveDisguises.all { it.mccMnc == first.mccMnc && it.countryIso == first.countryIso }) {
-                    rootExecutor.applyAospPixelSystemPropsDualSim(
+                    dualPropsPreApplied = rootExecutor.applyAospPixelSystemPropsDualSim(
                         mccMnc = first.mccMnc,
                         countryIso = first.countryIso,
                         carrierName = first.carrierName,
@@ -589,10 +590,12 @@ class BootRestoreService : Service() {
                         store.captureCountrySnapshot(sim.subId, realCountry)
                     }
                 }
-                runCatching { repository.fastPreMaskSimIdentity(effectiveDisguises) }
+                if (!useRoot) {
+                    runCatching { repository.fastPreMaskSimIdentity(effectiveDisguises) }
+                }
 
                 for (effectiveDisguise in effectiveDisguises) {
-                    if (useRoot) {
+                    if (useRoot && !dualPropsPreApplied) {
                         rootExecutor.applyAospPixelSystemProps(
                             subId = effectiveDisguise.subId,
                             slotIndex = effectiveDisguise.slotIndex,

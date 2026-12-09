@@ -18,7 +18,9 @@ import com.riteldevelopment.carriertestoverride.BootRestoreReceiver
 import com.riteldevelopment.carriertestoverride.BuildConfig
 import com.riteldevelopment.carriertestoverride.CarrierConfigBridge
 import com.riteldevelopment.carriertestoverride.R
+import com.riteldevelopment.carriertestoverride.data.AppUpdater
 import com.riteldevelopment.carriertestoverride.data.FirmwareProfile
+import com.riteldevelopment.carriertestoverride.data.GitHubRelease
 import com.riteldevelopment.carriertestoverride.data.InstrumentationHost
 import com.riteldevelopment.carriertestoverride.data.LayerSelection
 import com.riteldevelopment.carriertestoverride.data.OperationKind
@@ -36,6 +38,7 @@ import com.riteldevelopment.carriertestoverride.data.SimRepository
 import com.riteldevelopment.carriertestoverride.data.SimScan
 import com.riteldevelopment.carriertestoverride.data.TargetApp
 import com.riteldevelopment.carriertestoverride.data.TargetAppRepository
+import com.riteldevelopment.carriertestoverride.data.UpdateCheckResult
 import com.riteldevelopment.carriertestoverride.data.WipeMode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
@@ -109,6 +112,7 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
     private var operationJob: Job? = null
     private var refreshJob: Job? = null
     private var shizukuAutoStartJob: Job? = null
+    private var updateJob: Job? = null
     @Volatile
     private var autoMinimizeAfterRestorePending: Boolean = false
     private val shizukuBgPrivsGrantedInSession = AtomicBoolean(false)
@@ -156,6 +160,7 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
         }
         refreshSims()
         refreshTargetApps()
+        checkForUpdates(openDialog = false)
         if (store.privilegeMode() == PrivilegeMode.SHIZUKU) {
             scheduleShizukuAutoStartAfter15Seconds(
                 autoMinimizeOnComplete = !com.riteldevelopment.carriertestoverride.BootRestoreService.isBootCompletedInSession()
@@ -168,6 +173,7 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
         running?.cancel()
         refreshJob?.cancel()
         shizukuAutoStartJob?.cancel()
+        updateJob?.cancel()
         if (running != null && !running.isCompleted) {
             running.invokeOnCompletion { mainHandler.post { releaseResources() } }
         } else {
@@ -1498,6 +1504,192 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
                 it.copy(dialog = DialogRequest.ViewLogs(content = report, summary = summary))
             }
         }
+    }
+
+    // ---------------------------------------------------------------- github releases updater
+
+    fun openUpdateDialog() {
+        val current = _state.value.appUpdate
+        if (current is AppUpdateUiState.Idle) {
+            checkForUpdates(openDialog = true)
+        } else {
+            _state.update { it.copy(dialog = DialogRequest.AppUpdate) }
+        }
+    }
+
+    fun checkForUpdates(openDialog: Boolean = true) {
+        val activeState = _state.value.appUpdate
+        if (activeState is AppUpdateUiState.Downloading) {
+            if (openDialog) {
+                _state.update { it.copy(dialog = DialogRequest.AppUpdate) }
+            }
+            return
+        }
+        updateJob?.cancel()
+        if (openDialog) {
+            _state.update {
+                it.copy(
+                    appUpdate = AppUpdateUiState.Checking,
+                    dialog = DialogRequest.AppUpdate,
+                )
+            }
+        }
+        updateJob = viewModelScope.launch {
+            when (val res = AppUpdater.checkForUpdate(BuildConfig.VERSION_NAME)) {
+                is UpdateCheckResult.UpdateAvailable -> {
+                    _state.update {
+                        it.copy(
+                            appUpdate = AppUpdateUiState.Available(
+                                release = res.release,
+                                currentVersion = res.currentVersion,
+                            ),
+                            dialog = if (openDialog) DialogRequest.AppUpdate else it.dialog,
+                        )
+                    }
+                }
+                is UpdateCheckResult.UpToDate -> {
+                    _state.update {
+                        it.copy(
+                            appUpdate = if (openDialog) {
+                                AppUpdateUiState.UpToDate(
+                                    currentVersion = res.currentVersion,
+                                    latestTag = res.latestTag,
+                                    releaseUrl = res.releaseUrl,
+                                )
+                            } else {
+                                AppUpdateUiState.Idle
+                            }
+                        )
+                    }
+                }
+                is UpdateCheckResult.NoReleases -> {
+                    _state.update {
+                        it.copy(
+                            appUpdate = if (openDialog) {
+                                AppUpdateUiState.NoReleases(res.releasesUrl)
+                            } else {
+                                AppUpdateUiState.Idle
+                            }
+                        )
+                    }
+                }
+                is UpdateCheckResult.Error -> {
+                    _state.update {
+                        it.copy(
+                            appUpdate = if (openDialog) {
+                                AppUpdateUiState.Error(
+                                    message = res.message,
+                                    releasesUrl = res.releasesUrl,
+                                )
+                            } else {
+                                AppUpdateUiState.Idle
+                            }
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun downloadAndInstallUpdate(release: GitHubRelease) {
+        val asset = release.apkAsset
+        if (asset == null) {
+            openExternalUrl(release.htmlUrl.ifBlank { AppUpdater.RELEASES_PAGE_URL })
+            return
+        }
+        if (_state.value.appUpdate is AppUpdateUiState.Downloading) return
+        updateJob?.cancel()
+        _state.update {
+            it.copy(
+                appUpdate = AppUpdateUiState.Downloading(release = release, progressPercent = 0),
+                dialog = DialogRequest.AppUpdate,
+            )
+        }
+        updateJob = viewModelScope.launch {
+            val app = getApplication<Application>()
+            runCatching {
+                AppUpdater.downloadApk(app, asset) { pct ->
+                    _state.update { cur ->
+                        if (cur.appUpdate is AppUpdateUiState.Downloading) {
+                            cur.copy(appUpdate = AppUpdateUiState.Downloading(release = release, progressPercent = pct))
+                        } else {
+                            cur
+                        }
+                    }
+                }
+            }.onSuccess { apkFile ->
+                val canInstall = AppUpdater.canRequestPackageInstalls(app)
+                if (canInstall) {
+                    val launched = AppUpdater.launchApkInstall(app, apkFile)
+                    _state.update {
+                        it.copy(
+                            appUpdate = AppUpdateUiState.ReadyToInstall(
+                                release = release,
+                                apkPath = apkFile.absolutePath,
+                                needsInstallPermission = !launched,
+                            )
+                        )
+                    }
+                } else {
+                    AppUpdater.openInstallUnknownAppsSettings(app)
+                    _state.update {
+                        it.copy(
+                            appUpdate = AppUpdateUiState.ReadyToInstall(
+                                release = release,
+                                apkPath = apkFile.absolutePath,
+                                needsInstallPermission = true,
+                            )
+                        )
+                    }
+                }
+            }.onFailure { t ->
+                AppLogger.e("ViewModel", "Failed downloading update APK", t)
+                _state.update {
+                    it.copy(
+                        appUpdate = AppUpdateUiState.Error(
+                            message = "Не удалось скачать APK: ${t.message ?: t.javaClass.simpleName}",
+                            releasesUrl = release.htmlUrl.ifBlank { AppUpdater.RELEASES_PAGE_URL },
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    fun installDownloadedApk(release: GitHubRelease, apkPath: String) {
+        val app = getApplication<Application>()
+        val file = java.io.File(apkPath)
+        if (!file.exists()) {
+            downloadAndInstallUpdate(release)
+            return
+        }
+        if (!AppUpdater.canRequestPackageInstalls(app)) {
+            AppUpdater.openInstallUnknownAppsSettings(app)
+            _state.update {
+                it.copy(
+                    appUpdate = AppUpdateUiState.ReadyToInstall(
+                        release = release,
+                        apkPath = apkPath,
+                        needsInstallPermission = true,
+                    )
+                )
+            }
+            return
+        }
+        val launched = AppUpdater.launchApkInstall(app, file)
+        _state.update {
+            it.copy(
+                appUpdate = AppUpdateUiState.ReadyToInstall(
+                    release = release,
+                    apkPath = apkPath,
+                    needsInstallPermission = !launched,
+                )
+            )
+        }
+    }
+
+    fun openReleasePage(url: String) {
+        openExternalUrl(url.ifBlank { AppUpdater.RELEASES_PAGE_URL })
     }
 
     /**

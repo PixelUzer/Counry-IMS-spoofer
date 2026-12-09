@@ -15,6 +15,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -27,9 +28,13 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.riteldevelopment.carriertestoverride.R
+import com.riteldevelopment.carriertestoverride.data.AppUpdater
+import com.riteldevelopment.carriertestoverride.data.GitHubRelease
 import com.riteldevelopment.carriertestoverride.data.SimInfo
 import com.riteldevelopment.carriertestoverride.data.TargetApp
+import com.riteldevelopment.carriertestoverride.ui.AppUpdateUiState
 import com.riteldevelopment.carriertestoverride.ui.DialogRequest
+import java.util.Locale
 
 /**
  * Every confirmation the screen can raise, in one place.
@@ -46,6 +51,7 @@ import com.riteldevelopment.carriertestoverride.ui.DialogRequest
 @Composable
 fun OverrideDialogs(
     dialog: DialogRequest?,
+    appUpdate: AppUpdateUiState = AppUpdateUiState.Idle,
     targetAppsAreDefault: Boolean,
     onDismiss: () -> Unit,
     onConfirmRestore: (SimInfo) -> Unit,
@@ -58,6 +64,10 @@ fun OverrideDialogs(
     onCopyLogs: () -> Unit = {},
     onShareLogs: () -> Unit = {},
     onClearLogs: () -> Unit = {},
+    onCheckUpdates: () -> Unit = {},
+    onDownloadUpdate: (GitHubRelease) -> Unit = {},
+    onInstallDownloadedApk: (GitHubRelease, String) -> Unit = { _, _ -> },
+    onOpenReleasePage: (String) -> Unit = {},
 ) {
     when (dialog) {
         null -> Unit
@@ -146,6 +156,17 @@ fun OverrideDialogs(
             )
         }
 
+        is DialogRequest.AppUpdate -> {
+            AppUpdateDialog(
+                state = appUpdate,
+                onDismiss = onDismiss,
+                onCheckAgain = onCheckUpdates,
+                onDownload = onDownloadUpdate,
+                onInstall = onInstallDownloadedApk,
+                onOpenReleasePage = onOpenReleasePage,
+            )
+        }
+
         is DialogRequest.RestoreWithoutMarkers -> {
             val sim = dialog.sim
             AlertDialog(
@@ -227,3 +248,202 @@ fun OverrideDialogs(
 @Composable
 private fun clearAllDialogBody(sim: SimInfo): AnnotatedString =
     AnnotatedString(stringResource(R.string.dialog_clear_all_body, sim.subId))
+
+@Composable
+private fun AppUpdateDialog(
+    state: AppUpdateUiState,
+    onDismiss: () -> Unit,
+    onCheckAgain: () -> Unit,
+    onDownload: (GitHubRelease) -> Unit,
+    onInstall: (GitHubRelease, String) -> Unit,
+    onOpenReleasePage: (String) -> Unit,
+) {
+    val notesScroll = rememberScrollState()
+    val title = when (state) {
+        AppUpdateUiState.Idle, AppUpdateUiState.Checking -> "Проверка обновлений"
+        is AppUpdateUiState.UpToDate -> "Установлена актуальная версия"
+        is AppUpdateUiState.NoReleases -> "Релизы не найдены"
+        is AppUpdateUiState.Available -> "Доступно обновление ${state.release.tagName}"
+        is AppUpdateUiState.Downloading -> "Скачивание ${state.release.tagName}..."
+        is AppUpdateUiState.ReadyToInstall -> "Обновление готово к установке"
+        is AppUpdateUiState.Error -> "Ошибка проверки обновлений"
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                when (state) {
+                    AppUpdateUiState.Idle, AppUpdateUiState.Checking -> {
+                        Text(
+                            text = "Подключение к GitHub Releases (${AppUpdater.GITHUB_OWNER}/${AppUpdater.GITHUB_REPO})...",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    }
+
+                    is AppUpdateUiState.UpToDate -> {
+                        Text(
+                            text = "Текущая версия: ${state.currentVersion}\nПоследний релиз на GitHub: ${state.latestTag}",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+
+                    is AppUpdateUiState.NoReleases -> {
+                        Text(
+                            text = "Во вкладке Releases репозитория ${AppUpdater.GITHUB_OWNER}/${AppUpdater.GITHUB_REPO} пока нет опубликованных релизов.",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+
+                    is AppUpdateUiState.Available -> {
+                        val asset = state.release.apkAsset
+                        val sizeMb = asset?.sizeBytes?.takeIf { it > 0L }?.let {
+                            String.format(Locale.US, " (%.1f МБ)", it / (1024.0 * 1024.0))
+                        }.orEmpty()
+                        Text(
+                            text = "Текущая версия: ${state.currentVersion}\nНовая версия: ${state.release.tagName}" +
+                                if (state.release.isPrerelease) " (pre-release)" else "",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        if (asset != null) {
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = "Файл APK: ${asset.name}$sizeMb",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        } else {
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = "В этом релизе нет прикреплённого .apk файла — можно открыть страницу релиза в браузере.",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        if (state.release.body.isNotBlank()) {
+                            Spacer(Modifier.height(10.dp))
+                            Text(
+                                text = "Список изменений:",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Surface(
+                                shape = MaterialTheme.shapes.medium,
+                                color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = 220.dp),
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .verticalScroll(notesScroll)
+                                        .padding(10.dp),
+                                ) {
+                                    Text(
+                                        text = state.release.body,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    is AppUpdateUiState.Downloading -> {
+                        val fileName = state.release.apkAsset?.name.orEmpty()
+                        Text(
+                            text = "Загрузка $fileName: ${state.progressPercent}%",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        if (state.progressPercent in 1..99) {
+                            LinearProgressIndicator(
+                                progress = { state.progressPercent / 100f },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        } else {
+                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        }
+                    }
+
+                    is AppUpdateUiState.ReadyToInstall -> {
+                        Text(
+                            text = if (state.needsInstallPermission) {
+                                "APK ${state.release.tagName} скачан. Разрешите установку из неизвестных источников для этого приложения в открывшихся настройках, затем нажмите «Установить APK»."
+                            } else {
+                                "APK ${state.release.tagName} скачан и передан установщику Android. Если окно установки не открылось, нажмите «Установить APK»."
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+
+                    is AppUpdateUiState.Error -> {
+                        Text(
+                            text = state.message,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            when (state) {
+                is AppUpdateUiState.Available -> {
+                    if (state.release.apkAsset != null) {
+                        ElasticTextButton(onClick = { onDownload(state.release) }) {
+                            Text("Скачать и установить")
+                        }
+                    } else {
+                        ElasticTextButton(onClick = { onOpenReleasePage(state.release.htmlUrl) }) {
+                            Text("Открыть релиз")
+                        }
+                    }
+                }
+                is AppUpdateUiState.ReadyToInstall -> {
+                    ElasticTextButton(onClick = { onInstall(state.release, state.apkPath) }) {
+                        Text("Установить APK")
+                    }
+                }
+                is AppUpdateUiState.UpToDate -> {
+                    ElasticTextButton(onClick = { onOpenReleasePage(state.releaseUrl) }) {
+                        Text("Открыть GitHub")
+                    }
+                }
+                is AppUpdateUiState.NoReleases -> {
+                    ElasticTextButton(onClick = { onOpenReleasePage(state.releasesUrl) }) {
+                        Text("Открыть Releases")
+                    }
+                }
+                is AppUpdateUiState.Error -> {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        ElasticTextButton(onClick = onCheckAgain) {
+                            Text("Повторить")
+                        }
+                        ElasticTextButton(onClick = { onOpenReleasePage(state.releasesUrl) }) {
+                            Text("GitHub")
+                        }
+                    }
+                }
+                AppUpdateUiState.Idle, AppUpdateUiState.Checking, is AppUpdateUiState.Downloading -> Unit
+            }
+        },
+        dismissButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (state is AppUpdateUiState.Available && state.release.apkAsset != null) {
+                    ElasticTextButton(onClick = { onOpenReleasePage(state.release.htmlUrl) }) {
+                        Text("GitHub")
+                    }
+                }
+                ElasticTextButton(onClick = onDismiss) {
+                    Text("Закрыть")
+                }
+            }
+        },
+    )
+}

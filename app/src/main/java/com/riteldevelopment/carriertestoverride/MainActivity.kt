@@ -145,6 +145,11 @@ class MainActivity : ComponentActivity() {
                         onCopyLogs = viewModel::copyLogsToClipboard,
                         onShareLogs = viewModel::shareLogs,
                         onClearLogs = viewModel::clearLogs,
+                        onCheckUpdates = { viewModel.checkForUpdates(openDialog = true) },
+                        onOpenUpdateDialog = viewModel::openUpdateDialog,
+                        onDownloadUpdate = viewModel::downloadAndInstallUpdate,
+                        onInstallDownloadedApk = viewModel::installDownloadedApk,
+                        onOpenReleasePage = viewModel::openReleasePage,
                     ),
                 )
             }

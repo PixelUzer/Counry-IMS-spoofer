@@ -6,6 +6,7 @@ import androidx.compose.ui.res.stringResource
 import com.riteldevelopment.carriertestoverride.R
 import com.riteldevelopment.carriertestoverride.data.FirmwareProfile
 import com.riteldevelopment.carriertestoverride.data.FirmwareType
+import com.riteldevelopment.carriertestoverride.data.GitHubRelease
 import com.riteldevelopment.carriertestoverride.data.LayerSelection
 import com.riteldevelopment.carriertestoverride.data.OverrideRepository
 import com.riteldevelopment.carriertestoverride.data.PrivilegeMode
@@ -120,6 +121,38 @@ sealed interface DialogRequest {
         val content: String,
         val summary: String,
     ) : DialogRequest
+
+    /** Shows GitHub Releases update status, changelog, download progress and install actions. */
+    data object AppUpdate : DialogRequest
+}
+
+/** State of the GitHub Releases in-app updater. */
+sealed interface AppUpdateUiState {
+    data object Idle : AppUpdateUiState
+    data object Checking : AppUpdateUiState
+    data class UpToDate(
+        val currentVersion: String,
+        val latestTag: String,
+        val releaseUrl: String,
+    ) : AppUpdateUiState
+    data class NoReleases(val releasesUrl: String) : AppUpdateUiState
+    data class Available(
+        val release: GitHubRelease,
+        val currentVersion: String,
+    ) : AppUpdateUiState
+    data class Downloading(
+        val release: GitHubRelease,
+        val progressPercent: Int,
+    ) : AppUpdateUiState
+    data class ReadyToInstall(
+        val release: GitHubRelease,
+        val apkPath: String,
+        val needsInstallPermission: Boolean,
+    ) : AppUpdateUiState
+    data class Error(
+        val message: String,
+        val releasesUrl: String,
+    ) : AppUpdateUiState
 }
 
 /**
@@ -213,6 +246,7 @@ data class OverrideUiState(
     val shouldAutoMinimizeToBack: Boolean = false,
     val busy: BusyState? = null,
     val result: ResultState = ResultState.Initial,
+    val appUpdate: AppUpdateUiState = AppUpdateUiState.Idle,
     val dialog: DialogRequest? = null,
     val device: DeviceInfo,
 ) {

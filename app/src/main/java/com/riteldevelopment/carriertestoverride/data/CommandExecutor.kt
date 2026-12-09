@@ -97,6 +97,13 @@ interface CommandExecutor {
     suspend fun queryImsRegistration(subId: Int): Boolean
     suspend fun applyCaptivePortalFix(enableCnPortal: Boolean): String
     suspend fun injectDefaultApn(subId: Int, mccmnc: String, apnName: String, apnValue: String): String
+    suspend fun syncOriginalApnsForSpoofedSim(
+        subId: Int,
+        slotIndex: Int,
+        originalMccMnc: String,
+        spoofedMccMnc: String,
+    ): String
+    suspend fun clearAutoApnsForSim(subId: Int, slotIndex: Int): String
     suspend fun emergencyRepairModemAndSimState(subIds: IntArray): String
 }
 
@@ -415,6 +422,38 @@ class RootSuCommandExecutor(
         invokeRuntimeProbe("apn-inject", subId.toString(), mccmnc, apnName, apnValue)
     }
 
+    override suspend fun syncOriginalApnsForSpoofedSim(
+        subId: Int,
+        slotIndex: Int,
+        originalMccMnc: String,
+        spoofedMccMnc: String,
+    ): String = withContext(ioDispatcher) {
+        val out = invokeRuntimeProbe(
+            "apn-sync",
+            subId.toString(),
+            slotIndex.toString(),
+            originalMccMnc.trim(),
+            spoofedMccMnc.trim(),
+        )
+        AppLogger.i(
+            "RootExecutor",
+            "syncOriginalApnsForSpoofedSim subId=$subId slot=$slotIndex orig=$originalMccMnc -> spoof=$spoofedMccMnc => ${out.take(260)}"
+        )
+        out
+    }
+
+    override suspend fun clearAutoApnsForSim(
+        subId: Int,
+        slotIndex: Int,
+    ): String = withContext(ioDispatcher) {
+        val out = invokeRuntimeProbe("apn-clear", subId.toString(), slotIndex.toString())
+        AppLogger.i(
+            "RootExecutor",
+            "clearAutoApnsForSim subId=$subId slot=$slotIndex => ${out.take(200)}"
+        )
+        out
+    }
+
     override suspend fun emergencyRepairModemAndSimState(subIds: IntArray): String = withContext(ioDispatcher) {
         val targetSubIds = if (subIds.isEmpty()) intArrayOf(1, 2) else subIds
         val subListArg = targetSubIds.joinToString(",")
@@ -612,6 +651,22 @@ class ShizukuCommandExecutor(
         apnValue: String,
     ): String = withContext(ioDispatcher) {
         "APN_SHIZUKU_OK (subId=$subId, apn=$apnValue)"
+    }
+
+    override suspend fun syncOriginalApnsForSpoofedSim(
+        subId: Int,
+        slotIndex: Int,
+        originalMccMnc: String,
+        spoofedMccMnc: String,
+    ): String = withContext(ioDispatcher) {
+        "APN_SYNC_SKIPPED_ROOT_REQUIRED"
+    }
+
+    override suspend fun clearAutoApnsForSim(
+        subId: Int,
+        slotIndex: Int,
+    ): String = withContext(ioDispatcher) {
+        "APN_CLEAR_SKIPPED_ROOT_REQUIRED"
     }
 
     override suspend fun emergencyRepairModemAndSimState(subIds: IntArray): String = withContext(ioDispatcher) {

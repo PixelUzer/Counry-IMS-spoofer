@@ -7,7 +7,6 @@ import com.riteldevelopment.carriertestoverride.ICarrierOverrideService
 import com.riteldevelopment.carriertestoverride.R
 import com.riteldevelopment.carriertestoverride.RuntimeProbe
 import com.riteldevelopment.carriertestoverride.createRootShell
-import com.riteldevelopment.carriertestoverride.withNewRootShell
 import com.topjohnwu.superuser.Shell
 import com.topjohnwu.superuser.ShellUtils
 import kotlinx.coroutines.CoroutineDispatcher
@@ -238,7 +237,7 @@ class RootController(
         internal fun probeRootShellBlocking(): Boolean {
             val libsuGranted = runCatching {
                 Shell.getCachedShell()?.let { cached ->
-                    if (cached.isRoot) {
+                    if (cached.isAlive && cached.isRoot) {
                         nativeRootGranted = true
                         runCatching { OverrideStore(App.instance).setRootGrantedOnce(true) }
                         return true
@@ -246,7 +245,7 @@ class RootController(
                     runCatching { cached.close() }
                 }
                 val shell = Shell.getShell()
-                val ok = shell.isRoot
+                val ok = shell.isAlive && shell.isRoot
                 if (ok) {
                     val ver = runCatching { ShellUtils.fastCmd(shell, "su -v").trim() }.getOrDefault("")
                     if (ver.isNotEmpty()) {
@@ -269,28 +268,29 @@ class RootController(
         }
 
         /**
-         * Executes commands under Root using `KsuWebUIStandalone`'s `withNewRootShell(true)` first,
-         * and falls back to the resolved `su` binary (`/debug_ramdisk/su` or `su`) via stdin if needed.
+         * Executes commands under the persistent cached `libsu` Root shell (`Shell.getShell()`)
+         * so Magisk / KernelSU / APatch only authorizes ONE persistent `su` session per process
+         * lifetime instead of spawning a new `su` binary for every individual command.
+         * Falls back to direct `su` only if `libsu` fails to establish a root shell.
          */
         internal fun execRootShell(vararg commands: String): CommandResult {
             val joinedCommand = commands.joinToString("\n")
-            // 1. Try KsuWebUIStandalone withNewRootShell(true)
+            // 1. Reuse persistent libsu root shell (does NOT close Shell.getShell() after exec)
             val libsuResult = runCatching {
-                withNewRootShell(true) {
-                    if (!isRoot) {
-                        null
-                    } else {
-                        nativeRootGranted = true
-                        val result = newJob().add(joinedCommand).to(ArrayList(), ArrayList()).exec()
-                        val stdout = result.out.joinToString("\n")
-                        val stderr = result.err.joinToString("\n")
-                        val combined = listOf(stdout, stderr).filter { it.isNotBlank() }.joinToString("\n").trim()
-                        CommandResult(
-                            exitCode = result.code,
-                            output = combined,
-                            isSuccess = result.isSuccess,
-                        )
-                    }
+                val shell = createRootShell(true)
+                if (!shell.isAlive || !shell.isRoot) {
+                    null
+                } else {
+                    nativeRootGranted = true
+                    val result = shell.newJob().add(joinedCommand).to(ArrayList(), ArrayList()).exec()
+                    val stdout = result.out.joinToString("\n")
+                    val stderr = result.err.joinToString("\n")
+                    val combined = listOf(stdout, stderr).filter { it.isNotBlank() }.joinToString("\n").trim()
+                    CommandResult(
+                        exitCode = result.code,
+                        output = combined,
+                        isSuccess = result.isSuccess,
+                    )
                 }
             }.getOrNull()
 
