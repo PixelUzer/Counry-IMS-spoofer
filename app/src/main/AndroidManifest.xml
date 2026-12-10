@@ -55,7 +55,7 @@
             android:value="true" />
         <meta-data
             android:name="xposeddescription"
-            android:value="Тихая подмена Страны сетевого оператора (getNetworkCountryIso) в com.android.phone при активном экспериментальном тумблере Country IMS" />
+            android:value="Подмена Страны и кода сетевого оператора (com.android.phone) и значков 2G/2G+/3G/3G+ в статус-баре (com.android.systemui) для Country IMS" />
         <meta-data
             android:name="xposedminversion"
             android:value="82" />

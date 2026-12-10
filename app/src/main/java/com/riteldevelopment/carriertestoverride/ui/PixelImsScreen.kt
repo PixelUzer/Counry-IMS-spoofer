@@ -55,10 +55,13 @@ fun PixelImsScreen(
     inflateSignalStrength: Boolean = false,
     forceLtePlusAggregation: Boolean = false,
     honestNetworkAndSignal: Boolean = false,
+    customRatIconsEnabled: Boolean = false,
+    usingRoot: Boolean = false,
     isSamsungOneUi: Boolean = false,
     onInflateSignalStrengthChange: (Boolean) -> Unit = {},
     onForceLtePlusAggregationChange: (Boolean) -> Unit = {},
     onHonestNetworkAndSignalChange: (Boolean) -> Unit = {},
+    onCustomRatIconsChange: (Boolean) -> Unit = {},
     onSelectSim: (Int) -> Unit,
     onConfigChange: (PixelImsConfig) -> Unit,
     onApplyIms: () -> Unit,
@@ -279,6 +282,27 @@ fun PixelImsScreen(
                         enabled = !isBusy,
                         onCheckedChange = onHonestNetworkAndSignalChange,
                     )
+                    Surface(
+                        shape = MaterialTheme.shapes.large,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 12.dp),
+                    ) {
+                        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                            ImsToggleRow(
+                                title = "Значки 2G / 2G+ / 3G / 3G+ в статус-баре (LSPosed)",
+                                subtitle = if (usingRoot) {
+                                    "G → 2G · E → 2G+ · UMTS/H → 3G · H+ → 3G+. Работает через встроенный модуль LSPosed (область com.android.systemui), можно выключить в любой момент"
+                                } else {
+                                    "Требуется Root (su) + встроенный модуль Country IMS в LSPosed (com.android.systemui)"
+                                },
+                                checked = customRatIconsEnabled && usingRoot,
+                                enabled = !isBusy && usingRoot,
+                                onCheckedChange = onCustomRatIconsChange,
+                            )
+                        }
+                    }
                     ImsToggleRow(
                         title = "5 полосок сигнала (AOSP)",
                         subtitle = "Добавляет inflate_signal_strength_bool = true (при выключении удаляет ключ, возвращая стандартную шкалу оператора)",

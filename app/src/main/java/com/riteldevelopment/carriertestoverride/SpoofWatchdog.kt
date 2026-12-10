@@ -154,6 +154,15 @@ object SpoofWatchdog {
         syncServiceStateListeners(appContext)
     }
 
+    fun onAppResumed(context: Context) {
+        val appContext = context.applicationContext ?: context
+        syncServiceStateListeners(appContext)
+        val store = OverrideStore(resolveDpContext(appContext))
+        if (store.spoofNetworkOperatorRoot() && store.isOverrideActive()) {
+            scheduleSilentNetMirror(appContext, "app_resumed")
+        }
+    }
+
     fun resetBackoffState() {
         synchronized(healLock) {
             lastDriftSignature = ""
@@ -186,19 +195,17 @@ object SpoofWatchdog {
             return
         }
 
-        if (ContextCompat.checkSelfPermission(appContext, Manifest.permission.READ_PHONE_STATE)
-            != PackageManager.PERMISSION_GRANTED
-        ) {
-            return
-        }
-
         val tm = appContext.getSystemService(TelephonyManager::class.java) ?: return
         val sm = appContext.getSystemService(SubscriptionManager::class.java)
         val activeSubIds = linkedSetOf<Int>()
-        runCatching {
-            @Suppress("MissingPermission")
-            sm?.activeSubscriptionInfoList?.forEach { info ->
-                if (info.subscriptionId > 0) activeSubIds.add(info.subscriptionId)
+        if (ContextCompat.checkSelfPermission(appContext, Manifest.permission.READ_PHONE_STATE)
+            == PackageManager.PERMISSION_GRANTED
+        ) {
+            runCatching {
+                @Suppress("MissingPermission")
+                sm?.activeSubscriptionInfoList?.forEach { info ->
+                    if (info.subscriptionId > 0) activeSubIds.add(info.subscriptionId)
+                }
             }
         }
         store.loadAllActiveDisguises().forEach { saved ->
@@ -226,6 +233,7 @@ object SpoofWatchdog {
                     runCatching {
                         subTm.registerTelephonyCallback(appContext.mainExecutor, cb)
                         serviceStateCallbacks[subId] = subTm to cb
+                        AppLogger.i(TAG, "Registered ServiceStateListener for subId=$subId")
                     }.onFailure { t ->
                         AppLogger.w(TAG, "Failed to register ServiceStateListener for subId=$subId", t)
                     }
@@ -300,12 +308,24 @@ object SpoofWatchdog {
         if (enabled) {
             periodicJob = scope.launch {
                 val powerManager = appContext.getSystemService(android.os.PowerManager::class.java)
+                val fastTickMs = 10_000L
+                val fullCheckEveryTicks = (IN_PROCESS_CHECK_INTERVAL_MS / fastTickMs).toInt().coerceAtLeast(1)
+                var ticks = 0
                 while (isActive) {
-                    delay(IN_PROCESS_CHECK_INTERVAL_MS)
+                    delay(fastTickMs)
+                    ticks += 1
                     // Do not run periodic polling while screen is off; telephony broadcasts and
                     // ACTION_SCREEN_ON handle any state change without keeping the CPU busy.
                     if (powerManager?.isInteractive != false) {
-                        checkAndHealIfNeeded(appContext, "periodic_10m")
+                        if (ticks >= fullCheckEveryTicks) {
+                            ticks = 0
+                            checkAndHealIfNeeded(appContext, "periodic_10m")
+                        } else if (!BootRestoreService.isRunning()) {
+                            // Fast 10-second in-memory SystemProperties check (0 Root calls unless
+                            // gsm.operator.* actually drifted on a cell tower handover).
+                            val store = OverrideStore(resolveDpContext(appContext))
+                            maybeSilentlyMirrorNetworkOperatorProps(appContext, store, "fast_screen_poll")
+                        }
                     }
                 }
             }
@@ -585,7 +605,7 @@ object SpoofWatchdog {
         val savedDisguises = store.loadAllActiveDisguises()
         if (savedDisguises.isEmpty()) return
 
-        if (!needsSilentNetOperatorRefresh(savedDisguises)) return
+        if (!needsSilentNetOperatorRefresh(savedDisguises, appContext)) return
 
         val now = SystemClock.elapsedRealtime()
         val prev = lastSilentNetPropHealRealtimeMs.get()
@@ -597,6 +617,9 @@ object SpoofWatchdog {
                 val ok = RootSuCommandExecutor(appContext, RootController(appContext))
                     .applySilentNetworkOperatorProps(savedDisguises, store)
                 AppLogger.i(TAG, "Watchdog [$reason]: silent net-operator mirror (resetprop -n) ok=$ok")
+                if (ok) {
+                    syncServiceStateListeners(appContext)
+                }
             }.onFailure { t ->
                 AppLogger.w(TAG, "Watchdog [$reason]: silent net-operator mirror failed", t)
             }
@@ -605,8 +628,15 @@ object SpoofWatchdog {
 
     private fun needsSilentNetOperatorRefresh(
         savedDisguises: List<OverrideStore.SavedDisguiseConfig>,
+        context: Context? = null,
     ): Boolean {
         if (savedDisguises.isEmpty()) return false
+        if (context != null) {
+            val globalFlagSet = runCatching {
+                Settings.Global.getInt(context.contentResolver, "cims_spoof_net_op_root", 0) == 1
+            }.getOrDefault(true)
+            if (!globalFlagSet) return true
+        }
         return savedDisguises.any { saved ->
             val currentNetNum = readSlotSystemProp("gsm.operator.numeric", saved.slotIndex)
             val currentNetIso = readSlotSystemProp("gsm.operator.iso-country", saved.slotIndex)

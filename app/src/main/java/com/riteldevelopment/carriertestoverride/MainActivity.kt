@@ -128,6 +128,7 @@ class MainActivity : ComponentActivity() {
                         onInflateSignalStrengthChange = viewModel::setInflateSignalStrength,
                         onForceLtePlusAggregationChange = viewModel::setForceLtePlusAggregation,
                         onHonestNetworkAndSignalChange = viewModel::setHonestNetworkAndSignal,
+                        onCustomRatIconsChange = viewModel::setCustomRatIconsEnabled,
                         onOpenRootManager = viewModel::openRootManager,
                         onRequestRootInteractive = viewModel::requestRootPermissionInteractive,
                         onRequestInitialRoot = viewModel::requestInitialRootOnScreenFocus,
@@ -177,6 +178,7 @@ class MainActivity : ComponentActivity() {
         viewModel.refreshSims()
         viewModel.refreshTargetApps()
         viewModel.ensureShizukuBootRestoreRunning()
+        SpoofWatchdog.onAppResumed(applicationContext)
     }
 
     override fun onPause() {

@@ -1,0 +1,291 @@
+=== Country IMS Background Diagnostic Log ===
+Generated: 2026-12-10 15:51:24
+App: com.ritelt.countryims v4.2.3-root-pixel-ims-debug (56)
+Device: Google Pixel 10 Pro XL | Android 17 (API 37)
+Build: CP4A.261205.008.B3 | ROM: Google Pixel (Stock ROM) · Pixel Stock · CP4A.261205.008.B3
+Mode: ROOT | autoRestoreOnBoot=true | bootRadioHold=true | watchdog=true | preserveApn=false | spoofNetOpRoot=true | overrideActive=true | imsActive=true
+Tweaks: inflate5Bars=true | forceLtePlus=false | honestNetSignal=true
+Saved disguises (2):
+  slot=0 subId=4 mccMnc=50503 iso=au carrier=Vodafone simLayer=true countryLayer=true rename=true
+  slot=1 subId=1 mccMnc=50503 iso=au carrier=Vodafone simLayer=true countryLayer=true rename=true
+Live raw Telephony / SystemProperties / CarrierConfig:
+  props: sim.numeric=[50503,50503] sim.iso=[au,au] sim.alpha=[Vodafone,Vodafone] net.numeric=[50503,50503] net.iso=[au,au]
+  slot=0 subId=4 state=5 tm.simOp=[50503] tm.iso=[au] tm.name=[Vodafone] tm.netOp=[50503] tm.netIso=[au] | cfgErr=SecurityException
+  slot=1 subId=1 state=5 tm.simOp=[50503] tm.iso=[au] tm.name=[Vodafone] tm.netOp=[50503] tm.netIso=[au] | cfgErr=SecurityException
+
+=== Event Log ===
+2026-12-10 00:12:33.353 [I] [CountryImsApp] App.onCreate v4.2.3-root-pixel-ims-debug mode=ROOT bootRestore=true watchdog=true inflate5Bars=false ltePlus=false honestNet=false
+2026-12-10 00:12:33.363 [I] [SpoofWatchdog] Watchdog registered (enabled=true, mode=ROOT)
+2026-12-10 00:12:34.041 [I] [AppUpdater] GitHub update check [PixelUzer/Counry-IMS-spoofer]: local=4.2.3-root-pixel-ims-debug remote=v1.2 newer=false apk=Counry-IMS-spoofer.apk
+2026-12-10 00:12:42.822 [I] [ViewModel] setSpoofNetworkOperatorRoot -> true (usingRoot=true)
+2026-12-10 00:13:01.716 [I] [CountryImsApp] App.onCreate v4.2.3-root-pixel-ims-debug mode=ROOT bootRestore=true watchdog=true inflate5Bars=false ltePlus=false honestNet=false
+2026-12-10 00:13:01.725 [I] [SpoofWatchdog] Watchdog registered (enabled=true, mode=ROOT)
+2026-12-10 00:13:02.302 [I] [AppUpdater] GitHub update check [PixelUzer/Counry-IMS-spoofer]: local=4.2.3-root-pixel-ims-debug remote=v1.2 newer=false apk=Counry-IMS-spoofer.apk
+2026-12-10 00:13:04.191 [I] [ViewModel] requestApply subId=1 slot=1 target=50503/au/Vodafone layers=LayerSelection(simIdentity=true, appCountry=true, carrierNameOverride=true) usingRoot=true
+2026-12-10 00:13:08.723 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-10 00:13:09.582 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-10 00:13:09.612 [I] [OverrideRepo] op=APPLY subId=1 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=1, MCC/MNC=50503, SPN/PNN=Vodafone | IMSI=505030000000001; ICCID/GID/APN/privilege rules l
+2026-12-10 00:13:09.659 [I] [RootExecutor] applyAospPixelSystemProps subId=1 slot=1 -> numeric=[25001,50503] iso=[au,au] alpha=[MTS RUS,Vodafone] ok=true
+2026-12-10 00:13:09.705 [I] [RootExecutor] applySilentNetworkOperatorProps (resetprop -n) -> net.numeric=[25001,50503] net.iso=[us,au] net.alpha=[Vodafone,Vodafone] ok=true
+2026-12-10 00:13:19.015 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-10 00:13:19.947 [I] [OverrideRepo] op=APPLY subId=4 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=4, MCC/MNC=50503, SPN/PNN=Vodafone | IMSI=505030000000001; ICCID/GID/APN/privilege rules l
+2026-12-10 00:13:22.904 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-10 00:13:24.021 [I] [OverrideRepo] op=APPLY subId=1 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=1, MCC/MNC=50503, SPN/PNN=Vodafone | IMSI=505030000000001; ICCID/GID/APN/privilege rules l
+2026-12-10 00:13:24.311 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-10 00:13:24.443 [I] [RootExecutor] applySilentNetworkOperatorProps (resetprop -n) -> net.numeric=[50503,50503] net.iso=[au,au] net.alpha=[Vodafone,Vodafone] ok=true
+2026-12-10 00:13:26.034 [I] [RootExecutor] applySilentNetworkOperatorProps (resetprop -n) -> net.numeric=[50503,50503] net.iso=[au,au] net.alpha=[Vodafone,Vodafone] ok=true
+2026-12-10 00:13:26.041 [I] [SpoofWatchdog] Watchdog [manifest_carrier_config_changed]: silent net-operator mirror (resetprop -n) ok=true
+2026-12-10 00:14:13.789 [I] [CountryImsApp] App.onCreate v4.2.3-root-pixel-ims-debug mode=ROOT bootRestore=true watchdog=true inflate5Bars=false ltePlus=false honestNet=false
+2026-12-10 00:14:13.808 [I] [SpoofWatchdog] Watchdog registered (enabled=true, mode=ROOT)
+2026-12-10 00:14:13.839 [I] [BootRestoreReceiver] onReceive action=android.intent.action.LOCKED_BOOT_COMPLETED mode=ROOT autoBoot=true watchdog=true
+2026-12-10 00:14:13.847 [I] [BootRestoreReceiver] Received android.intent.action.LOCKED_BOOT_COMPLETED -> starting BootRestoreService
+2026-12-10 00:14:13.884 [I] [BootRestoreService] onStartCommand trigger=android.intent.action.LOCKED_BOOT_COMPLETED bootCompleted=false
+2026-12-10 00:14:14.068 [I] [BootRestoreService] runBootRestoreSequence trigger=android.intent.action.LOCKED_BOOT_COMPLETED useRoot=true wantShizuku=false disguises=2 hasIms=false inflate5Bars=false ltePlus=false honestNet=false
+2026-12-10 00:14:14.071 [I] [BootRestoreService] Root active on android.intent.action.LOCKED_BOOT_COMPLETED: enabling Airplane Mode (max 30s) for 2 SIM profile(s)...
+2026-12-10 00:14:14.076 [I] [RootExecutor] holdRadioDuringBootAndApply: enabling boot Airplane Mode (max=30s)
+2026-12-10 00:14:15.207 [I] [RootExecutor] holdRadioDuringBootAndApply: airplane enable result=AIRPLANE_MODE_ENABLED
+2026-12-10 00:14:16.333 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-10 00:14:18.278 [I] [OverrideRepo] op=APPLY subId=4 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=4, MCC/MNC=50503, SPN/PNN=Vodafone | IMSI=505030000000001; ICCID/GID/APN/privilege rules l
+2026-12-10 00:14:19.747 [I] [OverrideRepo] op=APPLY subId=1 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=1, MCC/MNC=50503, SPN/PNN=Vodafone | IMSI=505030000000001; ICCID/GID/APN/privilege rules l
+2026-12-10 00:14:21.271 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-10 00:14:23.032 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-10 00:14:23.200 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-10 00:14:25.365 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-10 00:14:25.436 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-10 00:14:25.447 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-10 00:14:25.461 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-10 00:14:25.515 [I] [BootRestoreReceiver] onReceive action=android.intent.action.BOOT_COMPLETED mode=ROOT autoBoot=true watchdog=true
+2026-12-10 00:14:25.605 [I] [BootRestoreReceiver] Received android.intent.action.BOOT_COMPLETED -> starting BootRestoreService
+2026-12-10 00:14:25.625 [I] [BootRestoreService] onStartCommand trigger=android.intent.action.BOOT_COMPLETED bootCompleted=false
+2026-12-10 00:14:25.679 [I] [BootRestoreService] BootRestoreService job already active; extended deadline on android.intent.action.BOOT_COMPLETED
+2026-12-10 00:14:27.371 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-10 00:14:27.412 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-10 00:14:29.873 [I] [RootExecutor] holdRadioDuringBootAndApply: airplane release result=AIRPLANE_MODE_DISABLED
+2026-12-10 00:14:31.552 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-10 00:14:32.850 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-10 00:14:33.200 [I] [OverrideRepo] op=APPLY subId=4 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=4, MCC/MNC=50503, SPN/PNN=Vodafone | IMSI=505030000000001; ICCID/GID/APN/privilege rules l
+2026-12-10 00:14:33.800 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-10 00:14:34.765 [I] [OverrideRepo] op=APPLY subId=1 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=1, MCC/MNC=50503, SPN/PNN=Vodafone | IMSI=505030000000001; ICCID/GID/APN/privilege rules l
+2026-12-10 00:14:36.269 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-10 00:14:37.809 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-10 00:14:37.866 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-10 00:14:41.950 [I] [RootExecutor] applySilentNetworkOperatorProps (resetprop -n) -> net.numeric=[50503,50503] net.iso=[au,au] net.alpha=[Vodafone,Vodafone] ok=true
+2026-12-10 00:14:41.984 [I] [BootRestoreService] Root boot sequence finished: |   props: sim.numeric=[50503,50503] sim.iso=[au,au] sim.alpha=[Vodafone,Vodafone] net.numeric=[50503,50503] net.iso=[au,au] |   slot=0 subId=4 state=5 tm.simOp=[50503] tm.iso=[au] tm.name=[Vodafone] tm.netOp=[50503] tm.netIso=[au] | cfgErr=SecurityException |   slot=1 subId=1 state=5 tm.simOp=[50503] tm.iso=[au] tm.name=[Vodafone] tm.netOp=[50503] tm.netIso=[au] | cfgErr=SecurityException | 
+2026-12-10 00:14:44.535 [I] [AppUpdater] GitHub update check [PixelUzer/Counry-IMS-spoofer]: local=4.2.3-root-pixel-ims-debug remote=v1.2 newer=false apk=Counry-IMS-spoofer.apk
+2026-12-10 00:14:48.090 [I] [ViewModel] setInflateSignalStrength -> true
+2026-12-10 00:14:48.143 [I] [OverrideRepo] applyAospCarrierTweaks subId=4 slot=0 keepCountry=true iso=au carrier=Vodafone inflate5Bars=true ltePlus=false honestNet=false
+2026-12-10 00:14:48.979 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-10 00:14:49.862 [I] [OverrideRepo] op=APPLY subId=4 isError=false simFail=false countryFail=false msg=App country: wrote CarrierConfig override via direct ICarrierConfigLoader | subId=4, ISO=au, displayName=Vodafone [honestNetSignal=false, inflate5Bars=true, forceLtePlus=false]
+2026-12-10 00:14:49.864 [I] [OverrideRepo] applyAospCarrierTweaks subId=1 slot=1 keepCountry=true iso=au carrier=Vodafone inflate5Bars=true ltePlus=false honestNet=false
+2026-12-10 00:14:50.491 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-10 00:14:51.395 [I] [OverrideRepo] op=APPLY subId=1 isError=false simFail=false countryFail=false msg=App country: wrote CarrierConfig override via direct ICarrierConfigLoader | subId=1, ISO=au, displayName=Vodafone [honestNetSignal=false, inflate5Bars=true, forceLtePlus=false]
+2026-12-10 00:14:52.991 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-10 00:14:54.879 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-10 00:14:54.976 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-10 00:14:55.620 [I] [ViewModel] setHonestNetworkAndSignal -> true (inflate5Bars=true)
+2026-12-10 00:14:55.654 [I] [OverrideRepo] applyAospCarrierTweaks subId=4 slot=0 keepCountry=true iso=au carrier=Vodafone inflate5Bars=true ltePlus=false honestNet=true
+2026-12-10 00:14:56.522 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-10 00:14:57.704 [I] [OverrideRepo] op=APPLY subId=4 isError=false simFail=false countryFail=false msg=App country: wrote CarrierConfig override via direct ICarrierConfigLoader | subId=4, ISO=au, displayName=Vodafone [honestNetSignal=true, inflate5Bars=true, forceLtePlus=false]
+2026-12-10 00:14:57.706 [I] [OverrideRepo] applyAospCarrierTweaks subId=1 slot=1 keepCountry=true iso=au carrier=Vodafone inflate5Bars=true ltePlus=false honestNet=true
+2026-12-10 00:14:58.426 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-10 00:14:59.419 [I] [OverrideRepo] op=APPLY subId=1 isError=false simFail=false countryFail=false msg=App country: wrote CarrierConfig override via direct ICarrierConfigLoader | subId=1, ISO=au, displayName=Vodafone [honestNetSignal=true, inflate5Bars=true, forceLtePlus=false]
+2026-12-10 00:15:00.961 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-10 00:15:02.732 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-10 00:15:02.762 [I] [RootExecutor] applySilentNetworkOperatorProps (resetprop -n) -> net.numeric=[50503,50503] net.iso=[au,au] net.alpha=[Vodafone,Vodafone] ok=true
+2026-12-10 00:15:02.767 [I] [SpoofWatchdog] Watchdog [manifest_carrier_config_changed]: silent net-operator mirror (resetprop -n) ok=true
+2026-12-10 00:15:02.843 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-10 00:15:29.570 [I] [RootExecutor] applySilentNetworkOperatorProps (resetprop -n) -> net.numeric=[50503,50503] net.iso=[au,au] net.alpha=[Vodafone,Vodafone] ok=true
+2026-12-10 00:15:29.606 [I] [SpoofWatchdog] Watchdog [subscriptions_changed]: silent net-operator mirror (resetprop -n) ok=true
+2026-12-10 00:15:34.634 [I] [RootExecutor] applySilentNetworkOperatorProps (resetprop -n) -> net.numeric=[50503,50503] net.iso=[au,au] net.alpha=[Vodafone,Vodafone] ok=true
+2026-12-10 00:15:34.642 [I] [SpoofWatchdog] Watchdog [subscriptions_changed]: silent net-operator mirror (resetprop -n) ok=true
+2026-12-10 00:43:15.415 [I] [SpoofWatchdog] Watchdog [periodic_10m]: OK (all SIM layers & CarrierConfig tweaks intact)
+2026-12-10 00:43:15.527 [I] [RootExecutor] applySilentNetworkOperatorProps (resetprop -n) -> net.numeric=[50503,50503] net.iso=[au,au] net.alpha=[Vodafone,Vodafone] ok=true
+2026-12-10 00:43:15.528 [I] [SpoofWatchdog] Watchdog [periodic_10m]: silent net-operator mirror (resetprop -n) ok=true
+2026-12-10 00:43:21.493 [I] [AppUpdater] GitHub update check [PixelUzer/Counry-IMS-spoofer]: local=4.2.3-root-pixel-ims-debug remote=v1.3 newer=false apk=Counry-IMS-spoofer.apk
+2026-12-10 00:43:31.796 [I] [AppUpdater] Downloaded update APK: Counry-IMS-spoofer.apk (35069563 bytes)
+2026-12-10 00:43:53.331 [I] [CountryImsApp] App.onCreate v4.2.3-root-pixel-ims-debug mode=ROOT bootRestore=true watchdog=true inflate5Bars=true ltePlus=false honestNet=true
+2026-12-10 00:43:53.349 [I] [SpoofWatchdog] Watchdog registered (enabled=true, mode=ROOT)
+2026-12-10 00:43:53.943 [I] [AppUpdater] GitHub update check [PixelUzer/Counry-IMS-spoofer]: local=4.2.3-root-pixel-ims-debug remote=v1.3 newer=false apk=Counry-IMS-spoofer.apk
+2026-12-10 00:44:14.122 [I] [ViewModel] setCustomRatIconsEnabled -> true (usingRoot=true)
+2026-12-10 00:44:14.196 [I] [ViewModel] setCustomRatIconsEnabled Settings.Global=1 ok=true
+2026-12-10 00:44:33.695 [I] [RootExecutor] applySilentNetworkOperatorProps (resetprop -n) -> net.numeric=[50503,50503] net.iso=[au,au] net.alpha=[Vodafone,Vodafone] ok=true
+2026-12-10 00:44:33.696 [I] [SpoofWatchdog] Watchdog [subscriptions_changed]: silent net-operator mirror (resetprop -n) ok=true
+2026-12-10 00:46:38.997 [I] [CountryImsApp] App.onCreate v4.2.3-root-pixel-ims-debug mode=ROOT bootRestore=true watchdog=true inflate5Bars=true ltePlus=false honestNet=true
+2026-12-10 00:46:39.025 [I] [SpoofWatchdog] Watchdog registered (enabled=true, mode=ROOT)
+2026-12-10 00:46:39.097 [I] [BootRestoreReceiver] onReceive action=android.intent.action.LOCKED_BOOT_COMPLETED mode=ROOT autoBoot=true watchdog=true
+2026-12-10 00:46:39.102 [I] [BootRestoreReceiver] Received android.intent.action.LOCKED_BOOT_COMPLETED -> starting BootRestoreService
+2026-12-10 00:46:39.131 [I] [BootRestoreService] onStartCommand trigger=android.intent.action.LOCKED_BOOT_COMPLETED bootCompleted=false
+2026-12-10 00:46:39.256 [I] [BootRestoreService] runBootRestoreSequence trigger=android.intent.action.LOCKED_BOOT_COMPLETED useRoot=true wantShizuku=false disguises=2 hasIms=true inflate5Bars=true ltePlus=false honestNet=true
+2026-12-10 00:46:39.261 [I] [BootRestoreService] Root active on android.intent.action.LOCKED_BOOT_COMPLETED: enabling Airplane Mode (max 30s) for 2 SIM profile(s)...
+2026-12-10 00:46:39.264 [I] [RootExecutor] holdRadioDuringBootAndApply: enabling boot Airplane Mode (max=30s)
+2026-12-10 00:46:40.458 [I] [RootExecutor] holdRadioDuringBootAndApply: airplane enable result=AIRPLANE_MODE_ENABLED
+2026-12-10 00:46:41.674 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-10 00:46:42.601 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-10 00:46:42.770 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-10 00:46:43.344 [I] [OverrideRepo] op=APPLY subId=4 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=4, MCC/MNC=50503, SPN/PNN=Vodafone | IMSI=505030000000001; ICCID/GID/APN/privilege rules l
+2026-12-10 00:46:45.053 [I] [OverrideRepo] op=APPLY subId=1 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=1, MCC/MNC=50503, SPN/PNN=Vodafone | IMSI=505030000000001; ICCID/GID/APN/privilege rules l
+2026-12-10 00:46:46.296 [I] [RootExecutor] applyPixelImsFeatures subIds=[4,1] inflate5Bars=true forceLtePlus=false honestNet=true iso=au carrier=Vodafone -> IMS_APPLY_OK (2 SIMs) -> subId=4: overrideConfig(persistent=false fallback) OK | subId=1: overrideConfig(persistent=false fallback) OK
+2026-12-10 00:46:47.741 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-10 00:46:49.292 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-10 00:46:49.445 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-10 00:46:50.604 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-10 00:46:50.623 [I] [BootRestoreReceiver] onReceive action=android.intent.action.BOOT_COMPLETED mode=ROOT autoBoot=true watchdog=true
+2026-12-10 00:46:50.628 [I] [BootRestoreReceiver] Received android.intent.action.BOOT_COMPLETED -> starting BootRestoreService
+2026-12-10 00:46:50.636 [I] [BootRestoreService] onStartCommand trigger=android.intent.action.BOOT_COMPLETED bootCompleted=false
+2026-12-10 00:46:50.645 [I] [BootRestoreService] BootRestoreService job already active; extended deadline on android.intent.action.BOOT_COMPLETED
+2026-12-10 00:46:50.648 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-10 00:46:50.661 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-10 00:46:50.672 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-10 00:46:50.683 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-10 00:46:50.703 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-10 00:46:50.708 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-10 00:46:56.195 [I] [RootExecutor] holdRadioDuringBootAndApply: airplane release result=AIRPLANE_MODE_DISABLED
+2026-12-10 00:46:57.783 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-10 00:46:58.694 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-10 00:46:59.246 [I] [OverrideRepo] op=APPLY subId=4 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=4, MCC/MNC=50503, SPN/PNN=Vodafone | IMSI=505030000000001; ICCID/GID/APN/privilege rules l
+2026-12-10 00:46:59.936 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-10 00:47:00.822 [I] [OverrideRepo] op=APPLY subId=1 isError=false simFail=false countryFail=false msg=SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google Pixel (Stock ROM / AOSP)] | subId=1, MCC/MNC=50503, SPN/PNN=Vodafone | IMSI=505030000000001; ICCID/GID/APN/privilege rules l
+2026-12-10 00:47:01.283 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-10 00:47:01.641 [I] [BootRestoreReceiver] onReceive action=android.telephony.action.CARRIER_CONFIG_CHANGED mode=ROOT autoBoot=true watchdog=true
+2026-12-10 00:47:01.958 [I] [RootExecutor] applyPixelImsFeatures subIds=[4,1] inflate5Bars=true forceLtePlus=false honestNet=true iso=au carrier=Vodafone -> IMS_APPLY_OK (2 SIMs) -> subId=4: overrideConfig(persistent=false fallback) OK | subId=1: overrideConfig(persistent=false fallback) OK
+2026-12-10 00:47:06.392 [I] [OverrideRepo] fastPreMaskSimIdentity subId=4 slot=0 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-10 00:47:07.765 [I] [OverrideRepo] fastPreMaskSimIdentity subId=1 slot=1 mccMnc=50503 -> SIM identity: called setCarrierTestOverride(int,String,String,String,String,String,String,String,String,String) [Google 
+2026-12-10 00:47:07.842 [I] [RootExecutor] applyAospPixelSystemPropsDualSim -> numeric=[50503,50503] iso=[au,au] alpha=[Vodafone,Vodafone] ok=true
+2026-12-10 00:47:11.935 [I] [RootExecutor] applySilentNetworkOperatorProps (resetprop -n) -> net.numeric=[50503,50503] net.iso=[au,au] net.alpha=[Vodafone,Vodafone] ok=true
+2026-12-10 00:47:12.006 [I] [BootRestoreService] Root boot sequence finished: |   props: sim.numeric=[50503,50503] sim.iso=[au,au] sim.alpha=[Vodafone,Vodafone] net.numeric=[50503,50503] net.iso=[au,au] |   slot=0 subId=4 state=5 tm.simOp=[50503] tm.iso=[au] tm.name=[Vodafone] tm.netOp=[50503] tm.netIso=[au] | cfgErr=SecurityException |   slot=1 subId=1 state=5 tm.simOp=[50503] tm.iso=[au] tm.name=[Vodafone] tm.netOp=[50503] tm.netIso=[au] | cfgErr=SecurityException | 
+2026-12-10 00:47:50.212 [W] [AppUpdater] GitHub update check [PixelUzer/Counry-IMS-spoofer] failed: UnknownHostException: Unable to resolve host "api.github.com": No address associated with hostname
+2026-12-10 00:47:52.161 [I] [ViewModel] setCustomRatIconsEnabled -> false (usingRoot=true)
+2026-12-10 00:47:52.228 [I] [ViewModel] setCustomRatIconsEnabled Settings.Global=0 ok=true
+2026-12-10 00:49:18.324 [I] [RootExecutor] applySilentNetworkOperatorProps (resetprop -n) -> net.numeric=[50503,50503] net.iso=[au,au] net.alpha=[Vodafone,Vodafone] ok=true
+2026-12-10 00:49:18.327 [I] [SpoofWatchdog] Watchdog [broadcast:android.intent.action.SCREEN_ON]: silent net-operator mirror (resetprop -n) ok=true
+2026-12-10 00:49:26.641 [I] [AppUpdater] GitHub update check [PixelUzer/Counry-IMS-spoofer]: local=4.2.3-root-pixel-ims-debug remote=v1.2 newer=false apk=Counry-IMS-spoofer.apk
+2026-12-10 00:49:37.232 [I] [AppUpdater] Downloaded update APK: Counry-IMS-spoofer.apk (35053151 bytes)
+2026-12-10 01:17:13.959 [I] [BootRestoreReceiver] onReceive action=com.ritelt.regionoverride.action.WATCHDOG_CHECK mode=ROOT autoBoot=true watchdog=true
+2026-12-10 01:17:13.965 [I] [SpoofWatchdog] Watchdog [periodic_10m]: OK (all SIM layers & CarrierConfig tweaks intact)
+2026-12-10 01:17:14.000 [I] [SpoofWatchdog] Watchdog [alarm_watchdog_check]: OK (all SIM layers & CarrierConfig tweaks intact)
+2026-12-10 01:17:14.009 [I] [RootExecutor] applySilentNetworkOperatorProps (resetprop -n) -> net.numeric=[50503,50503] net.iso=[au,au] net.alpha=[Vodafone,Vodafone] ok=true
+2026-12-10 01:17:14.018 [I] [SpoofWatchdog] Watchdog [periodic_10m]: silent net-operator mirror (resetprop -n) ok=true
+2026-12-10 01:47:46.990 [I] [SpoofWatchdog] Watchdog [periodic_10m]: OK (all SIM layers & CarrierConfig tweaks intact)
+2026-12-10 01:47:47.139 [I] [BootRestoreReceiver] onReceive action=com.ritelt.regionoverride.action.WATCHDOG_CHECK mode=ROOT autoBoot=true watchdog=true
+2026-12-10 01:47:47.176 [I] [SpoofWatchdog] Watchdog [alarm_watchdog_check]: OK (all SIM layers & CarrierConfig tweaks intact)
+2026-12-10 02:17:50.362 [I] [BootRestoreReceiver] onReceive action=com.ritelt.regionoverride.action.WATCHDOG_CHECK mode=ROOT autoBoot=true watchdog=true
+2026-12-10 02:17:50.393 [I] [SpoofWatchdog] Watchdog [periodic_10m]: OK (all SIM layers & CarrierConfig tweaks intact)
+2026-12-10 02:17:50.411 [I] [SpoofWatchdog] Watchdog [alarm_watchdog_check]: OK (all SIM layers & CarrierConfig tweaks intact)
+2026-12-10 02:17:50.535 [I] [RootExecutor] applySilentNetworkOperatorProps (resetprop -n) -> net.numeric=[50503,50503] net.iso=[au,au] net.alpha=[Vodafone,Vodafone] ok=true
+2026-12-10 02:17:50.545 [I] [SpoofWatchdog] Watchdog [periodic_10m]: silent net-operator mirror (resetprop -n) ok=true
+2026-12-10 02:48:13.906 [I] [SpoofWatchdog] Watchdog [periodic_10m]: OK (all SIM layers & CarrierConfig tweaks intact)
+2026-12-10 02:48:13.933 [I] [BootRestoreReceiver] onReceive action=com.ritelt.regionoverride.action.WATCHDOG_CHECK mode=ROOT autoBoot=true watchdog=true
+2026-12-10 02:48:13.956 [I] [SpoofWatchdog] Watchdog [alarm_watchdog_check]: OK (all SIM layers & CarrierConfig tweaks intact)
+2026-12-10 02:48:14.055 [I] [RootExecutor] applySilentNetworkOperatorProps (resetprop -n) -> net.numeric=[50503,50503] net.iso=[au,au] net.alpha=[Vodafone,Vodafone] ok=true
+2026-12-10 02:48:14.060 [I] [SpoofWatchdog] Watchdog [periodic_10m]: silent net-operator mirror (resetprop -n) ok=true
+2026-12-10 03:18:55.748 [I] [BootRestoreReceiver] onReceive action=com.ritelt.regionoverride.action.WATCHDOG_CHECK mode=ROOT autoBoot=true watchdog=true
+2026-12-10 03:18:55.776 [I] [SpoofWatchdog] Watchdog [alarm_watchdog_check]: OK (all SIM layers & CarrierConfig tweaks intact)
+2026-12-10 03:18:55.779 [I] [SpoofWatchdog] Watchdog [periodic_10m]: OK (all SIM layers & CarrierConfig tweaks intact)
+2026-12-10 03:18:55.957 [I] [RootExecutor] applySilentNetworkOperatorProps (resetprop -n) -> net.numeric=[50503,50503] net.iso=[au,au] net.alpha=[Vodafone,Vodafone] ok=true
+2026-12-10 03:18:55.966 [I] [SpoofWatchdog] Watchdog [periodic_10m]: silent net-operator mirror (resetprop -n) ok=true
+2026-12-10 03:49:06.320 [I] [BootRestoreReceiver] onReceive action=com.ritelt.regionoverride.action.WATCHDOG_CHECK mode=ROOT autoBoot=true watchdog=true
+2026-12-10 03:49:06.346 [I] [SpoofWatchdog] Watchdog [periodic_10m]: OK (all SIM layers & CarrierConfig tweaks intact)
+2026-12-10 03:49:06.352 [I] [SpoofWatchdog] Watchdog [alarm_watchdog_check]: OK (all SIM layers & CarrierConfig tweaks intact)
+2026-12-10 04:19:13.786 [I] [BootRestoreReceiver] onReceive action=com.ritelt.regionoverride.action.WATCHDOG_CHECK mode=ROOT autoBoot=true watchdog=true
+2026-12-10 04:19:13.951 [I] [SpoofWatchdog] Watchdog [alarm_watchdog_check]: OK (all SIM layers & CarrierConfig tweaks intact)
+2026-12-10 04:19:13.954 [I] [SpoofWatchdog] Watchdog [periodic_10m]: OK (all SIM layers & CarrierConfig tweaks intact)
+2026-12-10 04:19:14.084 [I] [RootExecutor] applySilentNetworkOperatorProps (resetprop -n) -> net.numeric=[50503,50503] net.iso=[au,au] net.alpha=[Vodafone,Vodafone] ok=true
+2026-12-10 04:19:14.093 [I] [SpoofWatchdog] Watchdog [alarm_watchdog_check]: silent net-operator mirror (resetprop -n) ok=true
+2026-12-10 04:50:13.824 [I] [BootRestoreReceiver] onReceive action=com.ritelt.regionoverride.action.WATCHDOG_CHECK mode=ROOT autoBoot=true watchdog=true
+2026-12-10 04:50:13.836 [I] [SpoofWatchdog] Watchdog [periodic_10m]: OK (all SIM layers & CarrierConfig tweaks intact)
+2026-12-10 04:50:13.852 [I] [SpoofWatchdog] Watchdog [alarm_watchdog_check]: OK (all SIM layers & CarrierConfig tweaks intact)
+2026-12-10 04:50:13.928 [I] [RootExecutor] applySilentNetworkOperatorProps (resetprop -n) -> net.numeric=[50503,50503] net.iso=[au,au] net.alpha=[Vodafone,Vodafone] ok=true
+2026-12-10 04:50:13.934 [I] [SpoofWatchdog] Watchdog [periodic_10m]: silent net-operator mirror (resetprop -n) ok=true
+2026-12-10 05:21:13.802 [I] [BootRestoreReceiver] onReceive action=com.ritelt.regionoverride.action.WATCHDOG_CHECK mode=ROOT autoBoot=true watchdog=true
+2026-12-10 05:21:13.812 [I] [SpoofWatchdog] Watchdog [alarm_watchdog_check]: OK (all SIM layers & CarrierConfig tweaks intact)
+2026-12-10 05:21:13.813 [I] [SpoofWatchdog] Watchdog [periodic_10m]: OK (all SIM layers & CarrierConfig tweaks intact)
+2026-12-10 05:21:13.881 [I] [RootExecutor] applySilentNetworkOperatorProps (resetprop -n) -> net.numeric=[50503,50503] net.iso=[au,au] net.alpha=[Vodafone,Vodafone] ok=true
+2026-12-10 05:21:13.884 [I] [SpoofWatchdog] Watchdog [periodic_10m]: silent net-operator mirror (resetprop -n) ok=true
+2026-12-10 05:51:55.406 [I] [BootRestoreReceiver] onReceive action=com.ritelt.regionoverride.action.WATCHDOG_CHECK mode=ROOT autoBoot=true watchdog=true
+2026-12-10 05:51:55.431 [I] [SpoofWatchdog] Watchdog [periodic_10m]: OK (all SIM layers & CarrierConfig tweaks intact)
+2026-12-10 05:51:55.432 [I] [SpoofWatchdog] Watchdog [alarm_watchdog_check]: OK (all SIM layers & CarrierConfig tweaks intact)
+2026-12-10 06:22:13.934 [I] [SpoofWatchdog] Watchdog [periodic_10m]: OK (all SIM layers & CarrierConfig tweaks intact)
+2026-12-10 06:22:13.969 [I] [BootRestoreReceiver] onReceive action=com.ritelt.regionoverride.action.WATCHDOG_CHECK mode=ROOT autoBoot=true watchdog=true
+2026-12-10 06:22:13.987 [I] [SpoofWatchdog] Watchdog [alarm_watchdog_check]: OK (all SIM layers & CarrierConfig tweaks intact)
+2026-12-10 06:22:14.039 [I] [RootExecutor] applySilentNetworkOperatorProps (resetprop -n) -> net.numeric=[50503,50503] net.iso=[au,au] net.alpha=[Vodafone,Vodafone] ok=true
+2026-12-10 06:22:14.042 [I] [SpoofWatchdog] Watchdog [periodic_10m]: silent net-operator mirror (resetprop -n) ok=true
+2026-12-10 06:53:13.743 [I] [BootRestoreReceiver] onReceive action=com.ritelt.regionoverride.action.WATCHDOG_CHECK mode=ROOT autoBoot=true watchdog=true
+2026-12-10 06:53:13.773 [I] [SpoofWatchdog] Watchdog [alarm_watchdog_check]: OK (all SIM layers & CarrierConfig tweaks intact)
+2026-12-10 06:53:13.880 [I] [RootExecutor] applySilentNetworkOperatorProps (resetprop -n) -> net.numeric=[50503,50503] net.iso=[au,au] net.alpha=[Vodafone,Vodafone] ok=true
+2026-12-10 06:53:13.890 [I] [SpoofWatchdog] Watchdog [alarm_watchdog_check]: silent net-operator mirror (resetprop -n) ok=true
+2026-12-10 07:24:13.837 [I] [BootRestoreReceiver] onReceive action=com.ritelt.regionoverride.action.WATCHDOG_CHECK mode=ROOT autoBoot=true watchdog=true
+2026-12-10 07:24:13.968 [I] [SpoofWatchdog] Watchdog [alarm_watchdog_check]: OK (all SIM layers & CarrierConfig tweaks intact)
+2026-12-10 07:24:14.039 [I] [RootExecutor] applySilentNetworkOperatorProps (resetprop -n) -> net.numeric=[50503,50503] net.iso=[au,au] net.alpha=[Vodafone,Vodafone] ok=true
+2026-12-10 07:24:14.046 [I] [SpoofWatchdog] Watchdog [alarm_watchdog_check]: silent net-operator mirror (resetprop -n) ok=true
+2026-12-10 07:54:14.219 [I] [BootRestoreReceiver] onReceive action=com.ritelt.regionoverride.action.WATCHDOG_CHECK mode=ROOT autoBoot=true watchdog=true
+2026-12-10 07:54:14.237 [I] [SpoofWatchdog] Watchdog [alarm_watchdog_check]: OK (all SIM layers & CarrierConfig tweaks intact)
+2026-12-10 07:54:14.358 [I] [RootExecutor] applySilentNetworkOperatorProps (resetprop -n) -> net.numeric=[50503,50503] net.iso=[au,au] net.alpha=[Vodafone,Vodafone] ok=true
+2026-12-10 07:54:14.364 [I] [SpoofWatchdog] Watchdog [alarm_watchdog_check]: silent net-operator mirror (resetprop -n) ok=true
+2026-12-10 08:25:14.245 [I] [BootRestoreReceiver] onReceive action=com.ritelt.regionoverride.action.WATCHDOG_CHECK mode=ROOT autoBoot=true watchdog=true
+2026-12-10 08:25:14.269 [I] [SpoofWatchdog] Watchdog [alarm_watchdog_check]: OK (all SIM layers & CarrierConfig tweaks intact)
+2026-12-10 08:56:13.736 [I] [BootRestoreReceiver] onReceive action=com.ritelt.regionoverride.action.WATCHDOG_CHECK mode=ROOT autoBoot=true watchdog=true
+2026-12-10 08:56:13.761 [I] [SpoofWatchdog] Watchdog [alarm_watchdog_check]: OK (all SIM layers & CarrierConfig tweaks intact)
+2026-12-10 08:56:13.821 [I] [RootExecutor] applySilentNetworkOperatorProps (resetprop -n) -> net.numeric=[50503,50503] net.iso=[au,au] net.alpha=[Vodafone,Vodafone] ok=true
+2026-12-10 08:56:13.824 [I] [SpoofWatchdog] Watchdog [alarm_watchdog_check]: silent net-operator mirror (resetprop -n) ok=true
+2026-12-10 09:27:13.720 [I] [SpoofWatchdog] Watchdog [periodic_10m]: OK (all SIM layers & CarrierConfig tweaks intact)
+2026-12-10 09:27:13.837 [I] [RootExecutor] applySilentNetworkOperatorProps (resetprop -n) -> net.numeric=[50503,50503] net.iso=[au,au] net.alpha=[Vodafone,Vodafone] ok=true
+2026-12-10 09:27:13.845 [I] [SpoofWatchdog] Watchdog [periodic_10m]: silent net-operator mirror (resetprop -n) ok=true
+2026-12-10 09:27:13.881 [I] [BootRestoreReceiver] onReceive action=com.ritelt.regionoverride.action.WATCHDOG_CHECK mode=ROOT autoBoot=true watchdog=true
+2026-12-10 09:27:13.895 [I] [SpoofWatchdog] Watchdog [alarm_watchdog_check]: OK (all SIM layers & CarrierConfig tweaks intact)
+2026-12-10 09:58:13.788 [I] [BootRestoreReceiver] onReceive action=com.ritelt.regionoverride.action.WATCHDOG_CHECK mode=ROOT autoBoot=true watchdog=true
+2026-12-10 09:58:13.866 [I] [SpoofWatchdog] Watchdog [alarm_watchdog_check]: OK (all SIM layers & CarrierConfig tweaks intact)
+2026-12-10 09:58:13.971 [I] [RootExecutor] applySilentNetworkOperatorProps (resetprop -n) -> net.numeric=[50503,50503] net.iso=[au,au] net.alpha=[Vodafone,Vodafone] ok=true
+2026-12-10 09:58:13.981 [I] [SpoofWatchdog] Watchdog [alarm_watchdog_check]: silent net-operator mirror (resetprop -n) ok=true
+2026-12-10 10:29:06.037 [I] [SpoofWatchdog] Watchdog [periodic_10m]: OK (all SIM layers & CarrierConfig tweaks intact)
+2026-12-10 10:29:06.057 [I] [BootRestoreReceiver] onReceive action=com.ritelt.regionoverride.action.WATCHDOG_CHECK mode=ROOT autoBoot=true watchdog=true
+2026-12-10 10:29:06.082 [I] [SpoofWatchdog] Watchdog [alarm_watchdog_check]: OK (all SIM layers & CarrierConfig tweaks intact)
+2026-12-10 10:29:06.156 [I] [RootExecutor] applySilentNetworkOperatorProps (resetprop -n) -> net.numeric=[50503,50503] net.iso=[au,au] net.alpha=[Vodafone,Vodafone] ok=true
+2026-12-10 10:29:06.160 [I] [SpoofWatchdog] Watchdog [periodic_10m]: silent net-operator mirror (resetprop -n) ok=true
+2026-12-10 10:43:01.466 [I] [RootExecutor] applySilentNetworkOperatorProps (resetprop -n) -> net.numeric=[50503,50503] net.iso=[au,au] net.alpha=[Vodafone,Vodafone] ok=true
+2026-12-10 10:43:01.469 [I] [SpoofWatchdog] Watchdog [broadcast:android.intent.action.SCREEN_ON]: silent net-operator mirror (resetprop -n) ok=true
+2026-12-10 10:43:01.911 [I] [ViewModel] setCustomRatIconsEnabled -> true (usingRoot=true)
+2026-12-10 10:43:01.989 [I] [ViewModel] setCustomRatIconsEnabled Settings.Global=1 ok=true
+2026-12-10 10:43:04.300 [W] [AppUpdater] GitHub update check [PixelUzer/Counry-IMS-spoofer] failed: UnknownHostException: Unable to resolve host "api.github.com": No address associated with hostname
+2026-12-10 10:43:19.199 [I] [SpoofWatchdog] Watchdog [periodic_10m]: OK (all SIM layers & CarrierConfig tweaks intact)
+2026-12-10 10:43:19.259 [I] [RootExecutor] applySilentNetworkOperatorProps (resetprop -n) -> net.numeric=[50503,50503] net.iso=[au,au] net.alpha=[Vodafone,Vodafone] ok=true
+2026-12-10 10:43:19.263 [I] [SpoofWatchdog] Watchdog [periodic_10m]: silent net-operator mirror (resetprop -n) ok=true
+2026-12-10 10:59:13.694 [I] [BootRestoreReceiver] onReceive action=com.ritelt.regionoverride.action.WATCHDOG_CHECK mode=ROOT autoBoot=true watchdog=true
+2026-12-10 10:59:13.716 [I] [SpoofWatchdog] Watchdog [alarm_watchdog_check]: OK (all SIM layers & CarrierConfig tweaks intact)
+2026-12-10 10:59:13.772 [I] [RootExecutor] applySilentNetworkOperatorProps (resetprop -n) -> net.numeric=[50503,50503] net.iso=[au,au] net.alpha=[Vodafone,Vodafone] ok=true
+2026-12-10 10:59:13.775 [I] [SpoofWatchdog] Watchdog [alarm_watchdog_check]: silent net-operator mirror (resetprop -n) ok=true
+2026-12-10 11:29:38.431 [I] [BootRestoreReceiver] onReceive action=com.ritelt.regionoverride.action.WATCHDOG_CHECK mode=ROOT autoBoot=true watchdog=true
+2026-12-10 11:29:38.442 [I] [SpoofWatchdog] Watchdog [periodic_10m]: OK (all SIM layers & CarrierConfig tweaks intact)
+2026-12-10 11:29:38.447 [I] [SpoofWatchdog] Watchdog [alarm_watchdog_check]: OK (all SIM layers & CarrierConfig tweaks intact)
+2026-12-10 11:29:38.513 [I] [RootExecutor] applySilentNetworkOperatorProps (resetprop -n) -> net.numeric=[50503,50503] net.iso=[au,au] net.alpha=[Vodafone,Vodafone] ok=true
+2026-12-10 11:29:38.517 [I] [SpoofWatchdog] Watchdog [periodic_10m]: silent net-operator mirror (resetprop -n) ok=true
+2026-12-10 11:59:53.787 [I] [SpoofWatchdog] Watchdog [periodic_10m]: OK (all SIM layers & CarrierConfig tweaks intact)
+2026-12-10 11:59:53.817 [I] [BootRestoreReceiver] onReceive action=com.ritelt.regionoverride.action.WATCHDOG_CHECK mode=ROOT autoBoot=true watchdog=true
+2026-12-10 11:59:53.829 [I] [SpoofWatchdog] Watchdog [alarm_watchdog_check]: OK (all SIM layers & CarrierConfig tweaks intact)
+2026-12-10 11:59:53.892 [I] [RootExecutor] applySilentNetworkOperatorProps (resetprop -n) -> net.numeric=[50503,50503] net.iso=[au,au] net.alpha=[Vodafone,Vodafone] ok=true
+2026-12-10 11:59:53.897 [I] [SpoofWatchdog] Watchdog [periodic_10m]: silent net-operator mirror (resetprop -n) ok=true
+2026-12-10 12:30:14.402 [I] [BootRestoreReceiver] onReceive action=com.ritelt.regionoverride.action.WATCHDOG_CHECK mode=ROOT autoBoot=true watchdog=true
+2026-12-10 12:30:14.423 [I] [SpoofWatchdog] Watchdog [alarm_watchdog_check]: OK (all SIM layers & CarrierConfig tweaks intact)
+2026-12-10 12:30:32.345 [I] [RootExecutor] applySilentNetworkOperatorProps (resetprop -n) -> net.numeric=[50503,50503] net.iso=[au,au] net.alpha=[Vodafone,Vodafone] ok=true
+2026-12-10 12:30:32.346 [I] [SpoofWatchdog] Watchdog [alarm_watchdog_check]: silent net-operator mirror (resetprop -n) ok=true
+2026-12-10 13:01:13.743 [I] [BootRestoreReceiver] onReceive action=com.ritelt.regionoverride.action.WATCHDOG_CHECK mode=ROOT autoBoot=true watchdog=true
+2026-12-10 13:01:13.782 [I] [SpoofWatchdog] Watchdog [alarm_watchdog_check]: OK (all SIM layers & CarrierConfig tweaks intact)
+2026-12-10 13:32:13.777 [I] [BootRestoreReceiver] onReceive action=com.ritelt.regionoverride.action.WATCHDOG_CHECK mode=ROOT autoBoot=true watchdog=true
+2026-12-10 13:32:13.814 [I] [SpoofWatchdog] Watchdog [alarm_watchdog_check]: OK (all SIM layers & CarrierConfig tweaks intact)
+2026-12-10 13:32:13.936 [I] [RootExecutor] applySilentNetworkOperatorProps (resetprop -n) -> net.numeric=[50503,50503] net.iso=[au,au] net.alpha=[Vodafone,Vodafone] ok=true
+2026-12-10 13:32:13.943 [I] [SpoofWatchdog] Watchdog [alarm_watchdog_check]: silent net-operator mirror (resetprop -n) ok=true
+2026-12-10 14:03:14.419 [I] [BootRestoreReceiver] onReceive action=com.ritelt.regionoverride.action.WATCHDOG_CHECK mode=ROOT autoBoot=true watchdog=true
+2026-12-10 14:03:14.445 [I] [SpoofWatchdog] Watchdog [alarm_watchdog_check]: OK (all SIM layers & CarrierConfig tweaks intact)
+2026-12-10 14:34:13.744 [I] [BootRestoreReceiver] onReceive action=com.ritelt.regionoverride.action.WATCHDOG_CHECK mode=ROOT autoBoot=true watchdog=true
+2026-12-10 14:34:13.763 [I] [SpoofWatchdog] Watchdog [alarm_watchdog_check]: OK (all SIM layers & CarrierConfig tweaks intact)
+2026-12-10 15:04:14.478 [I] [BootRestoreReceiver] onReceive action=com.ritelt.regionoverride.action.WATCHDOG_CHECK mode=ROOT autoBoot=true watchdog=true
+2026-12-10 15:04:14.512 [I] [SpoofWatchdog] Watchdog [alarm_watchdog_check]: OK (all SIM layers & CarrierConfig tweaks intact)
+2026-12-10 15:04:15.015 [I] [RootExecutor] applySilentNetworkOperatorProps (resetprop -n) -> net.numeric=[50503,50503] net.iso=[au,au] net.alpha=[Vodafone,Vodafone] ok=true
+2026-12-10 15:04:15.023 [I] [SpoofWatchdog] Watchdog [alarm_watchdog_check]: silent net-operator mirror (resetprop -n) ok=true
+2026-12-10 15:34:27.241 [I] [BootRestoreReceiver] onReceive action=com.ritelt.regionoverride.action.WATCHDOG_CHECK mode=ROOT autoBoot=true watchdog=true
+2026-12-10 15:34:27.247 [I] [SpoofWatchdog] Watchdog [periodic_10m]: OK (all SIM layers & CarrierConfig tweaks intact)
+2026-12-10 15:34:27.251 [I] [SpoofWatchdog] Watchdog [alarm_watchdog_check]: OK (all SIM layers & CarrierConfig tweaks intact)
+2026-12-10 15:34:27.389 [I] [RootExecutor] applySilentNetworkOperatorProps (resetprop -n) -> net.numeric=[50503,50503] net.iso=[au,au] net.alpha=[Vodafone,Vodafone] ok=true
+2026-12-10 15:34:27.400 [I] [SpoofWatchdog] Watchdog [periodic_10m]: silent net-operator mirror (resetprop -n) ok=true
+2026-12-10 15:51:15.764 [I] [SpoofWatchdog] Watchdog [periodic_10m]: OK (all SIM layers & CarrierConfig tweaks intact)
+2026-12-10 15:51:15.817 [I] [RootExecutor] applySilentNetworkOperatorProps (resetprop -n) -> net.numeric=[50503,50503] net.iso=[au,au] net.alpha=[Vodafone,Vodafone] ok=true
+2026-12-10 15:51:15.818 [I] [SpoofWatchdog] Watchdog [periodic_10m]: silent net-operator mirror (resetprop -n) ok=true

@@ -339,7 +339,10 @@ class RootSuCommandExecutor(
         val numChanged = mergedNum.isNotEmpty() && mergedNum != existingNetNum
         val isoChanged = mergedIso.isNotEmpty() && mergedIso != existingNetIso
         val alphaChanged = mergedAlpha.isNotEmpty() && mergedAlpha != existingNetAlpha
-        if (!numChanged && !isoChanged && !alphaChanged) {
+        val globalFlagAlreadySet = runCatching {
+            Settings.Global.getInt(context.contentResolver, "cims_spoof_net_op_root", 0) == 1
+        }.getOrDefault(false)
+        if (!numChanged && !isoChanged && !alphaChanged && globalFlagAlreadySet) {
             return@withContext true
         }
 
@@ -367,9 +370,6 @@ class RootSuCommandExecutor(
         store: OverrideStore,
     ): Boolean = withContext(ioDispatcher) {
         val (origNum, origIso, origAlpha) = store.originalNetworkOperatorProps()
-        if (origNum.isEmpty() && origIso.isEmpty() && origAlpha.isEmpty()) {
-            return@withContext true
-        }
         val script = buildSilentResetpropScript(
             numeric = origNum.takeIf { it.isNotEmpty() },
             iso = origIso.takeIf { it.isNotEmpty() },
@@ -396,6 +396,13 @@ class RootSuCommandExecutor(
         resetDebuggableCountryOverride: Boolean,
         marker: String,
     ): String = buildString {
+        if (resetDebuggableCountryOverride) {
+            append("settings put global cims_spoof_net_op_root 0 >/dev/null 2>&1 || true; ")
+        } else {
+            append("settings put global cims_spoof_net_op_root 1 >/dev/null 2>&1 || true; ")
+            append("pm grant ").append(shellEscape(context.packageName))
+                .append(" android.permission.READ_PHONE_STATE >/dev/null 2>&1 || true; ")
+        }
         append("RP=\"$(command -v resetprop 2>/dev/null)\"; ")
         append("[ -z \"\$RP\" ] && [ -x /data/adb/ksu/bin/resetprop ] && RP=/data/adb/ksu/bin/resetprop; ")
         append("[ -z \"\$RP\" ] && [ -x /data/adb/ap/bin/resetprop ] && RP=/data/adb/ap/bin/resetprop; ")
